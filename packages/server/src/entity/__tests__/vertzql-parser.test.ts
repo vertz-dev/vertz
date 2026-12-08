@@ -450,7 +450,8 @@ describe('Feature: VertzQL validation', () => {
   describe('Given a where that is not an object', () => {
     describe('When validateVertzQL is called', () => {
       it('Then returns an invalid filter error', () => {
-        const options = { where: ['name'] as unknown as Record<string, unknown> };
+        const where: unknown = ['name'];
+        const options = { where: where as Record<string, unknown> };
 
         const result = validateVertzQL(options, usersTable);
 
