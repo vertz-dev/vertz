@@ -435,6 +435,30 @@ describe('Feature: VertzQL validation', () => {
     });
   });
 
+  describe('Given a JSONB path filter rooted at a hidden column', () => {
+    describe('When validateVertzQL is called', () => {
+      it('Then rejects it like the column itself', () => {
+        const options = { where: { OR: [{ 'passwordHash->salt': { startsWith: 'a' } }] } };
+
+        const result = validateVertzQL(options, usersTable);
+
+        expect(result).toEqual({ ok: false, error: 'Field "passwordHash" is not filterable' });
+      });
+    });
+  });
+
+  describe('Given a where that is not an object', () => {
+    describe('When validateVertzQL is called', () => {
+      it('Then returns an invalid filter error', () => {
+        const options = { where: ['name'] as unknown as Record<string, unknown> };
+
+        const result = validateVertzQL(options, usersTable);
+
+        expect(result).toEqual({ ok: false, error: 'Invalid "where" filter' });
+      });
+    });
+  });
+
   describe('Given OR whose value is not a list of conditions', () => {
     describe('When validateVertzQL is called', () => {
       it('Then returns an invalid filter error instead of building SQL', () => {

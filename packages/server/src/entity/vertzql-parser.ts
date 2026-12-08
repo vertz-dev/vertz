@@ -239,8 +239,9 @@ export interface ExposeValidationConfig {
 
 /**
  * Collects every column referenced by a where filter, descending into the logical
- * operators (`AND`/`OR` take a list of conditions, `NOT` takes one condition), so
- * hidden or non-filterable columns can't be reached through nesting.
+ * operators (`AND`/`OR` take a list of conditions, `NOT` takes one condition) and
+ * resolving JSONB path keys to their root column, so hidden or non-filterable
+ * columns can't be reached through nesting or paths.
  */
 function collectWhereFields(
   where: Record<string, unknown>,
@@ -262,12 +263,14 @@ function collectWhereFields(
         const error = visit(value);
         if (error) return error;
       } else {
-        fields.push(key);
+        // JSONB path keys (`col->key`) filter on their root column
+        fields.push(key.split('->')[0]!);
       }
     }
     return null;
   };
 
+  if (!isCondition(where)) return { ok: false, error: 'Invalid "where" filter' };
   const error = visit(where);
   return error ? { ok: false, error } : { ok: true, fields };
 }
