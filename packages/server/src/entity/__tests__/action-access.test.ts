@@ -199,6 +199,7 @@ describe('Feature: custom actions on indirectly scoped entities', () => {
 
         const result = await call(routes, '/api/notes/:id/peek', { id: DOC_OF_A });
 
+        expect(result.status).toBe(200);
         expect(result.body).toEqual({ title: 'note of A' });
       });
     });

@@ -2410,6 +2410,24 @@ describe('generateEntityRoutes — composite PK (#1776)', () => {
       expect(actionRoute?.path).toBe('/api/project-members/:projectId/:userId/deactivate');
     });
 
+    it('rejects an action path that names only part of the composite key', () => {
+      const def = buildCompositeDef({
+        access: { ...buildCompositeDef().access, archive: () => true },
+        actions: {
+          archive: {
+            path: ':projectId/archive',
+            body: { parse: (v: unknown) => ({ ok: true as const, data: v }) },
+            response: { parse: (v: unknown) => ({ ok: true as const, data: v }) },
+            handler: async () => ({ archived: true }),
+          },
+        },
+      } as unknown as Partial<EntityDefinition>);
+
+      expect(() =>
+        generateEntityRoutes(def, createCompositeTestRegistry(), createCompositeMockDb()),
+      ).toThrow('must include every key column');
+    });
+
     it('action handler receives composite ID', async () => {
       const handler = mock(async () => ({ deactivated: true }));
       const def = buildCompositeDef({

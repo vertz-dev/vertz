@@ -5,6 +5,7 @@ import { s as schema } from '@vertz/schema';
 import { createServer, type ServerInstance } from '../../create-server';
 import { entity } from '../../entity/entity';
 import { authModels } from '../auth-models';
+import { rules } from '../rules';
 import { TEST_PRIVATE_KEY, TEST_PUBLIC_KEY } from './test-keys';
 
 // ---------------------------------------------------------------------------
@@ -22,12 +23,12 @@ const tasksModel = d.model(tasksTable);
 const tasksEntity = entity('tasks', {
   model: tasksModel,
   access: {
-    list: (ctx) => ctx.authenticated(),
-    get: (ctx) => ctx.authenticated(),
-    create: (ctx) => ctx.authenticated(),
-    update: (ctx) => ctx.authenticated(),
+    list: rules.authenticated(),
+    get: rules.authenticated(),
+    create: rules.authenticated(),
+    update: rules.authenticated(),
     delete: false,
-    peek: (ctx) => ctx.authenticated(),
+    peek: rules.authenticated(),
   },
   actions: {
     peek: {
@@ -36,6 +37,20 @@ const tasksEntity = entity('tasks', {
       handler: async (_input, _ctx, row) => ({ title: row?.title ?? '' }),
     },
   },
+});
+
+/** Composite key that includes the tenant column. */
+const pagesTable = d.table(
+  'pages',
+  { tenantId: d.text(), slug: d.text(), body: d.text() },
+  { primaryKey: ['tenantId', 'slug'] },
+);
+
+const pagesModel = d.model(pagesTable);
+
+const pagesEntity = entity('pages', {
+  model: pagesModel,
+  access: { get: rules.authenticated(), update: rules.authenticated() },
 });
 
 // ---------------------------------------------------------------------------
@@ -67,7 +82,7 @@ function createSqliteDb() {
 
   return {
     db: createDb({
-      models: { ...authModels, tasks: tasksModel },
+      models: { ...authModels, tasks: tasksModel, pages: pagesModel },
       dialect: 'sqlite',
       d1,
       _queryFn: queryFn,
@@ -84,6 +99,18 @@ function createTasksTable(rawDb: Database) {
       tenant_id TEXT NOT NULL
     )
   `);
+}
+
+function createPagesTable(rawDb: Database) {
+  rawDb.run(`
+    CREATE TABLE IF NOT EXISTS pages (
+      tenant_id TEXT NOT NULL,
+      slug TEXT NOT NULL,
+      body TEXT NOT NULL,
+      PRIMARY KEY (tenant_id, slug)
+    )
+  `);
+  rawDb.run(`INSERT INTO pages (tenant_id, slug, body) VALUES ('tenant-b', 'secret', 'B only')`);
 }
 
 function seedTasks(rawDb: Database) {
@@ -156,7 +183,7 @@ describe('createServer auto-wires auth session into entity context', () => {
     rawDb = sqlite.rawDb;
 
     server = createServer({
-      entities: [tasksEntity],
+      entities: [tasksEntity, pagesEntity],
       db: sqlite.db,
       auth: {
         session: { strategy: 'jwt', ttl: '60s', refreshTtl: '7d' },
@@ -175,6 +202,7 @@ describe('createServer auto-wires auth session into entity context', () => {
     await server.initialize();
     createTasksTable(rawDb);
     seedTasks(rawDb);
+    createPagesTable(rawDb);
   });
 
   afterEach(() => {
@@ -296,6 +324,33 @@ describe('createServer auto-wires auth session into entity context', () => {
 
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ title: 'Task A' });
+      });
+    });
+
+    describe('When the composite key in the URL names tenant-b', () => {
+      it('Then GET returns 404 without exposing the row', async () => {
+        const cookies = await tenantACookies();
+
+        const res = await server.requestHandler(
+          makeEntityRequest('GET', '/pages/tenant-b/secret', cookies),
+        );
+
+        expect(res.status).toBe(404);
+        expect(await res.text()).not.toContain('B only');
+      });
+
+      it('Then PATCH returns 404 and leaves the row unchanged', async () => {
+        const cookies = await tenantACookies();
+
+        const res = await server.requestHandler(
+          makeEntityRequest('PATCH', '/pages/tenant-b/secret', cookies, { body: 'pwned' }),
+        );
+
+        expect(res.status).toBe(404);
+        const row = rawDb.prepare(`SELECT body FROM pages WHERE slug = 'secret'`).get() as {
+          body: string;
+        };
+        expect(row.body).toBe('B only');
       });
     });
   });

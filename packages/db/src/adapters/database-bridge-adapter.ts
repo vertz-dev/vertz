@@ -56,6 +56,22 @@ interface BridgeDelegate {
  * query builder's rich, typed API. Unwraps Result<T, E> from the query builder
  * into the throw/return-null pattern expected by the entity pipeline.
  */
+/**
+ * Combines a scope filter (tenant, row-level rules) with the id lookup.
+ *
+ * When the id shares a column with the filter (e.g. a composite key that
+ * includes `tenantId`), spreading would let the caller-supplied id replace the
+ * filter value. Both must hold, so overlapping keys are combined with AND.
+ */
+function whereWithId(
+  where: Record<string, unknown> | undefined,
+  idWhere: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!where) return idWhere;
+  const overlaps = Object.keys(idWhere).some((key) => key in where);
+  return overlaps ? { AND: [where, idWhere] } : { ...where, ...idWhere };
+}
+
 export function createDatabaseBridgeAdapter<
   TModels extends Record<string, ModelEntry>,
   TName extends keyof TModels & string,
@@ -68,7 +84,7 @@ export function createDatabaseBridgeAdapter<
     async get(id, options?) {
       const idWhere = typeof id === 'string' ? { id } : id;
       const result = await delegate.get({
-        where: { ...(options?.where ?? {}), ...idWhere },
+        where: whereWithId(options?.where, idWhere),
         ...(options?.include && { include: options.include }),
       });
       if (!result.ok) {
@@ -106,7 +122,7 @@ export function createDatabaseBridgeAdapter<
     async update(id, data, options?) {
       const idWhere = typeof id === 'string' ? { id } : id;
       const result = await delegate.update({
-        where: { ...(options?.where ?? {}), ...idWhere },
+        where: whereWithId(options?.where, idWhere),
         data,
       });
       if (!result.ok) {
@@ -118,7 +134,7 @@ export function createDatabaseBridgeAdapter<
     async delete(id, options?) {
       const idWhere = typeof id === 'string' ? { id } : id;
       const result = await delegate.delete({
-        where: { ...(options?.where ?? {}), ...idWhere },
+        where: whereWithId(options?.where, idWhere),
       });
       if (!result.ok) {
         return null;

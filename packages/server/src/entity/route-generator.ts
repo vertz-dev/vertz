@@ -657,9 +657,16 @@ export function generateEntityRoutes(
     const actionPath = actionDef.path
       ? `${basePath}/${actionDef.path.replace(/^\/+/, '')}`
       : `${basePath}${idPath}/${actionName}`;
-    const hasId = isCompositePk
-      ? pkColumns.some((col) => actionPath.includes(`:${col}`))
-      : actionPath.includes(':id');
+    const pathSegments = new Set(actionPath.split('/'));
+    const keyColumnsInPath = isCompositePk
+      ? pkColumns.filter((col) => pathSegments.has(`:${col}`))
+      : [];
+    if (keyColumnsInPath.length > 0 && keyColumnsInPath.length < pkColumns.length) {
+      throw new Error(
+        `Entity "${def.name}" action "${actionName}" path "${actionPath}" must include every key column (${pkColumns.map((c) => `:${c}`).join(', ')}) or none of them.`,
+      );
+    }
+    const hasId = isCompositePk ? keyColumnsInPath.length > 0 : actionPath.includes(':id');
 
     if (def.access[actionName] === false) {
       routes.push({
