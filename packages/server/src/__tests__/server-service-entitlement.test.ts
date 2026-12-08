@@ -13,6 +13,7 @@ import { defineAccess } from '../auth/define-access';
 import { InMemoryRoleAssignmentStore } from '../auth/role-assignment-store';
 import { rules } from '../auth/rules';
 import { TEST_PRIVATE_KEY, TEST_PUBLIC_KEY } from '../auth/__tests__/test-keys';
+import type { AgentLike, AgentRunnerFn } from '../agent/types';
 import { createServer, type ServerInstance } from '../create-server';
 import { service } from '../service/service';
 
@@ -34,6 +35,14 @@ const reports = service('reports', {
     },
   },
 });
+
+const helper: AgentLike = {
+  kind: 'agent',
+  name: 'helper',
+  access: { invoke: rules.entitlement('workspace:report') },
+};
+
+const agentRunner: AgentRunnerFn = async () => ({ status: 'complete', response: 'ok' });
 
 function createSqliteDb() {
   const rawDb = new Database(':memory:');
@@ -95,6 +104,8 @@ describe('Feature: service entitlements on a server without entities', () => {
     roleStore = new InMemoryRoleAssignmentStore();
     server = createServer({
       services: [reports],
+      agents: [helper],
+      agentRunner,
       db: sqlite.db,
       auth: {
         session: { strategy: 'jwt', ttl: '60s', refreshTtl: '7d' },
@@ -113,6 +124,28 @@ describe('Feature: service entitlements on a server without entities', () => {
     server.auth.dispose();
     rawDb.close();
   });
+
+  async function sessionAs(role: string) {
+    const signup = await server.auth.handler(
+      authRequest('/signup', { email: 'erin@example.com', password: 'Password123!' }),
+    );
+    const { user } = (await signup.json()) as { user: { id: string } };
+    await roleStore.assign(user.id, 'workspace', 'ws-1', role);
+    const switched = await server.auth.handler(
+      authRequest('/switch-tenant', { tenantId: 'ws-1' }, cookiesOf(signup)),
+    );
+    return cookiesOf(switched);
+  }
+
+  async function invokeHelperAs(role: string) {
+    return server.requestHandler(
+      new Request('http://localhost/api/agents/helper/invoke', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: await sessionAs(role) },
+        body: JSON.stringify({ message: 'hi' }),
+      }),
+    );
+  }
 
   async function runReportAs(role: string) {
     const signup = await server.auth.handler(
@@ -146,6 +179,84 @@ describe('Feature: service entitlements on a server without entities', () => {
         const res = await runReportAs('member');
 
         expect(res.status).toBe(403);
+      });
+    });
+  });
+
+  describe('Given an agent whose invoke access is rules.entitlement()', () => {
+    describe('When the caller has a role that grants it', () => {
+      it('Then returns 200', async () => {
+        const res = await invokeHelperAs('owner');
+
+        expect(res.status).toBe(200);
+      });
+    });
+
+    describe('When the caller has a role that does not grant it', () => {
+      it('Then returns 403', async () => {
+        const res = await invokeHelperAs('member');
+
+        expect(res.status).toBe(403);
+      });
+    });
+  });
+});
+
+describe('Feature: auto-wired access stores on a server without entities', () => {
+  let server: ServerInstance;
+  let rawDb: Database;
+
+  beforeEach(async () => {
+    const sqlite = createSqliteDb();
+    rawDb = sqlite.rawDb;
+    server = createServer({
+      services: [reports],
+      db: sqlite.db,
+      auth: {
+        session: { strategy: 'jwt', ttl: '60s', refreshTtl: '7d' },
+        emailPassword: { enabled: true },
+        privateKey: TEST_PRIVATE_KEY,
+        publicKey: TEST_PUBLIC_KEY,
+        isProduction: false,
+        access: { definition: accessDef },
+      },
+    });
+    await server.initialize();
+  });
+
+  afterEach(() => {
+    server.auth.dispose();
+    rawDb.close();
+  });
+
+  describe('Given auth.access without explicit stores or tenant config', () => {
+    describe('When an owner stored in the database switches tenant and runs the report', () => {
+      it('Then auth and the service share the database stores and return 200', async () => {
+        const signup = await server.auth.handler(
+          authRequest('/signup', { email: 'finn@example.com', password: 'Password123!' }),
+        );
+        const { user } = (await signup.json()) as { user: { id: string } };
+        rawDb
+          .prepare(
+            `INSERT INTO auth_role_assignments
+               (id, user_id, resource_type, resource_id, role, created_at)
+             VALUES ('ra-1', ?, 'workspace', 'ws-1', 'owner', ?)`,
+          )
+          .run(user.id, new Date().toISOString());
+
+        const switched = await server.auth.handler(
+          authRequest('/switch-tenant', { tenantId: 'ws-1' }, cookiesOf(signup)),
+        );
+        expect(switched.status).toBe(200);
+
+        const res = await server.requestHandler(
+          new Request('http://localhost/api/reports/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: cookiesOf(switched) },
+            body: '{}',
+          }),
+        );
+        expect(res.status).toBe(200);
       });
     });
   });

@@ -977,6 +977,34 @@ describe('generateEntityRoutes', () => {
       expect(statsRoute?.path).toBe('/api/users/stats');
     });
 
+    it('treats a path param that only starts with "id" as collection-level', async () => {
+      const handler = mock(async () => ({ found: true }));
+      const def = buildEntityDef({
+        access: { lookup: () => true },
+        actions: {
+          lookup: {
+            method: 'POST',
+            path: 'by-key/:identifier',
+            body: { parse: (v: unknown) => ({ ok: true as const, data: v }) },
+            response: { parse: (v: unknown) => ({ ok: true as const, data: v }) },
+            handler,
+          },
+        },
+      } as unknown as Partial<EntityDefinition>);
+
+      const routes = generateEntityRoutes(def, createTestRegistry(), createMockDb());
+      const route = routes.find((r) => r.path === '/api/users/by-key/:identifier');
+      const response = (await route!.handler({
+        params: { identifier: 'abc' },
+        body: {},
+        query: {},
+        headers: {},
+      })) as Response;
+
+      expect(response.status).toBe(200);
+      expect(handler).toHaveBeenCalledTimes(1);
+    });
+
     it('generates collection-level action path from actionDef.path', () => {
       const def = buildEntityDef({
         access: {

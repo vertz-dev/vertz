@@ -50,7 +50,11 @@ const pagesModel = d.model(pagesTable);
 
 const pagesEntity = entity('pages', {
   model: pagesModel,
-  access: { get: rules.authenticated(), update: rules.authenticated() },
+  access: {
+    get: rules.authenticated(),
+    update: rules.authenticated(),
+    delete: rules.authenticated(),
+  },
 });
 
 // ---------------------------------------------------------------------------
@@ -110,6 +114,7 @@ function createPagesTable(rawDb: Database) {
       PRIMARY KEY (tenant_id, slug)
     )
   `);
+  rawDb.run(`INSERT INTO pages (tenant_id, slug, body) VALUES ('tenant-a', 'home', 'A home')`);
   rawDb.run(`INSERT INTO pages (tenant_id, slug, body) VALUES ('tenant-b', 'secret', 'B only')`);
 }
 
@@ -324,6 +329,44 @@ describe('createServer auto-wires auth session into entity context', () => {
 
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ title: 'Task A' });
+      });
+    });
+
+    describe('When the composite key in the URL names tenant-a', () => {
+      it('Then GET returns the row', async () => {
+        const cookies = await tenantACookies();
+
+        const res = await server.requestHandler(
+          makeEntityRequest('GET', '/pages/tenant-a/home', cookies),
+        );
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ slug: 'home', body: 'A home' });
+      });
+
+      it('Then PATCH updates the row', async () => {
+        const cookies = await tenantACookies();
+
+        const res = await server.requestHandler(
+          makeEntityRequest('PATCH', '/pages/tenant-a/home', cookies, { body: 'edited' }),
+        );
+
+        expect(res.status).toBe(200);
+        const row = rawDb.prepare(`SELECT body FROM pages WHERE slug = 'home'`).get() as {
+          body: string;
+        };
+        expect(row.body).toBe('edited');
+      });
+
+      it('Then DELETE removes the row', async () => {
+        const cookies = await tenantACookies();
+
+        const res = await server.requestHandler(
+          makeEntityRequest('DELETE', '/pages/tenant-a/home', cookies),
+        );
+
+        expect(res.status).toBe(204);
+        expect(rawDb.prepare(`SELECT 1 FROM pages WHERE slug = 'home'`).get()).toBeNull();
       });
     });
 

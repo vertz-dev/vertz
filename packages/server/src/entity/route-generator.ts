@@ -666,7 +666,7 @@ export function generateEntityRoutes(
         `Entity "${def.name}" action "${actionName}" path "${actionPath}" must include every key column (${pkColumns.map((c) => `:${c}`).join(', ')}) or none of them.`,
       );
     }
-    const hasId = isCompositePk ? keyColumnsInPath.length > 0 : actionPath.includes(':id');
+    const hasId = isCompositePk ? keyColumnsInPath.length > 0 : pathSegments.has(':id');
 
     if (def.access[actionName] === false) {
       routes.push({

@@ -50,13 +50,6 @@ interface BridgeDelegate {
 }
 
 /**
- * Creates an EntityDbAdapter backed by a DatabaseClient for a specific table.
- *
- * Bridges the gap between the entity layer's simple adapter interface and the
- * query builder's rich, typed API. Unwraps Result<T, E> from the query builder
- * into the throw/return-null pattern expected by the entity pipeline.
- */
-/**
  * Combines a scope filter (tenant, row-level rules) with the id lookup.
  *
  * When the id shares a column with the filter (e.g. a composite key that
@@ -72,6 +65,13 @@ function whereWithId(
   return overlaps ? { AND: [where, idWhere] } : { ...where, ...idWhere };
 }
 
+/**
+ * Creates an EntityDbAdapter backed by a DatabaseClient for a specific table.
+ *
+ * Bridges the gap between the entity layer's simple adapter interface and the
+ * query builder's rich, typed API. Unwraps Result<T, E> from the query builder
+ * into the throw/return-null pattern expected by the entity pipeline.
+ */
 export function createDatabaseBridgeAdapter<
   TModels extends Record<string, ModelEntry>,
   TName extends keyof TModels & string,

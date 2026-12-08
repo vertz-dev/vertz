@@ -374,20 +374,16 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
     validateAuthModels(db as unknown as AuthDbClient);
   }
 
-  // Tenant resource type derived from tenant graph + access definition (set during entity processing)
-  let tenantResourceType: string | undefined;
-  // Access config for CRUD pipeline, hoisted for reuse in auth wiring
-  let crudAccessConfig: import('./entity/crud-pipeline').CrudAccessConfig | undefined;
-
   // Resolve tenant levels for closure auto-population + multi-level auth
   const resolvedTenantLevels = hasDbClient
     ? (db as DatabaseClient<Record<string, ModelEntry>>)._internals.tenantGraph.levels
     : undefined;
 
+  // Access config shared by entities, services, agents and auth (same store instances), plus
+  // the tenant resource type derived from the tenant graph + access definition. Computed
+  // before entity processing so servers without entities get it too.
   let serverAccessConfig: import('./entity/crud-pipeline').CrudAccessConfig | undefined;
   let serverTenantResourceType: string | undefined;
-  // Compute access config once (enables rules.entitlement() evaluation in entities, services
-  // and agents). Computed before entity processing so servers without entities get it too.
   // Auto-wire roleStore and closureStore from DB when not explicitly provided.
   const authDb = hasDbClient ? (db as unknown as AuthDbClient) : undefined;
   const resolvedRoleStore =
@@ -503,10 +499,6 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
       registry.register(entityDef.name, ops);
     }
 
-    // Entity routes share the server-level access config (and its store instances) with auth.
-    crudAccessConfig = serverAccessConfig;
-    tenantResourceType = serverTenantResourceType;
-
     // Generate routes for each entity
     for (const entityDef of config.entities) {
       const entityDb = dbFactory(entityDef as EntityDefinition);
@@ -517,8 +509,8 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
         apiPrefix: entityApiPrefix,
         tenantChain,
         queryParentIds: tenantChain ? (queryParentIds ?? config._queryParentIds) : undefined,
-        accessConfig: crudAccessConfig,
-        tenantResourceType,
+        accessConfig: serverAccessConfig,
+        tenantResourceType: serverTenantResourceType,
         closureStore: resolvedClosureStore ?? undefined,
         tenantLevels: resolvedTenantLevels,
         devMode,
@@ -837,12 +829,12 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
     // auto-enable tenant endpoints using role-based membership.
     let autoTenant: import('./auth/types').TenantConfig | undefined;
     if (
-      crudAccessConfig &&
-      tenantResourceType &&
+      serverAccessConfig &&
+      serverTenantResourceType &&
       config.auth.tenant === undefined // Don't override explicit tenant config or explicit disable
     ) {
-      const roleStore = crudAccessConfig.roleStore;
-      const resourceType = tenantResourceType; // captured after truthiness check
+      const roleStore = serverAccessConfig.roleStore;
+      const resourceType = serverTenantResourceType; // captured after truthiness check
       autoTenant = {
         verifyMembership: async (userId: string, tenantId: string) => {
           const roles = await roleStore.getRoles(userId, resourceType, tenantId);
@@ -903,8 +895,8 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
     const authAccessConfig = config.auth.access
       ? {
           ...config.auth.access,
-          roleStore: crudAccessConfig?.roleStore ?? config.auth.access.roleStore,
-          closureStore: crudAccessConfig?.closureStore ?? config.auth.access.closureStore,
+          roleStore: serverAccessConfig?.roleStore ?? config.auth.access.roleStore,
+          closureStore: serverAccessConfig?.closureStore ?? config.auth.access.closureStore,
         }
       : undefined;
 

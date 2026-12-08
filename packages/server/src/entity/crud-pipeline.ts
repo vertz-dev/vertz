@@ -205,6 +205,23 @@ export interface CrudPipelineOptions {
 }
 
 /**
+ * Combines two where clauses so that both must hold.
+ *
+ * Spreading would let a key in `extra` (e.g. a client-supplied filter) replace the
+ * same key in `base` (e.g. a `rules.where()` condition), widening the result set.
+ * Overlapping keys are therefore combined with AND.
+ */
+export function mergeWhere(
+  base: Record<string, unknown> | null | undefined,
+  extra: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | undefined {
+  if (!base || Object.keys(base).length === 0) return extra ?? undefined;
+  if (!extra || Object.keys(extra).length === 0) return base;
+  const overlaps = Object.keys(extra).some((key) => key in base);
+  return overlaps ? { AND: [base, extra] } : { ...base, ...extra };
+}
+
+/**
  * Builds enforce access options that evaluate `rules.entitlement()` through the access
  * definition. Returns no `can` when access is not configured or the caller is anonymous,
  * so entitlement rules deny.
@@ -367,7 +384,7 @@ export function createEntityScope(
   async function rowWhere(ctx: EntityContext): Promise<Record<string, unknown> | undefined> {
     const directWhere = await withTenantFilter(ctx, undefined);
     const indirectWhere = await resolveIndirectTenantWhere(ctx);
-    const where = indirectWhere ? { ...directWhere, ...indirectWhere } : directWhere;
+    const where = mergeWhere(directWhere, indirectWhere);
     return where && Object.keys(where).length > 0 ? where : undefined;
   }
 
@@ -485,11 +502,11 @@ export function createCrudHandlers<TModel extends ModelDef = ModelDef>(
       const safeWhere = rawWhere ? stripHiddenFields(table, rawWhere) : undefined;
       const cleanWhere = safeWhere && Object.keys(safeWhere).length > 0 ? safeWhere : undefined;
       // Merge: tenant filter + access where conditions + user-provided where
-      const directWhere = await withTenantFilter(ctx, { ...accessWhere, ...cleanWhere });
+      const directWhere = await withTenantFilter(ctx, mergeWhere(accessWhere, cleanWhere));
 
       // Resolve indirect tenant filter (walks chain to find allowed parent IDs)
       const indirectWhere = await resolveIndirectTenantWhere(ctx);
-      const where = indirectWhere ? { ...directWhere, ...indirectWhere } : directWhere;
+      const where = mergeWhere(directWhere, indirectWhere);
 
       const limit = Math.max(0, options?.limit ?? 20);
       const after =
@@ -535,7 +552,7 @@ export function createCrudHandlers<TModel extends ModelDef = ModelDef>(
       const accessWhere = extractWhereConditions('get', def.access, ctx);
       const tenantWhere = await withTenantFilter(ctx, accessWhere ?? undefined);
       const indirectWhere = isIndirectlyScoped ? await resolveIndirectTenantWhere(ctx) : null;
-      const dbWhere = indirectWhere ? { ...(tenantWhere ?? {}), ...indirectWhere } : tenantWhere;
+      const dbWhere = mergeWhere(tenantWhere, indirectWhere);
 
       const hasWhere = dbWhere && Object.keys(dbWhere).length > 0;
       const hasInclude = !!options?.include;
@@ -735,7 +752,7 @@ export function createCrudHandlers<TModel extends ModelDef = ModelDef>(
       const accessWhere = extractWhereConditions('update', def.access, ctx);
       const tenantWhere = await withTenantFilter(ctx, accessWhere ?? undefined);
       const indirectWhere = isIndirectlyScoped ? await resolveIndirectTenantWhere(ctx) : null;
-      const dbWhere = indirectWhere ? { ...(tenantWhere ?? {}), ...indirectWhere } : tenantWhere;
+      const dbWhere = mergeWhere(tenantWhere, indirectWhere);
 
       const hasWhere = dbWhere && Object.keys(dbWhere).length > 0;
       const whereOpts = hasWhere ? ({ where: dbWhere } as Parameters<typeof db.get>[1]) : undefined;
@@ -805,7 +822,7 @@ export function createCrudHandlers<TModel extends ModelDef = ModelDef>(
       const accessWhere = extractWhereConditions('delete', def.access, ctx);
       const tenantWhere = await withTenantFilter(ctx, accessWhere ?? undefined);
       const indirectWhere = isIndirectlyScoped ? await resolveIndirectTenantWhere(ctx) : null;
-      const dbWhere = indirectWhere ? { ...(tenantWhere ?? {}), ...indirectWhere } : tenantWhere;
+      const dbWhere = mergeWhere(tenantWhere, indirectWhere);
 
       const hasWhere = dbWhere && Object.keys(dbWhere).length > 0;
       const whereOpts = hasWhere ? ({ where: dbWhere } as Parameters<typeof db.get>[1]) : undefined;
