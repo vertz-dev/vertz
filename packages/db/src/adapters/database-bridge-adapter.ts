@@ -50,6 +50,22 @@ interface BridgeDelegate {
 }
 
 /**
+ * Combines a scope filter (tenant, row-level rules) with the id lookup.
+ *
+ * When the id shares a column with the filter (e.g. a composite key that
+ * includes `tenantId`), spreading would let the caller-supplied id replace the
+ * filter value. Both must hold, so overlapping keys are combined with AND.
+ */
+function whereWithId(
+  where: Record<string, unknown> | undefined,
+  idWhere: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!where) return idWhere;
+  const overlaps = Object.keys(idWhere).some((key) => key in where);
+  return overlaps ? { AND: [where, idWhere] } : { ...where, ...idWhere };
+}
+
+/**
  * Creates an EntityDbAdapter backed by a DatabaseClient for a specific table.
  *
  * Bridges the gap between the entity layer's simple adapter interface and the
@@ -68,7 +84,7 @@ export function createDatabaseBridgeAdapter<
     async get(id, options?) {
       const idWhere = typeof id === 'string' ? { id } : id;
       const result = await delegate.get({
-        where: { ...(options?.where ?? {}), ...idWhere },
+        where: whereWithId(options?.where, idWhere),
         ...(options?.include && { include: options.include }),
       });
       if (!result.ok) {
@@ -106,7 +122,7 @@ export function createDatabaseBridgeAdapter<
     async update(id, data, options?) {
       const idWhere = typeof id === 'string' ? { id } : id;
       const result = await delegate.update({
-        where: { ...(options?.where ?? {}), ...idWhere },
+        where: whereWithId(options?.where, idWhere),
         data,
       });
       if (!result.ok) {
@@ -118,7 +134,7 @@ export function createDatabaseBridgeAdapter<
     async delete(id, options?) {
       const idWhere = typeof id === 'string' ? { id } : id;
       const result = await delegate.delete({
-        where: { ...(options?.where ?? {}), ...idWhere },
+        where: whereWithId(options?.where, idWhere),
       });
       if (!result.ok) {
         return null;

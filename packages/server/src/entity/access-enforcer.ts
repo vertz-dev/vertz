@@ -1,6 +1,7 @@
 import { EntityForbiddenError, err, ok, type Result } from '@vertz/errors';
 import type { AccessRule as AuthAccessRule, UserMarker } from '../auth/rules';
 import type { AccessRule, BaseContext } from './types';
+import { mergeWhere } from './where-merge';
 
 // ---------------------------------------------------------------------------
 // Enforce access options — optional hooks for entitlement/FVA evaluation
@@ -191,7 +192,7 @@ function extractFromDescriptor(
       for (const sub of rule.rules) {
         const extracted = extractFromDescriptor(sub, ctx);
         if (extracted) {
-          merged = { ...(merged ?? {}), ...extracted };
+          merged = mergeWhere(merged, extracted) ?? null;
         }
       }
       return merged;
