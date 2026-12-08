@@ -6,7 +6,7 @@
 import { describe, expect, it } from '@vertz/test';
 import { d } from '@vertz/db';
 import { rules } from '../../auth/rules';
-import { mergeWhere } from '../crud-pipeline';
+import { mergeWhere } from '../where-merge';
 import { entity } from '../entity';
 import { EntityRegistry } from '../entity-registry';
 import { generateEntityRoutes } from '../route-generator';

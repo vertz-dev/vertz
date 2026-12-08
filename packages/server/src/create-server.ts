@@ -846,12 +846,11 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
             .filter((a) => a.resourceType === resourceType)
             .map((a) => a.resourceId);
           if (tenantIds.length === 0) return [];
-          // Use entity proxy to fetch tenant details (no raw SQL)
-          const entityProxy = registry.createProxy();
-          // Find the tenant root entity name (plural, e.g., 'workspaces')
+          // Fetch tenant details through the tenant root entity (plural, e.g., 'workspaces').
+          // Servers that don't register it as an entity fall back to the ids.
           const tenantEntityName = `${resourceType}s`;
-          const tenantEntity = entityProxy[tenantEntityName];
-          if (!tenantEntity) return tenantIds.map((id) => ({ id, name: id }));
+          if (!registry.has(tenantEntityName)) return tenantIds.map((id) => ({ id, name: id }));
+          const tenantEntity = registry.get(tenantEntityName);
           const results = await Promise.all(
             tenantIds.map(async (id) => {
               const row = (await tenantEntity.get(id)) as Record<string, unknown> | null;
@@ -866,14 +865,14 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
     // Wire multi-level tenant resolution when tenant levels are available
     if (resolvedTenantLevels?.length && resolvedTenantLevels.length > 1) {
       const levels = resolvedTenantLevels;
-      const entityProxy = registry.createProxy();
       const resolveTenantLevel = async (tenantId: string): Promise<string | null> => {
-        // Query all tenant-level entity tables in parallel — first match wins
+        // Query all tenant-level entity tables in parallel — first match wins.
+        // Levels whose table isn't registered as an entity are skipped.
         const results = await Promise.all(
           levels.map(async (level) => {
             const entityName = level.tableName;
-            const entity = entityProxy[entityName];
-            if (!entity) return null;
+            if (!registry.has(entityName)) return null;
+            const entity = registry.get(entityName);
             const row = await entity.get(tenantId);
             return row ? level.key : null;
           }),

@@ -259,5 +259,99 @@ describe('Feature: auto-wired access stores on a server without entities', () =>
         expect(res.status).toBe(200);
       });
     });
+
+    describe('When the owner lists their tenants', () => {
+      it('Then returns the tenant even though no tenant entity is registered', async () => {
+        const signup = await server.auth.handler(
+          authRequest('/signup', { email: 'gale@example.com', password: 'Password123!' }),
+        );
+        const { user } = (await signup.json()) as { user: { id: string } };
+        rawDb
+          .prepare(
+            `INSERT INTO auth_role_assignments
+               (id, user_id, resource_type, resource_id, role, created_at)
+             VALUES ('ra-2', ?, 'workspace', 'ws-1', 'owner', ?)`,
+          )
+          .run(user.id, new Date().toISOString());
+
+        const res = await server.auth.handler(
+          new Request('http://localhost/api/auth/tenants', {
+            headers: { Cookie: cookiesOf(signup) },
+          }),
+        );
+
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { tenants: { id: string }[] };
+        expect(body.tenants.map((t) => t.id)).toEqual(['ws-1']);
+      });
+    });
+  });
+});
+
+describe('Feature: multi-level tenants on a server without entities', () => {
+  const orgsTable = d.table('organizations', { id: d.text().primary(), name: d.text() }).tenant();
+  const teamsTable = d
+    .table('teams', { id: d.text().primary(), organizationId: d.text(), name: d.text() })
+    .tenant();
+  const orgsModel = d.model(orgsTable);
+  const teamsModel = d.model(teamsTable, {
+    organization: d.ref.one(() => orgsTable, 'organizationId'),
+  });
+
+  let server: ServerInstance;
+  let rawDb: Database;
+
+  beforeEach(async () => {
+    rawDb = new Database(':memory:');
+    const queryFn = async <T>(sqlStr: string, params: readonly unknown[]) => {
+      const stmt = rawDb.prepare(sqlStr.replace(/\$\d+/g, '?'));
+      if (/^\s*SELECT/i.test(sqlStr) || /RETURNING/i.test(sqlStr)) {
+        const rows = stmt.all(...(params as unknown[])) as T[];
+        return { rows, rowCount: rows.length };
+      }
+      const info = stmt.run(...(params as unknown[]));
+      return { rows: [] as T[], rowCount: info.changes };
+    };
+    server = createServer({
+      services: [reports],
+      db: createDb({
+        models: { ...authModels, organizations: orgsModel, teams: teamsModel },
+        dialect: 'sqlite',
+        d1: {} as import('@vertz/db').D1Database,
+        _queryFn: queryFn,
+      }),
+      auth: {
+        session: { strategy: 'jwt', ttl: '60s', refreshTtl: '7d' },
+        emailPassword: { enabled: true },
+        privateKey: TEST_PRIVATE_KEY,
+        publicKey: TEST_PUBLIC_KEY,
+        isProduction: false,
+        tenant: { verifyMembership: async () => true },
+      },
+    });
+    await server.initialize();
+  });
+
+  afterEach(() => {
+    server.auth.dispose();
+    rawDb.close();
+  });
+
+  describe('Given no tenant table is registered as an entity', () => {
+    describe('When switching tenant without a tenant level', () => {
+      it('Then returns 400 TENANT_NOT_FOUND instead of failing', async () => {
+        const signup = await server.auth.handler(
+          authRequest('/signup', { email: 'hale@example.com', password: 'Password123!' }),
+        );
+
+        const res = await server.auth.handler(
+          authRequest('/switch-tenant', { tenantId: 'org-1' }, cookiesOf(signup)),
+        );
+
+        expect(res.status).toBe(400);
+        const body = (await res.json()) as { error: { code: string } };
+        expect(body.error.code).toBe('TENANT_NOT_FOUND');
+      });
+    });
   });
 });

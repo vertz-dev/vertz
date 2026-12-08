@@ -237,6 +237,41 @@ export interface ExposeValidationConfig {
   readonly allowOrderBy?: Record<string, unknown>;
 }
 
+/**
+ * Collects every column referenced by a where filter, descending into the logical
+ * operators (`AND`/`OR` take a list of conditions, `NOT` takes one condition), so
+ * hidden or non-filterable columns can't be reached through nesting.
+ */
+function collectWhereFields(
+  where: Record<string, unknown>,
+): { ok: true; fields: string[] } | { ok: false; error: string } {
+  const fields: string[] = [];
+  const isCondition = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === 'object' && !Array.isArray(value);
+
+  const visit = (condition: Record<string, unknown>): string | null => {
+    for (const [key, value] of Object.entries(condition)) {
+      if (key === 'AND' || key === 'OR') {
+        if (!Array.isArray(value) || !value.every(isCondition)) return `Invalid "${key}" filter`;
+        for (const sub of value) {
+          const error = visit(sub);
+          if (error) return error;
+        }
+      } else if (key === 'NOT') {
+        if (!isCondition(value)) return 'Invalid "NOT" filter';
+        const error = visit(value);
+        if (error) return error;
+      } else {
+        fields.push(key);
+      }
+    }
+    return null;
+  };
+
+  const error = visit(where);
+  return error ? { ok: false, error } : { ok: true, fields };
+}
+
 export function validateVertzQL(
   options: VertzQLOptions,
   table: TableDef,
@@ -259,7 +294,12 @@ export function validateVertzQL(
     const allowWhereKeys =
       !evaluatedExpose && exposeConfig ? extractAllowKeys(exposeConfig.allowWhere) : null;
 
-    for (const field of Object.keys(options.where)) {
+    const whereFields = collectWhereFields(options.where);
+    if (!whereFields.ok) {
+      return { ok: false, error: whereFields.error };
+    }
+
+    for (const field of whereFields.fields) {
       if (hiddenColumns.has(field)) {
         return { ok: false, error: `Field "${field}" is not filterable` };
       }
