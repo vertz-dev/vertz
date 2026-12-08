@@ -30,7 +30,7 @@ import {
   stripReadOnlyFields,
 } from './field-filter';
 import type { TenantChain } from './tenant-chain';
-import type { EntityContext, EntityDefinition, EntityRelationsConfig } from './types';
+import type { BaseContext, EntityContext, EntityDefinition, EntityRelationsConfig } from './types';
 import { MAX_CURSOR_LENGTH } from './vertzql-parser';
 
 // Re-export types from @vertz/db for backward compatibility
@@ -204,21 +204,59 @@ export interface CrudPipelineOptions {
   tenantLevels?: readonly import('@vertz/db').TenantLevel[];
 }
 
-export function createCrudHandlers<TModel extends ModelDef = ModelDef>(
-  def: EntityDefinition<TModel>,
-  db: EntityDbAdapter,
+/**
+ * Builds enforce access options that evaluate `rules.entitlement()` through the access
+ * definition. Returns no `can` when access is not configured or the caller is anonymous,
+ * so entitlement rules deny.
+ */
+export function buildEntitlementOptions(
+  ctx: Pick<BaseContext, 'userId' | 'tenantId'>,
+  accessConfig: CrudAccessConfig | null | undefined,
+  tenantResourceType: string | null | undefined,
+): EnforceAccessOptions {
+  if (!accessConfig || !ctx.userId) return {};
+  const accessCtx = createAccessContext({
+    userId: ctx.userId,
+    accessDef: accessConfig.definition,
+    roleStore: accessConfig.roleStore,
+    closureStore: accessConfig.closureStore,
+    flagStore: accessConfig.flagStore,
+    subscriptionStore: accessConfig.subscriptionStore,
+  });
+  return {
+    can: (entitlement: string) =>
+      accessCtx.can(
+        entitlement,
+        tenantResourceType && ctx.tenantId
+          ? { type: tenantResourceType, id: ctx.tenantId }
+          : undefined,
+      ),
+  };
+}
+
+/** Tenant filter and entitlement evaluation for one entity, shared by CRUD and custom actions. */
+export interface EntityScope {
+  /** Builds enforce access options with entitlement evaluation for the given request context. */
+  buildAccessOptions(ctx: EntityContext): EnforceAccessOptions;
+  /** Resolves the tenant ID to filter by, handling cross-level scenarios. */
+  resolveTenantIdForFilter(ctx: EntityContext): Promise<string | null>;
+  /** Merges the direct tenant filter into a where clause. */
+  withTenantFilter(
+    ctx: EntityContext,
+    where: Record<string, unknown> | undefined,
+  ): Promise<Record<string, unknown> | undefined>;
+  /** Resolves the indirect tenant filter by walking the tenant chain. */
+  resolveIndirectTenantWhere(ctx: EntityContext): Promise<Record<string, unknown> | null>;
+  /** Direct and indirect tenant filters combined, for loading a single row. */
+  rowWhere(ctx: EntityContext): Promise<Record<string, unknown> | undefined>;
+}
+
+export function createEntityScope(
+  def: EntityDefinition,
   options?: CrudPipelineOptions,
-): CrudHandlers<TModel> {
-  const table = def.model.table;
-
-  // Resolve PK columns from table definition
-  const pkColumns = resolvePkColumns(table);
-  const isCompositePk = pkColumns.length > 1;
-
+): EntityScope {
   const isTenantScoped = def.tenantScoped;
   const tenantColumn = def.tenantColumn ?? 'tenantId';
-
-  const { createSchema, updateSchema } = deriveEntityApiSchemas(def);
   const tenantChain = options?.tenantChain ?? def.tenantChain ?? null;
   const isIndirectlyScoped = tenantChain !== null;
   const queryParentIds = options?.queryParentIds ?? null;
@@ -229,84 +267,7 @@ export function createCrudHandlers<TModel extends ModelDef = ModelDef>(
 
   /** Builds enforce access options with entitlement evaluation for the given request context. */
   function buildAccessOptions(ctx: EntityContext): EnforceAccessOptions {
-    if (!accessConfig || !ctx.userId) return {};
-    const accessCtx = createAccessContext({
-      userId: ctx.userId,
-      accessDef: accessConfig.definition,
-      roleStore: accessConfig.roleStore,
-      closureStore: accessConfig.closureStore,
-      flagStore: accessConfig.flagStore,
-      subscriptionStore: accessConfig.subscriptionStore,
-    });
-    return {
-      can: (entitlement: string) =>
-        accessCtx.can(
-          entitlement,
-          tenantResourceType && ctx.tenantId
-            ? { type: tenantResourceType, id: ctx.tenantId }
-            : undefined,
-        ),
-    };
-  }
-  // Extract expose.select keys for applySelect (which checks key presence, not values).
-  // Include relation keys from expose.include so they pass through applySelect.
-  const exposeSelect = def.expose?.select
-    ? {
-        ...def.expose.select,
-        ...Object.fromEntries(
-          Object.entries(def.expose.include ?? {})
-            .filter(([, v]) => v !== false)
-            .map(([k]) => [k, true as const]),
-        ),
-      }
-    : undefined;
-
-  /** Validates an EntityId against the PK columns. Returns the id as a Record. */
-  function validateEntityId(id: EntityId): Result<Record<string, string>, EntityError> {
-    if (typeof id === 'string') {
-      if (isCompositePk) {
-        return err(
-          new EntityValidationError([
-            {
-              path: [],
-              message:
-                `Entity "${def.name}" requires composite key { ${pkColumns.join(', ')} }. ` +
-                `Got a single string ID. Use: { ${pkColumns.map((c) => `${c}: "..."`).join(', ')} }`,
-              code: 'invalid_type',
-            },
-          ]),
-        );
-      }
-      return ok({ [pkColumns[0]!]: id });
-    }
-    // Composite: validate all PK columns present
-    for (const col of pkColumns) {
-      if (!(col in id)) {
-        return err(
-          new EntityValidationError([
-            {
-              path: [col],
-              message:
-                `Entity "${def.name}" requires composite key { ${pkColumns.join(', ')} }. ` +
-                `Missing key column: "${col}".`,
-              code: 'invalid_type',
-            },
-          ]),
-        );
-      }
-    }
-    return ok(id);
-  }
-
-  /** Returns 404 error for the entity */
-  function notFound(id: EntityId) {
-    const idStr =
-      typeof id === 'string'
-        ? `id "${id}"`
-        : `key { ${Object.entries(id)
-            .map(([k, v]) => `${k}: "${v}"`)
-            .join(', ')} }`;
-    return err(new EntityNotFoundError(`${def.name} with ${idStr} not found`));
+    return buildEntitlementOptions(ctx, accessConfig, tenantResourceType);
   }
 
   /**
@@ -401,6 +362,111 @@ export function createCrudHandlers<TModel extends ModelDef = ModelDef>(
 
     // The first hop's foreignKey is the column on the entity table
     return { [hops[0]!.foreignKey]: { in: currentIds } };
+  }
+
+  async function rowWhere(ctx: EntityContext): Promise<Record<string, unknown> | undefined> {
+    const directWhere = await withTenantFilter(ctx, undefined);
+    const indirectWhere = await resolveIndirectTenantWhere(ctx);
+    const where = indirectWhere ? { ...directWhere, ...indirectWhere } : directWhere;
+    return where && Object.keys(where).length > 0 ? where : undefined;
+  }
+
+  return {
+    buildAccessOptions,
+    resolveTenantIdForFilter,
+    withTenantFilter,
+    resolveIndirectTenantWhere,
+    rowWhere,
+  };
+}
+
+export function createCrudHandlers<TModel extends ModelDef = ModelDef>(
+  def: EntityDefinition<TModel>,
+  db: EntityDbAdapter,
+  options?: CrudPipelineOptions,
+): CrudHandlers<TModel> {
+  const table = def.model.table;
+
+  // Resolve PK columns from table definition
+  const pkColumns = resolvePkColumns(table);
+  const isCompositePk = pkColumns.length > 1;
+
+  const isTenantScoped = def.tenantScoped;
+  const tenantColumn = def.tenantColumn ?? 'tenantId';
+
+  const { createSchema, updateSchema } = deriveEntityApiSchemas(def);
+  const tenantChain = options?.tenantChain ?? def.tenantChain ?? null;
+  const isIndirectlyScoped = tenantChain !== null;
+  const queryParentIds = options?.queryParentIds ?? null;
+  const closureStore = options?.closureStore ?? null;
+  const tenantLevels = options?.tenantLevels ?? null;
+
+  const {
+    buildAccessOptions,
+    resolveTenantIdForFilter,
+    withTenantFilter,
+    resolveIndirectTenantWhere,
+  } = createEntityScope(def, options);
+
+  // Extract expose.select keys for applySelect (which checks key presence, not values).
+  // Include relation keys from expose.include so they pass through applySelect.
+  const exposeSelect = def.expose?.select
+    ? {
+        ...def.expose.select,
+        ...Object.fromEntries(
+          Object.entries(def.expose.include ?? {})
+            .filter(([, v]) => v !== false)
+            .map(([k]) => [k, true as const]),
+        ),
+      }
+    : undefined;
+
+  /** Validates an EntityId against the PK columns. Returns the id as a Record. */
+  function validateEntityId(id: EntityId): Result<Record<string, string>, EntityError> {
+    if (typeof id === 'string') {
+      if (isCompositePk) {
+        return err(
+          new EntityValidationError([
+            {
+              path: [],
+              message:
+                `Entity "${def.name}" requires composite key { ${pkColumns.join(', ')} }. ` +
+                `Got a single string ID. Use: { ${pkColumns.map((c) => `${c}: "..."`).join(', ')} }`,
+              code: 'invalid_type',
+            },
+          ]),
+        );
+      }
+      return ok({ [pkColumns[0]!]: id });
+    }
+    // Composite: validate all PK columns present
+    for (const col of pkColumns) {
+      if (!(col in id)) {
+        return err(
+          new EntityValidationError([
+            {
+              path: [col],
+              message:
+                `Entity "${def.name}" requires composite key { ${pkColumns.join(', ')} }. ` +
+                `Missing key column: "${col}".`,
+              code: 'invalid_type',
+            },
+          ]),
+        );
+      }
+    }
+    return ok(id);
+  }
+
+  /** Returns 404 error for the entity */
+  function notFound(id: EntityId) {
+    const idStr =
+      typeof id === 'string'
+        ? `id "${id}"`
+        : `key { ${Object.entries(id)
+            .map(([k, v]) => `${k}: "${v}"`)
+            .join(', ')} }`;
+    return err(new EntityNotFoundError(`${def.name} with ${idStr} not found`));
   }
 
   return {

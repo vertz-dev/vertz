@@ -1,6 +1,7 @@
 import { Database } from '@vertz/sqlite';
 import { afterEach, beforeEach, describe, expect, it } from '@vertz/test';
 import { createDb, d } from '@vertz/db';
+import { s as schema } from '@vertz/schema';
 import { createServer, type ServerInstance } from '../../create-server';
 import { entity } from '../../entity/entity';
 import { authModels } from '../auth-models';
@@ -26,6 +27,14 @@ const tasksEntity = entity('tasks', {
     create: (ctx) => ctx.authenticated(),
     update: (ctx) => ctx.authenticated(),
     delete: false,
+    peek: (ctx) => ctx.authenticated(),
+  },
+  actions: {
+    peek: {
+      body: schema.object({}),
+      response: schema.object({ title: schema.string() }),
+      handler: async (_input, _ctx, row) => ({ title: row?.title ?? '' }),
+    },
   },
 });
 
@@ -250,6 +259,44 @@ describe('createServer auto-wires auth session into entity context', () => {
       expect(res.status).toBe(201);
       const body = await res.json();
       expect(body.tenantId).toBe('tenant-a');
+    });
+  });
+
+  describe('Given a session scoped to tenant-a', () => {
+    async function tenantACookies() {
+      const signupRes = await server.auth.handler(
+        makeAuthRequest('POST', '/signup', { email: 'dana@example.com', password: 'Password123!' }),
+      );
+      const switchRes = await server.auth.handler(
+        makeAuthRequest('POST', '/switch-tenant', { tenantId: 'tenant-a' }, getCookies(signupRes)),
+      );
+      return getCookies(switchRes);
+    }
+
+    describe('When calling a custom action on a task of tenant-b', () => {
+      it('Then returns 404 without exposing the task', async () => {
+        const cookies = await tenantACookies();
+
+        const res = await server.requestHandler(
+          makeEntityRequest('POST', '/tasks/2/peek', cookies, {}),
+        );
+
+        expect(res.status).toBe(404);
+        expect(await res.text()).not.toContain('Task B');
+      });
+    });
+
+    describe('When calling a custom action on a task of tenant-a', () => {
+      it('Then the handler receives the task', async () => {
+        const cookies = await tenantACookies();
+
+        const res = await server.requestHandler(
+          makeEntityRequest('POST', '/tasks/1/peek', cookies, {}),
+        );
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ title: 'Task A' });
+      });
     });
   });
 });

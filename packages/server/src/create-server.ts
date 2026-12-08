@@ -541,6 +541,8 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
       const routes = generateServiceRoutes(serviceDef, registry, {
         apiPrefix: serviceApiPrefix,
         devMode,
+        accessConfig: crudAccessConfig,
+        tenantResourceType,
       });
       // Wrap handlers with domain middleware
       const domainMw = domainName ? domainMiddlewareMap.get(domainName) : undefined;
