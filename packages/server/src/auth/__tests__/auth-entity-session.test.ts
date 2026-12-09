@@ -29,8 +29,27 @@ const tasksEntity = entity('tasks', {
     update: rules.authenticated(),
     delete: false,
     peek: rules.authenticated(),
+    lookup: rules.authenticated(),
+    rename: rules.authenticated(),
   },
   actions: {
+    lookup: {
+      method: 'POST',
+      path: 'lookup',
+      body: schema.object({ id: schema.string() }),
+      response: schema.object({ found: schema.boolean() }),
+      handler: async (input, ctx) => ({ found: (await ctx.entity.get(input.id)) !== null }),
+    },
+    rename: {
+      method: 'POST',
+      path: 'rename',
+      body: schema.object({ id: schema.string(), title: schema.string() }),
+      response: schema.object({ ok: schema.boolean() }),
+      handler: async (input, ctx) => {
+        await ctx.entity.update(input.id, { title: input.title });
+        return { ok: true };
+      },
+    },
     peek: {
       body: schema.object({}),
       response: schema.object({ title: schema.string() }),
@@ -329,6 +348,35 @@ describe('createServer auto-wires auth session into entity context', () => {
 
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ title: 'Task A' });
+      });
+    });
+
+    describe('When an action handler reads a task of tenant-b through ctx.entity', () => {
+      it('Then the handler sees null', async () => {
+        const cookies = await tenantACookies();
+
+        const res = await server.requestHandler(
+          makeEntityRequest('POST', '/tasks/lookup', cookies, { id: '2' }),
+        );
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ found: false });
+      });
+    });
+
+    describe('When an action handler updates a task of tenant-b through ctx.entity', () => {
+      it('Then the client gets 404 and the task is unchanged', async () => {
+        const cookies = await tenantACookies();
+
+        const res = await server.requestHandler(
+          makeEntityRequest('POST', '/tasks/rename', cookies, { id: '2', title: 'pwned' }),
+        );
+
+        expect(res.status).toBe(404);
+        const row = rawDb.prepare(`SELECT title FROM tasks WHERE id = '2'`).get() as {
+          title: string;
+        };
+        expect(row.title).toBe('Task B');
       });
     });
 
