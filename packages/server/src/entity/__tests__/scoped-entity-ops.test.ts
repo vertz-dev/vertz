@@ -15,7 +15,7 @@ const TENANT_B = 'tenant-b';
 
 const docsTable = d.table('docs', {
   id: d.text().primary(),
-  tenantId: d.text(),
+  tenantId: d.text().nullable(),
   title: d.text(),
 });
 const docsModel = d.model(docsTable);
@@ -218,6 +218,51 @@ describe('Feature: tenant-scoped ctx.entities', () => {
     });
   });
 
+  describe('Given a caller without tenantId and a non-nullable tenant column', () => {
+    it('Then create() rejects with EntityForbiddenError instead of a database error', async () => {
+      const strictModel = d.model(
+        d.table('strict_docs', { id: d.text().primary(), tenantId: d.text(), title: d.text() }),
+      );
+      const def = entity('strict-docs', { model: strictModel, access: {} });
+      const ops = createScopedEntityOps(
+        def as never,
+        createDb([]) as never,
+        createEntityScope(def as never),
+        { userId: 'user-1', tenantId: null, tenantLevel: null },
+      );
+
+      await expect(ops.create({ id: 's1', title: 'x' })).rejects.toThrow('requires a tenant');
+    });
+  });
+
+  describe('Given a caller without tenantId and a tenant column with a default', () => {
+    it('Then create() keeps the column default', async () => {
+      const defaultedModel = d.model(
+        d.table('shared_docs', {
+          id: d.text().primary(),
+          tenantId: d.text().default('public'),
+          title: d.text(),
+        }),
+      );
+      const def = entity('shared-docs', { model: defaultedModel, access: {} });
+      const db = createDb([]);
+      const ops = createScopedEntityOps(
+        def as never,
+        db as never,
+        createEntityScope(def as never),
+        {
+          userId: 'user-1',
+          tenantId: null,
+          tenantLevel: null,
+        },
+      );
+
+      await ops.create({ id: 'p1', title: 'x' });
+
+      expect(db.rows.find((r) => r.id === 'p1')).not.toHaveProperty('tenantId');
+    });
+  });
+
   describe('Given an entity with tenantScoped: false', () => {
     it('Then get() returns rows of any tenant', async () => {
       const { ops } = docsOps({ tenantId: TENANT_A }, { tenantScoped: false });
@@ -290,6 +335,17 @@ describe('Feature: tenant-scoped ctx.entities', () => {
       await expect(ops.create({ id: 'n9', projectId: 'p-a', title: 'x' })).rejects.toBeInstanceOf(
         EntityForbiddenError,
       );
+    });
+
+    it('Then update() with an undefined parent leaves the parent alone', async () => {
+      const { ops, db } = notesOps();
+
+      await ops.update('n1', { title: 'edited', projectId: undefined });
+
+      expect(db.rows.find((r) => r.id === 'n1')).toMatchObject({
+        projectId: 'p-a',
+        title: 'edited',
+      });
     });
 
     it('Then update() can not clear the parent and drop the note out of every tenant', async () => {

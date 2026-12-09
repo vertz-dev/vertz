@@ -66,7 +66,9 @@ export function createScopedEntityOps(
         const callerTenant = caller.tenantId ? await scope.resolveTenantIdForFilter(caller) : null;
         if (data[column] !== callerTenant) {
           throw new EntityForbiddenError(
-            `${def.name}.${column} must be the caller's tenant; use the db client for other tenants`,
+            `${def.name}.${column} must be the caller's tenant for this entity ` +
+              `(${String(callerTenant)}); omit it to have it set, or use the db client to ` +
+              `write into another tenant`,
           );
         }
       }

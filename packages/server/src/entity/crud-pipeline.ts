@@ -260,7 +260,10 @@ export interface EntityScope {
   resolveIndirectTenantWhere(ctx: ScopeCaller): Promise<Record<string, unknown> | null>;
   /** Direct and indirect tenant filters combined, for loading a single row. */
   rowWhere(ctx: ScopeCaller): Promise<Record<string, unknown> | undefined>;
-  /** Applies tenant scope to a create input (requires a tenant; parent ownership or tenant column). */
+  /**
+   * Applies tenant scope to a create input: parent ownership (indirect scope, requires a
+   * tenant) or the tenant column (direct scope; tenantless callers get null or the default).
+   */
   scopeCreateInput(
     ctx: ScopeCaller,
     input: Record<string, unknown>,
@@ -287,6 +290,10 @@ export function createEntityScope(
   const tenantResourceType = options?.tenantResourceType ?? null;
   const isScoped = isTenantScoped || isIndirectlyScoped;
   const directTenantColumn = isTenantScoped && !isIndirectlyScoped ? tenantColumn : null;
+  const tenantColumnMeta = directTenantColumn
+    ? (def.model.table._columns[directTenantColumn] as ColumnBuilder<unknown, ColumnMetadata>)
+        ?._meta
+    : undefined;
 
   /** Builds enforce access options with entitlement evaluation for the given request context. */
   function buildAccessOptions(ctx: ScopeCaller): EnforceAccessOptions {
@@ -425,7 +432,7 @@ export function createEntityScope(
   /**
    * Applies tenant scope to a create input: for indirectly scoped entities the caller needs a
    * tenant that owns the referenced parent; for directly scoped entities the tenant column
-   * is set from the caller's tenant (null when the caller has none), overriding the input.
+   * is set from the caller's tenant, overriding the input.
    */
   async function scopeCreateInput(
     ctx: ScopeCaller,
@@ -440,10 +447,16 @@ export function createEntityScope(
       if (!parent.ok) return parent;
     }
     if (directTenantColumn) {
-      // Without a caller tenant the row is stored tenantless, matching what tenantless
-      // reads see ({ tenantId: null }); it can never land in another tenant.
-      const tenantValue = ctx.tenantId ? await resolveTenantIdForFilter(ctx) : null;
-      return ok({ ...input, [directTenantColumn]: tenantValue });
+      if (ctx.tenantId) {
+        return ok({ ...input, [directTenantColumn]: await resolveTenantIdForFilter(ctx) });
+      }
+      // Without a caller tenant the row can never land in a caller-chosen tenant:
+      // a nullable column stores null (what tenantless reads match), a defaulted column
+      // keeps its default, and any other column needs a tenant.
+      const { [directTenantColumn]: _ignored, ...rest } = input;
+      if (tenantColumnMeta?.nullable) return ok({ ...rest, [directTenantColumn]: null });
+      if (tenantColumnMeta?.hasDefault) return ok(rest);
+      return err(new EntityForbiddenError(`Creating ${def.name} requires a tenant`));
     }
     return ok(input);
   }
@@ -462,7 +475,12 @@ export function createEntityScope(
     }
     const foreignKey = isIndirectlyScoped ? tenantChain!.hops[0]!.foreignKey : null;
     if (foreignKey && queryParentIds && foreignKey in input) {
-      if (input[foreignKey] === null || input[foreignKey] === undefined) {
+      // undefined means "leave it alone"
+      if (input[foreignKey] === undefined) {
+        const { [foreignKey]: _unchanged, ...rest } = input;
+        return ok(rest);
+      }
+      if (input[foreignKey] === null) {
         return err(
           new EntityForbiddenError(`${def.name}.${foreignKey} can't be cleared: it scopes the row`),
         );
