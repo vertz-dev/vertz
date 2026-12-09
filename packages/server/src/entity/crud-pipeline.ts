@@ -423,23 +423,27 @@ export function createEntityScope(
   }
 
   /**
-   * Applies tenant scope to a create input: the caller must have a tenant; for indirectly
-   * scoped entities the referenced parent must belong to it; for directly scoped entities
-   * the tenant column is set from it (overriding the input).
+   * Applies tenant scope to a create input: for indirectly scoped entities the caller needs a
+   * tenant that owns the referenced parent; for directly scoped entities the tenant column
+   * is set from the caller's tenant (null when the caller has none), overriding the input.
    */
   async function scopeCreateInput(
     ctx: ScopeCaller,
     input: Record<string, unknown>,
   ): Promise<Result<Record<string, unknown>, EntityNotFoundError | EntityForbiddenError>> {
-    if (isScoped && !ctx.tenantId) {
-      return err(new EntityForbiddenError(`Creating ${def.name} requires a tenant`));
-    }
     if (isIndirectlyScoped && queryParentIds) {
+      // A caller without a tenant owns no parent to create under
+      if (!ctx.tenantId) {
+        return err(new EntityForbiddenError(`Creating ${def.name} requires a tenant`));
+      }
       const parent = await verifyParent(ctx, input[tenantChain!.hops[0]!.foreignKey]);
       if (!parent.ok) return parent;
     }
     if (directTenantColumn) {
-      return ok({ ...input, [directTenantColumn]: await resolveTenantIdForFilter(ctx) });
+      // Without a caller tenant the row is stored tenantless, matching what tenantless
+      // reads see ({ tenantId: null }); it can never land in another tenant.
+      const tenantValue = ctx.tenantId ? await resolveTenantIdForFilter(ctx) : null;
+      return ok({ ...input, [directTenantColumn]: tenantValue });
     }
     return ok(input);
   }
@@ -458,6 +462,11 @@ export function createEntityScope(
     }
     const foreignKey = isIndirectlyScoped ? tenantChain!.hops[0]!.foreignKey : null;
     if (foreignKey && queryParentIds && foreignKey in input) {
+      if (input[foreignKey] === null || input[foreignKey] === undefined) {
+        return err(
+          new EntityForbiddenError(`${def.name}.${foreignKey} can't be cleared: it scopes the row`),
+        );
+      }
       const parent = await verifyParent(ctx, input[foreignKey]);
       if (!parent.ok) return parent;
     }

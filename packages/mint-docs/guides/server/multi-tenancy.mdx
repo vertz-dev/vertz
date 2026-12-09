@@ -206,15 +206,17 @@ entity('system-template', {
 
 `ctx.entity` and `ctx.entities.*` in actions, hooks and service handlers apply the **caller's** tenant scope, exactly like the entity's routes. Access rules are not evaluated (handler code is trusted), but tenant isolation is:
 
-| Operation          | Tenant-scoped entity                                                                                                    |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `get(id)`          | Returns `null` for a row of another tenant                                                                              |
-| `list(options)`    | Only rows of the caller's tenant; a `where` can narrow the result, never widen it                                       |
-| `create(data)`     | Direct scope: the tenant column is set from the caller. Indirect scope: the parent must belong to the caller's tenant   |
-| `update(id, data)` | Throws `EntityNotFoundError` (404) for a row of another tenant; the row can't move to another tenant (column or parent) |
-| `delete(id)`       | Throws `EntityNotFoundError` (404) for a row of another tenant                                                          |
+| Operation          | Tenant-scoped entity                                                                                                                                  |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get(id)`          | Returns `null` for a row of another tenant                                                                                                            |
+| `list(options)`    | Only rows of the caller's tenant; a `where` can narrow the result, never widen it                                                                     |
+| `create(data)`     | Direct scope: the tenant column is set from the caller (a different value is rejected). Indirect scope: the parent must belong to the caller's tenant |
+| `update(id, data)` | Throws `EntityNotFoundError` (404) for a row of another tenant; the row can't move to another tenant (column or parent)                               |
+| `delete(id)`       | Throws `EntityNotFoundError` (404) for a row of another tenant                                                                                        |
 
-A caller without a tenant can't create rows in a tenant-scoped entity, through the routes or through `ctx.entities`, and reads only match rows whose tenant column is empty. Entities with `tenantScoped: false` are not filtered. Public or tenantless handlers (webhooks, scheduled jobs) that write tenant data should use the `db` client directly.
+A caller without a tenant only sees and creates **tenantless** rows: reads match rows whose tenant column is empty, and creates store the tenant column as empty. For entities scoped through a parent, a caller without a tenant can't create rows. Entities with `tenantScoped: false` are not filtered.
+
+`ctx.entities.<name>.create()` rejects a tenant column that differs from the caller's tenant instead of silently overwriting it. To write into another tenant, for example seeding default projects in `after.create` of a new workspace, or from a webhook or scheduled job, use the `db` client directly.
 
 For trusted cross-tenant work (admin tasks, migrations), use the `db` client directly.
 

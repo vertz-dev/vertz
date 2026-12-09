@@ -172,13 +172,24 @@ describe('Feature: tenant-scoped ctx.entities', () => {
       });
     });
 
-    describe('When they call create() with tenantId of B', () => {
+    describe('When they call create() without a tenantId', () => {
       it('Then the stored row has tenantId A', async () => {
         const { ops, db } = docsOps({ tenantId: TENANT_A });
 
-        await ops.create({ id: 'a2', title: 'new', tenantId: TENANT_B });
+        await ops.create({ id: 'a2', title: 'new' });
 
         expect(db.rows.find((r) => r.id === 'a2')?.tenantId).toBe(TENANT_A);
+      });
+    });
+
+    describe('When they call create() with tenantId of B', () => {
+      it('Then rejects with EntityForbiddenError instead of silently moving the row', async () => {
+        const { ops, db } = docsOps({ tenantId: TENANT_A });
+
+        await expect(
+          ops.create({ id: 'a3', title: 'new', tenantId: TENANT_B }),
+        ).rejects.toBeInstanceOf(EntityForbiddenError);
+        expect(db.rows.some((r) => r.id === 'a3')).toBe(false);
       });
     });
   });
@@ -190,10 +201,18 @@ describe('Feature: tenant-scoped ctx.entities', () => {
       expect((await ops.list()).items).toEqual([]);
     });
 
-    it('Then create() rejects with EntityForbiddenError', async () => {
+    it('Then create() on a directly scoped entity stores an empty tenant column', async () => {
+      const { ops, db } = docsOps({ tenantId: null });
+
+      await ops.create({ id: 'x', title: 'x' });
+
+      expect(db.rows.find((r) => r.id === 'x')?.tenantId).toBeNull();
+    });
+
+    it('Then create() naming a tenant is rejected', async () => {
       const { ops } = docsOps({ tenantId: null });
 
-      await expect(ops.create({ id: 'x', title: 'x', tenantId: TENANT_B })).rejects.toBeInstanceOf(
+      await expect(ops.create({ id: 'y', title: 'y', tenantId: TENANT_B })).rejects.toBeInstanceOf(
         EntityForbiddenError,
       );
     });
@@ -250,6 +269,33 @@ describe('Feature: tenant-scoped ctx.entities', () => {
         EntityForbiddenError,
       );
       expect(db.rows.some((r) => r.id === 'n3')).toBe(false);
+    });
+
+    it('Then create() by a caller without a tenant is forbidden', async () => {
+      const def = entity('notes', { model: notesModel, access: {} });
+      const db = createDb([]);
+      const scope = createEntityScope(def as never, {
+        tenantChain: {
+          hops: [{ tableName: 'projects', foreignKey: 'projectId', targetColumn: 'id' }],
+          tenantColumn: 'tenantId',
+        },
+        queryParentIds: async () => ['p-a'],
+      });
+      const ops = createScopedEntityOps(def as never, db as never, scope, {
+        userId: 'user-1',
+        tenantId: null,
+        tenantLevel: null,
+      });
+
+      await expect(ops.create({ id: 'n9', projectId: 'p-a', title: 'x' })).rejects.toBeInstanceOf(
+        EntityForbiddenError,
+      );
+    });
+
+    it('Then update() can not clear the parent and drop the note out of every tenant', async () => {
+      const { ops } = notesOps();
+
+      await expect(ops.update('n1', { projectId: null })).rejects.toThrow("can't be cleared");
     });
 
     it('Then update() can not move a note to a project of another tenant', async () => {

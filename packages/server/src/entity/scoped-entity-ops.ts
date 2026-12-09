@@ -1,4 +1,4 @@
-import { EntityNotFoundError } from '@vertz/errors';
+import { EntityForbiddenError, EntityNotFoundError } from '@vertz/errors';
 import type { EntityDbAdapter, ListOptions } from '@vertz/db';
 import type { EntityId, EntityScope, ScopeCaller } from './crud-pipeline';
 import type { EntityOperations } from './entity-operations';
@@ -59,6 +59,17 @@ export function createScopedEntityOps(
     },
 
     async create(data: Record<string, unknown>) {
+      // Naming a tenant other than the caller's is a mistake (e.g. seeding another tenant
+      // from a hook): fail loudly instead of silently writing into the caller's tenant.
+      const column = scope.directTenantColumn;
+      if (column && data[column] !== undefined) {
+        const callerTenant = caller.tenantId ? await scope.resolveTenantIdForFilter(caller) : null;
+        if (data[column] !== callerTenant) {
+          throw new EntityForbiddenError(
+            `${def.name}.${column} must be the caller's tenant; use the db client for other tenants`,
+          );
+        }
+      }
       const scoped = await scope.scopeCreateInput(caller, data);
       if (!scoped.ok) throw scoped.error;
       return strip(await db.create(scoped.data));

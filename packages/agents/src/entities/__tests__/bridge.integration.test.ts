@@ -245,6 +245,58 @@ describe('Feature: Agent store ↔ entity bridge (#2847)', () => {
     });
   });
 
+  describe('Given an authenticated user without a tenant (app without tenancy)', () => {
+    it('Then Session.create stores a tenantless session that the same user can list', async () => {
+      const sessionsTable = d.table('agent_sessions', agentSessionColumns(), {
+        indexes: agentSessionIndexes,
+      });
+      const messagesTable = d.table('agent_messages', agentMessageColumns(), {
+        indexes: agentMessageIndexes,
+      });
+      const db = createDb({
+        dialect: 'sqlite',
+        path: dbPath,
+        migrations: { autoApply: true },
+        models: {
+          agentSessions: d.model(sessionsTable),
+          agentMessages: d.model(messagesTable, {
+            session: d.ref.one(() => sessionsTable, 'sessionId'),
+          }),
+        },
+      });
+
+      const { session: Session } = defineAgentEntities(db);
+      createServer({ db, entities: [Session] });
+
+      const registry = new EntityRegistry();
+      registry.register(Session.name, stubOps);
+      const ctx = createEntityContext(
+        { userId: 'user-a', tenantId: null, roles: [] },
+        stubOps,
+        registry.createProxy(),
+      );
+      const handlers = createCrudHandlers(
+        Session,
+        createDatabaseBridgeAdapter(db, 'agentSessions'),
+      );
+
+      const created = await handlers.create!(ctx, {
+        agentName: 'coder',
+        state: '{}',
+        createdAt: '2026-04-22T00:00:00.000Z',
+        updatedAt: '2026-04-22T00:00:00.000Z',
+      });
+      expect(created.ok).toBe(true);
+      if (!created.ok) throw created.error;
+      expect((created.data.body as { tenantId: string | null }).tenantId).toBeNull();
+
+      const listed = await handlers.list!(ctx);
+      expect(listed.ok).toBe(true);
+      if (!listed.ok) throw listed.error;
+      expect(listed.data.body.items).toHaveLength(1);
+    });
+  });
+
   describe('Given agentSessionColumns({ useJsonb: true }) with a typed TState', () => {
     it('Then entity reads round-trip `state` as a parsed object, not a JSON string (#2958)', async () => {
       interface AgentState {

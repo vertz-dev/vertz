@@ -1,11 +1,6 @@
 import { describe, expect, it, mock } from '@vertz/test';
 import { d } from '@vertz/db';
-import {
-  EntityForbiddenError,
-  EntityValidationError,
-  isEntityValidationError,
-  unwrap,
-} from '@vertz/errors';
+import { EntityValidationError, isEntityValidationError, unwrap } from '@vertz/errors';
 import { createEntityContext } from '../context';
 import { createCrudHandlers } from '../crud-pipeline';
 import { entity } from '../entity';
@@ -336,14 +331,14 @@ describe('Feature: CRUD schema validation', () => {
     });
 
     describe('When POST comes from a caller without a tenant', () => {
-      it('Then returns a forbidden error instead of creating an unscoped row', async () => {
+      it('Then stores the row with an empty tenant column, like tenantless reads see', async () => {
         const db = createStubDb();
         const handlers = createCrudHandlers(projectEntity, db);
 
         const result = await handlers.create(makeCtx({ tenantId: null }), { name: 'My Project' });
 
-        expect(result.ok).toBe(false);
-        if (!result.ok) expect(result.error).toBeInstanceOf(EntityForbiddenError);
+        expect(result.ok).toBe(true);
+        if (result.ok) expect((result.data.body as { tenantId?: unknown }).tenantId).toBeNull();
       });
     });
 
