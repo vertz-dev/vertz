@@ -285,9 +285,21 @@ describe('Feature: Closure table auto-population', () => {
 
   describe('Given a non-root tenant entity created without parent FK', () => {
     it('Then logs a warning and does NOT call closureStore', async () => {
+      // An unscoped tenant level whose parent FK is optional: the only shape that can be
+      // created without a parent (scoped entities take it from the caller's tenant)
+      const orphanableProjects = d
+        .table('projects', {
+          id: d.uuid().primary(),
+          accountId: d.uuid().nullable(),
+          name: d.text(),
+        })
+        .tenant();
       const def = entity('projects', {
-        model: projectsModel,
+        model: d.model(orphanableProjects, {
+          account: d.ref.one(() => accountsTable, 'accountId'),
+        }),
         access: { create: () => true },
+        tenantScoped: false,
       });
 
       const db = createStubDb();
@@ -306,7 +318,6 @@ describe('Feature: Closure table auto-population', () => {
         tenantLevels,
       });
 
-      // tenantId: null prevents the CRUD pipeline from auto-setting accountId
       const ctx = makeCtx({ tenantId: null });
       // Not passing accountId in data — simulates missing parent FK
       const result = await handlers.create(ctx, { name: 'Orphan Project' });

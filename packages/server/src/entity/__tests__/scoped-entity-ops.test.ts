@@ -147,6 +147,22 @@ describe('Feature: tenant-scoped ctx.entities', () => {
       });
     });
 
+    describe('When their row disappears between the check and the update', () => {
+      it('Then rejects with EntityNotFoundError instead of the raw write error', async () => {
+        const { ops, db } = docsOps({ tenantId: TENANT_A });
+        const get = db.get.bind(db);
+        let calls = 0;
+        db.get = async (id, options) => (++calls === 1 ? get(id, options) : null);
+        db.update = async () => {
+          throw new Error('write failed: 0 rows');
+        };
+
+        await expect(ops.update('a1', { title: 'late' })).rejects.toBeInstanceOf(
+          EntityNotFoundError,
+        );
+      });
+    });
+
     describe('When they call delete() on a row of B', () => {
       it('Then rejects with EntityNotFoundError and keeps the row', async () => {
         const { ops, db } = docsOps({ tenantId: TENANT_A });
@@ -192,29 +208,57 @@ describe('Feature: tenant-scoped ctx.entities', () => {
   });
 
   describe('Given an indirectly scoped entity (notes → projects → tenant)', () => {
-    it('Then list() only returns notes whose project belongs to the tenant', async () => {
+    function notesOps() {
       const def = entity('notes', { model: notesModel, access: {} });
       const db = createDb([
         { id: 'n1', projectId: 'p-a', title: 'A note' },
         { id: 'n2', projectId: 'p-b', title: 'B note' },
       ]);
+      const projectTenant: Record<string, string> = { 'p-a': TENANT_A, 'p-b': TENANT_B };
       const scope = createEntityScope(def as never, {
         tenantChain: {
           hops: [{ tableName: 'projects', foreignKey: 'projectId', targetColumn: 'id' }],
           tenantColumn: 'tenantId',
         },
-        queryParentIds: async (_table, where) =>
-          (where as { tenantId?: string }).tenantId === TENANT_A ? ['p-a'] : ['p-b'],
+        // Resolves project ids by tenant (chain walk) or by id (parent existence check)
+        queryParentIds: async (_table, where) => {
+          const w = where as { tenantId?: string; id?: string };
+          if (w.id) return projectTenant[w.id] ? [w.id] : [];
+          return Object.keys(projectTenant).filter((id) => projectTenant[id] === w.tenantId);
+        },
       });
       const ops = createScopedEntityOps(def as never, db as never, scope, {
         userId: 'user-1',
         tenantId: TENANT_A,
         tenantLevel: null,
       });
+      return { ops, db };
+    }
+
+    it('Then list() only returns notes whose project belongs to the tenant', async () => {
+      const { ops } = notesOps();
 
       const result = await ops.list();
 
       expect(result.items.map((r: Row) => r.id)).toEqual(['n1']);
+    });
+
+    it('Then create() under a project of another tenant is forbidden', async () => {
+      const { ops, db } = notesOps();
+
+      await expect(ops.create({ id: 'n3', projectId: 'p-b', title: 'x' })).rejects.toBeInstanceOf(
+        EntityForbiddenError,
+      );
+      expect(db.rows.some((r) => r.id === 'n3')).toBe(false);
+    });
+
+    it('Then update() can not move a note to a project of another tenant', async () => {
+      const { ops, db } = notesOps();
+
+      await expect(ops.update('n1', { projectId: 'p-b' })).rejects.toBeInstanceOf(
+        EntityForbiddenError,
+      );
+      expect(db.rows.find((r) => r.id === 'n1')?.projectId).toBe('p-a');
     });
   });
 });

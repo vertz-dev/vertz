@@ -53,7 +53,7 @@ describe('EntityContext inject type flow', () => {
     type UsersOps = Ctx['entities']['users'];
 
     // get() returns the users $response type
-    type GetReturn = Awaited<ReturnType<UsersOps['get']>>;
+    type GetReturn = NonNullable<Awaited<ReturnType<UsersOps['get']>>>;
     const _check1: GetReturn['email'] = {} as GetReturn['email'];
     void _check1;
     const _check2: GetReturn['name'] = {} as GetReturn['name'];
@@ -73,7 +73,7 @@ describe('EntityContext inject type flow', () => {
 
   it('injected entity response excludes hidden fields', () => {
     type Ctx = EntityContext<typeof ordersModel, { users: typeof usersEntity }>;
-    type GetReturn = Awaited<ReturnType<Ctx['entities']['users']['get']>>;
+    type GetReturn = NonNullable<Awaited<ReturnType<Ctx['entities']['users']['get']>>>;
 
     // @ts-expect-error — passwordHash is hidden, excluded from $response
     type _Test = GetReturn['passwordHash'];
@@ -102,7 +102,7 @@ describe('EntityContext inject type flow', () => {
 
   it('self-access via ctx.entity is always typed regardless of inject', () => {
     type Ctx = EntityContext<typeof ordersModel, { users: typeof usersEntity }>;
-    type GetReturn = Awaited<ReturnType<Ctx['entity']['get']>>;
+    type GetReturn = NonNullable<Awaited<ReturnType<Ctx['entity']['get']>>>;
 
     // Orders entity self-access
     const _check1: GetReturn['userId'] = {} as GetReturn['userId'];
@@ -117,11 +117,11 @@ describe('EntityContext inject type flow', () => {
       { users: typeof usersEntity; products: typeof productsEntity }
     >;
 
-    type UsersGetReturn = Awaited<ReturnType<Ctx['entities']['users']['get']>>;
+    type UsersGetReturn = NonNullable<Awaited<ReturnType<Ctx['entities']['users']['get']>>>;
     const _check1: UsersGetReturn['email'] = {} as UsersGetReturn['email'];
     void _check1;
 
-    type ProductsGetReturn = Awaited<ReturnType<Ctx['entities']['products']['get']>>;
+    type ProductsGetReturn = NonNullable<Awaited<ReturnType<Ctx['entities']['products']['get']>>>;
     const _check2: ProductsGetReturn['title'] = {} as ProductsGetReturn['title'];
     void _check2;
     const _check3: ProductsGetReturn['price'] = {} as ProductsGetReturn['price'];
@@ -149,6 +149,7 @@ describe('inject flows through action handler ctx', () => {
           handler: async (_input, ctx, _order) => {
             // ctx.entities.users should be typed — get() returns users $response
             const user = await ctx.entities.users.get('id');
+            if (!user) return { ok: false };
             const _check1: (typeof user)['email'] = user.email;
             void _check1;
             const _check2: (typeof user)['name'] = user.name;

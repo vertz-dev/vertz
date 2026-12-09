@@ -39,12 +39,18 @@ export class EntityRegistry {
   }
 
   /**
-   * Operations for `name` bound to the caller's tenant scope. Falls back to the
-   * unscoped operations when no scoped factory was registered for the entity.
+   * Operations for `name` bound to the caller's tenant scope. Fails closed: throws when
+   * no scoped factory was registered, rather than handing out unscoped operations.
    */
   getScoped(name: string, caller: ScopeCaller): EntityOperations {
     const factory = this.scopedFactories.get(name);
-    return factory ? factory(caller) : this.get(name);
+    if (!factory) {
+      throw new Error(
+        `Entity "${name}" has no tenant-scoped operations. Register its routes ` +
+          `(generateEntityRoutes) or call registerScoped() before using it from a request.`,
+      );
+    }
+    return factory(caller);
   }
 
   /** Create a Proxy for dot-access: proxy.users.get(id) */

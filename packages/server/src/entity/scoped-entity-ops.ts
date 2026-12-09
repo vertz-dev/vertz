@@ -1,4 +1,4 @@
-import { EntityForbiddenError, EntityNotFoundError } from '@vertz/errors';
+import { EntityNotFoundError } from '@vertz/errors';
 import type { EntityDbAdapter, ListOptions } from '@vertz/db';
 import type { EntityId, EntityScope, ScopeCaller } from './crud-pipeline';
 import type { EntityOperations } from './entity-operations';
@@ -59,9 +59,6 @@ export function createScopedEntityOps(
     },
 
     async create(data: Record<string, unknown>) {
-      if (scope.isScoped && !caller.tenantId) {
-        throw new EntityForbiddenError(`Creating ${def.name} requires a tenant`);
-      }
       const scoped = await scope.scopeCreateInput(caller, data);
       if (!scoped.ok) throw scoped.error;
       return strip(await db.create(scoped.data));
@@ -70,9 +67,15 @@ export function createScopedEntityOps(
     async update(id: EntityId, data: Record<string, unknown>) {
       const options = await loadOrThrow(id);
       // Rows can't be moved to another tenant through the scoped ops
-      const input = { ...data };
-      if (scope.directTenantColumn) delete input[scope.directTenantColumn];
-      return strip(await db.update(id, input, options));
+      const scoped = await scope.scopeUpdateInput(caller, data);
+      if (!scoped.ok) throw scoped.error;
+      try {
+        return strip(await db.update(id, scoped.data, options));
+      } catch (error) {
+        // Lost a race with a concurrent delete or tenant change: report it as not found
+        if (!(await db.get(id, options))) throw new EntityNotFoundError(`${def.name} not found`);
+        throw error;
+      }
     },
 
     async delete(id: EntityId) {

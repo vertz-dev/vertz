@@ -51,8 +51,14 @@ describe('EntityContext type flow', () => {
     type _Test = CreateParam['id'];
   });
 
-  it('ctx.entity.get() returns $response typed data', () => {
+  it('ctx.entity.get() may return null (missing row or another tenant)', () => {
     type GetReturn = Awaited<ReturnType<EntityContext<UsersModel>['entity']['get']>>;
+    const _nullable: GetReturn = null;
+    void _nullable;
+  });
+
+  it('ctx.entity.get() returns $response typed data', () => {
+    type GetReturn = NonNullable<Awaited<ReturnType<EntityContext<UsersModel>['entity']['get']>>>;
 
     // email and name should be present in response
     const _check1: GetReturn['email'] = {} as GetReturn['email'];
@@ -62,7 +68,7 @@ describe('EntityContext type flow', () => {
   });
 
   it('ctx.entity.get() response excludes hidden columns', () => {
-    type GetReturn = Awaited<ReturnType<EntityContext<UsersModel>['entity']['get']>>;
+    type GetReturn = NonNullable<Awaited<ReturnType<EntityContext<UsersModel>['entity']['get']>>>;
 
     // @ts-expect-error — passwordHash is hidden, excluded from $response
     type _Test = GetReturn['passwordHash'];

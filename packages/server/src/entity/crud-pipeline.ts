@@ -235,10 +235,13 @@ export function buildEntitlementOptions(
   };
 }
 
-/** Tenant filter and entitlement evaluation for one entity, shared by CRUD and custom actions. */
 /** The caller fields tenant scoping reads. */
 export type ScopeCaller = Pick<BaseContext, 'userId' | 'tenantId' | 'tenantLevel'>;
 
+/**
+ * Tenant filter and entitlement evaluation for one entity, shared by CRUD routes, custom
+ * actions and the request-scoped `ctx.entity` / `ctx.entities` operations.
+ */
 export interface EntityScope {
   /** True when the entity is tenant-scoped, directly or through a tenant chain. */
   readonly isScoped: boolean;
@@ -257,8 +260,13 @@ export interface EntityScope {
   resolveIndirectTenantWhere(ctx: ScopeCaller): Promise<Record<string, unknown> | null>;
   /** Direct and indirect tenant filters combined, for loading a single row. */
   rowWhere(ctx: ScopeCaller): Promise<Record<string, unknown> | undefined>;
-  /** Applies tenant scope to a create input (parent ownership or tenant column). */
+  /** Applies tenant scope to a create input (requires a tenant; parent ownership or tenant column). */
   scopeCreateInput(
+    ctx: ScopeCaller,
+    input: Record<string, unknown>,
+  ): Promise<Result<Record<string, unknown>, EntityNotFoundError | EntityForbiddenError>>;
+  /** Applies tenant scope to an update input (tenant column fixed; new parent must be owned). */
+  scopeUpdateInput(
     ctx: ScopeCaller,
     input: Record<string, unknown>,
   ): Promise<Result<Record<string, unknown>, EntityNotFoundError | EntityForbiddenError>>;
@@ -277,6 +285,8 @@ export function createEntityScope(
   const closureStore = options?.closureStore ?? null;
   const tenantLevels = options?.tenantLevels ?? null;
   const tenantResourceType = options?.tenantResourceType ?? null;
+  const isScoped = isTenantScoped || isIndirectlyScoped;
+  const directTenantColumn = isTenantScoped && !isIndirectlyScoped ? tenantColumn : null;
 
   /** Builds enforce access options with entitlement evaluation for the given request context. */
   function buildAccessOptions(ctx: ScopeCaller): EnforceAccessOptions {
@@ -377,57 +387,80 @@ export function createEntityScope(
     return { [hops[0]!.foreignKey]: { in: currentIds } };
   }
 
+  /** Verifies a referenced parent exists and belongs to the caller's tenant (indirect scope). */
+  async function verifyParent(
+    ctx: ScopeCaller,
+    parentId: unknown,
+  ): Promise<Result<void, EntityNotFoundError | EntityForbiddenError>> {
+    const firstHop = tenantChain!.hops[0]!;
+    if (!parentId) {
+      return err(
+        new EntityNotFoundError(`Referenced parent not found: ${firstHop.foreignKey} is required`),
+      );
+    }
+    const parentExists = await queryParentIds!(firstHop.tableName, {
+      [firstHop.targetColumn]: parentId,
+    });
+    if (parentExists.length === 0) {
+      return err(
+        new EntityNotFoundError(
+          `Referenced parent not found: ${firstHop.tableName} with ${firstHop.targetColumn} "${String(parentId)}" does not exist`,
+        ),
+      );
+    }
+    const indirectWhere = await resolveIndirectTenantWhere(ctx);
+    if (indirectWhere) {
+      const allowed = indirectWhere[firstHop.foreignKey] as { in: unknown[] } | undefined;
+      if (!allowed || !allowed.in.includes(parentId)) {
+        return err(
+          new EntityForbiddenError(
+            `Referenced ${firstHop.tableName} does not belong to your tenant`,
+          ),
+        );
+      }
+    }
+    return ok(undefined);
+  }
+
   /**
-   * Applies tenant scope to a create input: for indirectly scoped entities the referenced
-   * parent must belong to the caller's tenant; for directly scoped entities the tenant
-   * column is set from the caller's tenant (overriding the input).
+   * Applies tenant scope to a create input: the caller must have a tenant; for indirectly
+   * scoped entities the referenced parent must belong to it; for directly scoped entities
+   * the tenant column is set from it (overriding the input).
    */
   async function scopeCreateInput(
     ctx: ScopeCaller,
     input: Record<string, unknown>,
   ): Promise<Result<Record<string, unknown>, EntityNotFoundError | EntityForbiddenError>> {
-    // For indirectly scoped entities, verify the referenced parent belongs to the tenant
-    if (isIndirectlyScoped && tenantChain && queryParentIds && ctx.tenantId) {
-      const firstHop = tenantChain.hops[0]!;
-      const parentId = input[firstHop.foreignKey] as string | undefined;
-      if (!parentId) {
-        return err(
-          new EntityNotFoundError(
-            `Referenced parent not found: ${firstHop.foreignKey} is required`,
-          ),
-        );
-      }
-      // Verify the parent exists and belongs to the tenant
-      const parentExists = await queryParentIds(firstHop.tableName, {
-        [firstHop.targetColumn]: parentId,
-      });
-      if (parentExists.length === 0) {
-        return err(
-          new EntityNotFoundError(
-            `Referenced parent not found: ${firstHop.tableName} with ${firstHop.targetColumn} "${parentId}" does not exist`,
-          ),
-        );
-      }
-      // Verify parent belongs to tenant via the chain
-      const indirectWhere = await resolveIndirectTenantWhere(ctx);
-      if (indirectWhere) {
-        const allowed = indirectWhere[firstHop.foreignKey] as { in: string[] } | undefined;
-        if (!allowed || !allowed.in.includes(parentId)) {
-          return err(
-            new EntityForbiddenError(
-              `Referenced ${firstHop.tableName} does not belong to your tenant`,
-            ),
-          );
-        }
-      }
+    if (isScoped && !ctx.tenantId) {
+      return err(new EntityForbiddenError(`Creating ${def.name} requires a tenant`));
     }
-
-    // Auto-set tenant column from context for directly scoped entities
-    if (isTenantScoped && !isIndirectlyScoped && ctx.tenantId) {
-      const resolvedTenantId = await resolveTenantIdForFilter(ctx);
-      return ok({ ...input, [tenantColumn]: resolvedTenantId });
+    if (isIndirectlyScoped && queryParentIds) {
+      const parent = await verifyParent(ctx, input[tenantChain!.hops[0]!.foreignKey]);
+      if (!parent.ok) return parent;
     }
+    if (directTenantColumn) {
+      return ok({ ...input, [directTenantColumn]: await resolveTenantIdForFilter(ctx) });
+    }
+    return ok(input);
+  }
 
+  /**
+   * Applies tenant scope to an update input: the direct tenant column can't change, and a
+   * new parent (indirect scope) must belong to the caller's tenant.
+   */
+  async function scopeUpdateInput(
+    ctx: ScopeCaller,
+    input: Record<string, unknown>,
+  ): Promise<Result<Record<string, unknown>, EntityNotFoundError | EntityForbiddenError>> {
+    if (directTenantColumn && directTenantColumn in input) {
+      const { [directTenantColumn]: _ignored, ...rest } = input;
+      return ok(rest);
+    }
+    const foreignKey = isIndirectlyScoped ? tenantChain!.hops[0]!.foreignKey : null;
+    if (foreignKey && queryParentIds && foreignKey in input) {
+      const parent = await verifyParent(ctx, input[foreignKey]);
+      if (!parent.ok) return parent;
+    }
     return ok(input);
   }
 
@@ -439,14 +472,15 @@ export function createEntityScope(
   }
 
   return {
-    isScoped: isTenantScoped || isIndirectlyScoped,
-    directTenantColumn: isTenantScoped && !isIndirectlyScoped ? tenantColumn : null,
+    isScoped,
+    directTenantColumn,
     buildAccessOptions,
     resolveTenantIdForFilter,
     withTenantFilter,
     resolveIndirectTenantWhere,
     rowWhere,
     scopeCreateInput,
+    scopeUpdateInput,
   };
 }
 
@@ -467,8 +501,13 @@ export function createCrudHandlers<TModel extends ModelDef = ModelDef>(
   const closureStore = options?.closureStore ?? null;
   const tenantLevels = options?.tenantLevels ?? null;
 
-  const { buildAccessOptions, withTenantFilter, resolveIndirectTenantWhere, scopeCreateInput } =
-    createEntityScope(def, options);
+  const {
+    buildAccessOptions,
+    withTenantFilter,
+    resolveIndirectTenantWhere,
+    scopeCreateInput,
+    scopeUpdateInput,
+  } = createEntityScope(def, options);
 
   // Extract expose.select keys for applySelect (which checks key presence, not values).
   // Include relation keys from expose.include so they pass through applySelect.
@@ -782,6 +821,11 @@ export function createCrudHandlers<TModel extends ModelDef = ModelDef>(
       if (def.before.update) {
         input = (await def.before.update(input, ctx)) as Record<string, unknown>;
       }
+
+      // Tenant scope: the row can't move to another tenant (column or parent)
+      const scopedInput = await scopeUpdateInput(ctx, input);
+      if (!scopedInput.ok) return scopedInput;
+      input = scopedInput.data;
 
       // Defense-in-depth: when where conditions exist, pass them to the UPDATE
       // statement. If a concurrent write changes ownership between db.get() and

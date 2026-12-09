@@ -100,6 +100,39 @@ async function post(path: string, body: Row) {
   return response.json();
 }
 
+describe('Feature: service handlers pass the full caller to ctx.entities', () => {
+  describe('Given a caller at a nested tenant level', () => {
+    describe('When a service handler touches ctx.entities.docs', () => {
+      it('Then the scoped ops receive the tenant level', async () => {
+        const registry = new EntityRegistry();
+        const db = createDb();
+        registry.register('docs', db as never);
+        let captured: unknown = null;
+        registry.registerScoped('docs', (caller) => {
+          captured = caller;
+          return { list: async () => ({ items: [] }) } as never;
+        });
+        const route = generateServiceRoutes(reports, registry).find(
+          (r) => r.path === '/api/reports/titles',
+        );
+
+        await route!.handler({
+          userId: 'user-1',
+          tenantId: 'proj-1',
+          tenantLevel: 'project',
+          roles: [],
+          params: {},
+          body: {},
+          query: {},
+          headers: {},
+        });
+
+        expect(captured).toEqual({ userId: 'user-1', tenantId: 'proj-1', tenantLevel: 'project' });
+      });
+    });
+  });
+});
+
 describe('Feature: handler entity operations are tenant-scoped', () => {
   describe('Given an entity action that reads ctx.entity.get(id)', () => {
     describe('When a tenant A caller asks for a row of tenant B', () => {
