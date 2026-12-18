@@ -50,7 +50,8 @@ const TEST_PACKAGES = [
 export default pipe({
   tasks: {
     build: {
-      command: 'bun run build',
+      // --if-present: test-only packages (TEST_ONLY_PACKAGES) have no build script.
+      command: 'bun run --if-present build',
       deps: ['^build'],
       cache: {
         inputs: ['src/**', 'package.json', 'tsconfig.json', 'build.config.ts'],
