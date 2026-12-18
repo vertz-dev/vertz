@@ -48,7 +48,7 @@ export interface ManifestDiagnostic {
 export interface AppManifest {
   version: string;
   app: {
-    basePath: string;
+    apiPrefix: string;
     version?: string;
   };
   modules: ManifestModule[];
@@ -87,7 +87,7 @@ export function buildManifest(ir: AppIR): AppManifest {
   return {
     version: '1.0.0',
     app: {
-      basePath: ir.app.basePath,
+      apiPrefix: ir.app.apiPrefix,
       ...(ir.app.version && { version: ir.app.version }),
     },
     modules: ir.modules.map((mod) => ({

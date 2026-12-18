@@ -4,7 +4,7 @@ import { EntityTypesGenerator } from '../generators/entity-types-generator';
 
 function createCodegenIR(entities: CodegenEntityModule[]): CodegenIR {
   return {
-    basePath: '/api',
+    apiPrefix: '/api',
     modules: [],
     schemas: [],
     entities,

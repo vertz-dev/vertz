@@ -7,7 +7,7 @@ function createMinimalIR(overrides?: Partial<AppIR>): AppIR {
   return {
     ...createEmptyAppIR(),
     app: {
-      basePath: '/api',
+      apiPrefix: '/api',
       globalMiddleware: [],
       moduleRegistrations: [],
       sourceFile: 'src/app.ts',

@@ -158,7 +158,7 @@ describe('Full pipeline integration', () => {
     expect(usersSchemas).toContain('@vertz/schema');
 
     // ── Verify result metadata ─────────────────────────────────
-    expect(result.ir.basePath).toBe('');
+    expect(result.ir.apiPrefix).toBe('/api');
     expect(result.ir.version).toBe('2.0.0');
     expect(result.ir.entities).toHaveLength(2);
     expect(result.files.length).toBeGreaterThanOrEqual(expectedFiles.length);

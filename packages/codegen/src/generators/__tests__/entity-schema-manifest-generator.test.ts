@@ -4,7 +4,7 @@ import { EntitySchemaManifestGenerator } from '../entity-schema-manifest-generat
 
 function makeIR(entities: CodegenEntityModule[]): CodegenIR {
   return {
-    basePath: '/',
+    apiPrefix: '/',
     modules: [],
     schemas: [],
     entities,

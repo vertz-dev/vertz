@@ -20,7 +20,7 @@ function makeSchema(overrides: Partial<SchemaIR>): SchemaIR {
 function makeAppIR(overrides: Partial<AppIR>): AppIR {
   return {
     app: {
-      basePath: '/api',
+      apiPrefix: '/api',
       globalMiddleware: [],
       moduleRegistrations: [],
       ...loc,
@@ -51,7 +51,7 @@ describe('adaptIR', () => {
     expect(result.schemas).toEqual([]);
     expect(result.entities).toEqual([]);
     expect(result.auth.schemes).toEqual([]);
-    expect(result.basePath).toBe('/api');
+    expect(result.apiPrefix).toBe('/api');
   });
 
   it('excludes schemas without jsonSchema', () => {
@@ -148,10 +148,10 @@ describe('adaptIR', () => {
   });
 
   describe('Metadata extraction', () => {
-    it('extracts basePath and version from AppIR', () => {
+    it('extracts apiPrefix and version from AppIR', () => {
       const appIR = makeAppIR({
         app: {
-          basePath: '/api/v1',
+          apiPrefix: '/api/v1',
           version: '1.0.0',
           globalMiddleware: [],
           moduleRegistrations: [],
@@ -161,7 +161,7 @@ describe('adaptIR', () => {
 
       const result = adaptIR(appIR);
 
-      expect(result.basePath).toBe('/api/v1');
+      expect(result.apiPrefix).toBe('/api/v1');
       expect(result.version).toBe('1.0.0');
     });
 

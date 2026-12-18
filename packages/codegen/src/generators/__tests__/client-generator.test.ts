@@ -7,7 +7,7 @@ describe('ClientGenerator', () => {
 
   function createBasicIR(entities: CodegenEntityModule[]): CodegenIR {
     return {
-      basePath: '/api',
+      apiPrefix: '/api',
       modules: [],
       schemas: [],
       entities,
@@ -370,7 +370,7 @@ describe('ClientGenerator', () => {
       ],
     ): CodegenIR {
       return {
-        basePath: '/api',
+        apiPrefix: '/api',
         modules: [],
         schemas: [],
         entities,
@@ -456,7 +456,7 @@ describe('ClientGenerator', () => {
       authOperations: CodegenIR['auth']['operations'] = [],
     ): CodegenIR {
       return {
-        basePath: '/api',
+        apiPrefix: '/api',
         modules: [],
         schemas: [],
         entities,

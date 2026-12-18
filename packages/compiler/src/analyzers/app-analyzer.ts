@@ -19,6 +19,28 @@ import {
 import { resolveIdentifier } from '../utils/import-resolver';
 import { BaseAnalyzer } from './base-analyzer';
 
+/** createServer() serves every route under `apiPrefix`, `/api` unless configured. */
+const DEFAULT_API_PREFIX = '/api';
+
+/** Modules whose `createServer` export builds a Vertz app. */
+const CREATE_SERVER_MODULES = new Set(['vertz/server', '@vertz/server', '@vertz/core']);
+
+/** `createServer(...)` calls whose `createServer` is imported from a Vertz module. */
+function findCreateServerCalls(file: SourceFile): CallExpression[] {
+  const imported = file
+    .getImportDeclarations()
+    .filter((decl) => CREATE_SERVER_MODULES.has(decl.getModuleSpecifierValue()))
+    .flatMap((decl) => decl.getNamedImports())
+    .filter((named) => named.getName() === 'createServer')
+    .map((named) => named.getAliasNode()?.getText() ?? named.getName());
+  if (imported.length === 0) return [];
+
+  return file.getDescendantsOfKind(SyntaxKind.CallExpression).filter((call) => {
+    const expr = call.getExpression();
+    return expr.isKind(SyntaxKind.Identifier) && imported.includes(expr.getText());
+  });
+}
+
 interface ChainedCall {
   methodName: string;
   call: CallExpression;
@@ -37,6 +59,7 @@ export class AppAnalyzer extends BaseAnalyzer<AppAnalyzerResult> {
       const appCalls = [
         ...findCallExpressions(file, 'vertz', 'app'),
         ...findCallExpressions(file, 'vertz', 'server'),
+        ...findCreateServerCalls(file),
       ];
       for (const call of appCalls) {
         allAppCalls.push({ call, file });
@@ -56,7 +79,7 @@ export class AppAnalyzer extends BaseAnalyzer<AppAnalyzerResult> {
       );
       return {
         app: {
-          basePath: '/',
+          apiPrefix: DEFAULT_API_PREFIX,
           globalMiddleware: [],
           moduleRegistrations: [],
           sourceFile: '',
@@ -79,21 +102,13 @@ export class AppAnalyzer extends BaseAnalyzer<AppAnalyzerResult> {
 
     const { call, file } = allAppCalls[0];
     const obj = extractObjectLiteral(call, 0);
-    const basePathExpr = obj ? getPropertyValue(obj, 'basePath') : null;
-    const basePath = basePathExpr ? (getStringValue(basePathExpr) ?? '/') : '/';
+    const apiPrefixExpr = obj ? getPropertyValue(obj, 'apiPrefix') : null;
+    const apiPrefix = apiPrefixExpr
+      ? (getStringValue(apiPrefixExpr) ?? DEFAULT_API_PREFIX)
+      : DEFAULT_API_PREFIX;
     const versionExpr = obj ? getPropertyValue(obj, 'version') : null;
     const version = versionExpr ? (getStringValue(versionExpr) ?? undefined) : undefined;
     const loc = getSourceLocation(call);
-
-    if (basePath !== '/' && !basePath.startsWith('/')) {
-      this.addDiagnostic(
-        createDiagnosticFromLocation(loc, {
-          severity: 'warning',
-          code: 'VERTZ_APP_BASEPATH_FORMAT',
-          message: `basePath "${basePath}" should start with "/".`,
-        }),
-      );
-    }
 
     const chainedCalls = this.collectChainedCalls(call);
     const globalMiddleware = this.extractMiddlewares(chainedCalls, file);
@@ -101,7 +116,7 @@ export class AppAnalyzer extends BaseAnalyzer<AppAnalyzerResult> {
 
     return {
       app: {
-        basePath,
+        apiPrefix,
         version,
         globalMiddleware,
         moduleRegistrations,

@@ -3,6 +3,8 @@
 '@vertz/cli': patch
 '@vertz/server': patch
 '@vertz/core': patch
+'@vertz/compiler': patch
+'@vertz/codegen': patch
 ---
 
 Vertz now builds and serves APIs only.
@@ -14,3 +16,5 @@ Vertz now builds and serves APIs only.
 `@vertz/server`: entity, service and agent routes now log unexpected errors with their real cause (`[vertz] Unexpected error ...`), including non-Error values such as a `{ code, message }` database error (with its `sql` and original driver `cause` when present); in dev mode the response carries that message instead of "non-Error value thrown". `@vertz/core`: routes registered on `createApp()` log unexpected errors the same way; the 500 response stays generic. `vertz start` and `vertz preview` log handler errors and answer a generic `Internal Server Error` instead of echoing the error message.
 
 `@vertz/core` / `@vertz/server`: the `basePath` option is removed from `createApp()` / `createServer()` config (`AppConfig`). It was never read — routes are always served under `apiPrefix` (default `/api`). Remove `basePath` from your config; use `apiPrefix` to change the prefix.
+
+`@vertz/compiler` / `@vertz/codegen`: the compiler no longer reads `basePath` (the `VERTZ_APP_BASEPATH_FORMAT` diagnostic is gone). It reads `apiPrefix` (default `/api`) from `createServer()` — now detected when imported from `vertz/server`, `@vertz/server` or `@vertz/core` — and uses it as the OpenAPI `servers` URL, so the spec matches the served routes (`/api/tasks`). `AppDefinition.basePath`, the manifest's `app.basePath` and `CodegenIR.basePath` are renamed to `apiPrefix`.

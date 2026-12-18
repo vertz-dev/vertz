@@ -427,7 +427,7 @@ const broken = vertz.middleware(config);`,
       `const someOther = { middleware: (cfg: any) => cfg };
 const result = someOther.middleware({ name: 'fake' });
 import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/' });`,
+const app = vertz.app({ apiPrefix: '/' });`,
     );
     const analyzer = new MiddlewareAnalyzer(project, resolveConfig());
     const result = await analyzer.analyze();

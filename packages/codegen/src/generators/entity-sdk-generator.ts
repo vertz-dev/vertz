@@ -25,7 +25,7 @@ export class EntitySdkGenerator implements Generator {
 
     // Individual entity SDK files
     for (const entity of ir.entities) {
-      files.push(this.generateEntitySdk(entity, ir.basePath));
+      files.push(this.generateEntitySdk(entity, ir.apiPrefix));
     }
 
     // Index file re-exporting all entities
@@ -34,7 +34,7 @@ export class EntitySdkGenerator implements Generator {
     return files;
   }
 
-  private generateEntitySdk(entity: CodegenEntityModule, _basePath: string): GeneratedFile {
+  private generateEntitySdk(entity: CodegenEntityModule, _apiPrefix: string): GeneratedFile {
     const pascal = toPascalCase(entity.entityName);
     const lines: string[] = [FILE_HEADER];
 

@@ -4,7 +4,7 @@ import type { CodegenIR, CodegenServiceModule } from '../types';
 
 function makeIR(services: CodegenServiceModule[]): CodegenIR {
   return {
-    basePath: '/api',
+    apiPrefix: '/api',
     modules: [],
     schemas: [],
     entities: [],

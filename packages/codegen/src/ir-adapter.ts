@@ -355,7 +355,7 @@ export function adaptIR(appIR: AppIR): CodegenIR {
   const authOperations = buildAuthOperations(appIR.auth?.features ?? []);
 
   return {
-    basePath: appIR.app.basePath,
+    apiPrefix: appIR.app.apiPrefix,
     version: appIR.app.version,
     modules: [],
     schemas: allSchemas,

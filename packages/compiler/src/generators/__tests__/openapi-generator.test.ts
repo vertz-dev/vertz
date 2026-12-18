@@ -16,7 +16,7 @@ function createMinimalIR(overrides?: Partial<AppIR>): AppIR {
   return {
     ...createEmptyAppIR(),
     app: {
-      basePath: '/api',
+      apiPrefix: '/api',
       globalMiddleware: [],
       moduleRegistrations: [],
       sourceFile: 'src/app.ts',
@@ -94,16 +94,21 @@ function irWithRoutes(routes: RouteIR[], extras?: Partial<AppIR>): AppIR {
 
 describe('OpenAPIGenerator', () => {
   describe('path and server tests', () => {
-    it('converts basePath to server URL', () => {
+    it('converts apiPrefix to server URL', () => {
       const gen = createGenerator();
       const ir = createMinimalIR({
         app: {
           ...createMinimalIR().app,
-          basePath: '/api/v1',
+          apiPrefix: '/api/v1',
         },
       });
       const doc = gen.buildDocument(ir);
       expect(doc.servers).toEqual([{ url: '/api/v1' }]);
+    });
+
+    it('defaults the server URL to /api, the default createServer apiPrefix', () => {
+      const doc = createGenerator().buildDocument(createEmptyAppIR());
+      expect(doc.servers).toEqual([{ url: '/api' }]);
     });
 
     it('sets info from config', () => {

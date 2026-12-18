@@ -11,7 +11,7 @@ import type {
 describe('ManifestGenerator type-level tests', () => {
   it('AppManifest requires version field', () => {
     // @ts-expect-error — missing version and other required fields
-    const _bad: AppManifest = { app: { basePath: '/api' } };
+    const _bad: AppManifest = { app: { apiPrefix: '/api' } };
   });
 
   it('ManifestModule requires name field', () => {

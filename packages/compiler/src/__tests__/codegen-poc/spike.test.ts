@@ -261,7 +261,7 @@ function makeSchema(overrides: Partial<SchemaIR>): SchemaIR {
 function makeAppIR(overrides: Partial<AppIR>): AppIR {
   return {
     app: {
-      basePath: '/api',
+      apiPrefix: '/api',
       globalMiddleware: [],
       moduleRegistrations: [],
       ...loc,

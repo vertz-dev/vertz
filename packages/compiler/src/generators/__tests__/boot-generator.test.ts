@@ -14,7 +14,7 @@ import {
 
 function makeApp(overrides?: Partial<AppDefinition>): AppDefinition {
   return {
-    basePath: '/api',
+    apiPrefix: '/api',
     globalMiddleware: [],
     moduleRegistrations: [],
     sourceFile: 'src/app.ts',

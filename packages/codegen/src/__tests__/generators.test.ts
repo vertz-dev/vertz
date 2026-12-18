@@ -11,7 +11,7 @@ import { ServiceSdkGenerator } from '../generators/service-sdk-generator';
 import type { CodegenIR, GeneratorConfig } from '../types';
 
 const emptyIR: CodegenIR = {
-  basePath: '/api',
+  apiPrefix: '/api',
   modules: [],
   schemas: [],
   entities: [],

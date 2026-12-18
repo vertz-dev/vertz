@@ -851,7 +851,7 @@ describe('type-level tests', () => {
   it('AppDefinition.globalMiddleware is MiddlewareRef[], not any[]', () => {
     // @ts-expect-error — string[] is not assignable to MiddlewareRef[]
     const bad: import('../../ir/types').AppDefinition = {
-      basePath: '/',
+      apiPrefix: '/',
       globalMiddleware: ['stringRef'],
       moduleRegistrations: [],
       sourceFile: 'test.ts',
@@ -864,7 +864,7 @@ describe('type-level tests', () => {
   it('AppDefinition.moduleRegistrations is ModuleRegistration[], not any[]', () => {
     // @ts-expect-error — { name: string } is not ModuleRegistration (needs moduleName)
     const bad: import('../../ir/types').AppDefinition = {
-      basePath: '/',
+      apiPrefix: '/',
       globalMiddleware: [],
       moduleRegistrations: [{ name: 'x' }],
       sourceFile: 'test.ts',

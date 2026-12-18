@@ -6,7 +6,7 @@ import { codegenAction } from '../codegen';
 
 function makeIR(): CodegenIR {
   return {
-    basePath: '/api/v1',
+    apiPrefix: '/api/v1',
     modules: [
       {
         name: 'users',

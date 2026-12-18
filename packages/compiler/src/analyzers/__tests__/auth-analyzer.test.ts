@@ -39,7 +39,7 @@ describe('AuthAnalyzer', () => {
     createFile(
       '/index.ts',
       `
-      const server = createServer({ basePath: '/api' });
+      const server = createServer({ apiPrefix: '/api' });
     `,
     );
     const result = await analyze();
@@ -285,7 +285,7 @@ describe('AuthAnalyzer', () => {
       import { entities } from './entities';
 
       export const app = createServer({
-        basePath: '/api',
+        apiPrefix: '/api',
         entities,
         db,
         auth,

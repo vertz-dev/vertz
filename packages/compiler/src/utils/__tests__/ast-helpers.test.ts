@@ -44,7 +44,7 @@ describe('findCallExpressions', () => {
 
   it('returns empty array when no match', () => {
     const project = createProject();
-    const file = project.createSourceFile('test.ts', `const app = vertz.app({ basePath: '/' });`);
+    const file = project.createSourceFile('test.ts', `const app = vertz.app({ apiPrefix: '/' });`);
     const results = findCallExpressions(file, 'vertz', 'middleware');
     expect(results).toHaveLength(0);
   });
@@ -61,7 +61,7 @@ describe('findCallExpressions', () => {
 
   it('does not match different method name', () => {
     const project = createProject();
-    const file = project.createSourceFile('test.ts', `const app = vertz.app({ basePath: '/' });`);
+    const file = project.createSourceFile('test.ts', `const app = vertz.app({ apiPrefix: '/' });`);
     const results = findCallExpressions(file, 'vertz', 'middleware');
     expect(results).toHaveLength(0);
   });
