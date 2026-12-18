@@ -3,34 +3,22 @@ import * as jose from 'jose';
 import { createServer } from '../create-server';
 
 let privateKey: CryptoKey;
-let publicJwk: jose.JWK;
 let kid: string;
 let mockCloudServer: ReturnType<typeof Bun.serve>;
 let cloudBaseUrl: string;
 const originalEnv = process.env.VERTZ_CLOUD_TOKEN;
 
 beforeAll(async () => {
-  // Generate RS256 key pair
+  // Generate an RS256 key to sign the mock cloud's session JWTs
   const kp = await jose.generateKeyPair('RS256');
   privateKey = kp.privateKey as CryptoKey;
-  publicJwk = await jose.exportJWK(kp.publicKey);
   kid = 'cloud-key-1';
-  publicJwk.kid = kid;
-  publicJwk.use = 'sig';
-  publicJwk.alg = 'RS256';
 
-  // Mock cloud server — serves JWKS and handles auth routes
+  // Mock cloud server — handles auth routes
   mockCloudServer = Bun.serve({
     port: 0,
     async fetch(req) {
       const url = new URL(req.url);
-
-      // JWKS endpoint
-      if (url.pathname.endsWith('/.well-known/jwks.json')) {
-        return new Response(JSON.stringify({ keys: [publicJwk] }), {
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
 
       // Signup endpoint
       if (url.pathname.endsWith('/signup')) {
@@ -220,11 +208,6 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('createServer — cloud mode bra
         port: 0,
         async fetch(req) {
           const url = new URL(req.url);
-          if (url.pathname.endsWith('/.well-known/jwks.json')) {
-            return new Response(JSON.stringify({ keys: [publicJwk] }), {
-              headers: { 'Content-Type': 'application/json' },
-            });
-          }
           if (url.pathname.endsWith('/signup')) {
             const jwt = await new jose.SignJWT({
               sub: 'user_new',
