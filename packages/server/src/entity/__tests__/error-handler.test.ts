@@ -199,6 +199,23 @@ describe('entityErrorHandler', () => {
       });
     });
 
+    describe('Given a { code, message } value with a driver cause and the failing SQL', () => {
+      it('then logs the cause and the SQL too', () => {
+        const cause = new Error('SQLITE_ERROR: no such table: tasks');
+        entityErrorHandler({
+          code: 'QUERY_ERROR',
+          message: 'Query failed',
+          sql: 'select * from tasks',
+          cause,
+        });
+
+        expect(loggedText()).toContain('QUERY_ERROR: Query failed');
+        expect(loggedText()).toContain('sql: select * from tasks');
+        expect(loggedText()).toContain('SQLITE_ERROR: no such table: tasks');
+        expect(errorSpy.mock.calls.flat()).toContain(cause);
+      });
+    });
+
     describe('Given an unknown Error', () => {
       it('then logs the error', () => {
         entityErrorHandler(new Error('pg: connection refused'));

@@ -13,7 +13,8 @@
  * Every assertion here verifies something a consumer integration-tests against.
  */
 
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it, spyOn } from '@vertz/test';
+import { NotFoundException } from '../../exceptions';
 import { err, ok } from '../../result';
 import { createApp } from '../app-builder';
 
@@ -562,5 +563,73 @@ describe('Schema validation error message sanitization', () => {
     const body = await res.json();
     expect(body.error.message).not.toContain('validator.ts');
     expect(body.error.message).toBe('Invalid body');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Unknown errors are logged with their real cause (the 500 body stays generic)
+// ---------------------------------------------------------------------------
+
+describe('Feature: unknown handler errors are logged with their real cause', () => {
+  describe('Given a handler that throws an Error', () => {
+    it('then logs the error and answers a generic 500', async () => {
+      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const failure = new Error('pg: connection refused');
+        const app = makeApp('GET', '/items', () => {
+          throw failure;
+        });
+
+        const res = await app.handler(new Request('http://localhost/items'));
+
+        expect(res.status).toBe(500);
+        expect(await res.text()).not.toContain('connection refused');
+        expect(errorSpy).toHaveBeenCalledWith('[vertz] Unexpected error:', failure);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+  });
+
+  describe('Given a handler that throws a { code, message } value with cause and sql', () => {
+    it('then logs code, message, sql and cause without leaking them', async () => {
+      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const cause = new Error('SQLITE_ERROR: no such table: items');
+        const app = makeApp('GET', '/items', () => {
+          throw { code: 'QUERY_ERROR', message: 'Query failed', sql: 'select 1', cause };
+        });
+
+        const res = await app.handler(new Request('http://localhost/items'));
+        const logged = errorSpy.mock.calls.flat();
+        const text = logged.map(String).join(' ');
+
+        expect(res.status).toBe(500);
+        expect(await res.text()).not.toContain('Query failed');
+        expect(text).toContain('QUERY_ERROR: Query failed');
+        expect(text).toContain('sql: select 1');
+        expect(logged).toContain(cause);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+  });
+
+  describe('Given a handler that throws a VertzException', () => {
+    it('then does not log it (it is an expected HTTP error)', async () => {
+      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const app = makeApp('GET', '/items', () => {
+          throw new NotFoundException('Item not found');
+        });
+
+        const res = await app.handler(new Request('http://localhost/items'));
+
+        expect(res.status).toBe(404);
+        expect(errorSpy).not.toHaveBeenCalled();
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
   });
 });

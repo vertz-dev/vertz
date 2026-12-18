@@ -1,4 +1,5 @@
 import { ValidationException, VertzException } from '@vertz/core';
+import { logUnexpectedError } from '@vertz/core/internals';
 import { EntityError, isEntityValidationError } from '@vertz/errors';
 
 // ---------------------------------------------------------------------------
@@ -152,25 +153,4 @@ function messageOf(value: unknown): string | undefined {
     if (typeof message === 'string') return message;
   }
   return undefined;
-}
-
-/**
- * Describe an unexpected error for the server log. Errors are logged as-is (with stack);
- * `{ code, message }` values (e.g. DbError results) as `code: message`; anything else
- * as its string form.
- */
-function logUnexpectedError(error: unknown): void {
-  if (error instanceof Error) {
-    console.error('[vertz] Unexpected error:', error);
-    return;
-  }
-  const message = messageOf(error);
-  if (message !== undefined) {
-    const code = (error as { code?: unknown }).code;
-    console.error(
-      `[vertz] Unexpected error (non-Error value): ${typeof code === 'string' ? `${code}: ` : ''}${message}`,
-    );
-    return;
-  }
-  console.error('[vertz] Unexpected error (non-Error value):', error);
 }
