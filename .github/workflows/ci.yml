@@ -103,7 +103,6 @@ jobs:
             ".oxfmtrc.json"
             "tsconfig.json"
             "package.json"
-            "bun.lock"
             "vertz.lock"
             "turbo.json"
             "ci.config.ts"

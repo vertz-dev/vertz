@@ -117,7 +117,6 @@ console.log(result.runtime); // typed from options
 ## Related Packages
 
 - [`@vertz/cli`](../cli) — The Vertz CLI (built with this package)
-- [`@vertz/cli-runtime`](../cli-runtime) — Runtime for generated CLIs
 
 ## License
 

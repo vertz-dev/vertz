@@ -10,7 +10,6 @@
     "@vertz/build",
     "@vertz/ci",
     "@vertz/cli",
-    "@vertz/cli-runtime",
     "@vertz/cloudflare",
     "@vertz/codegen",
     "@vertz/compiler",

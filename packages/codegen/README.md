@@ -38,7 +38,6 @@ Your Vertz app (*.ts)
 - [`@vertz/cli`](https://www.npmjs.com/package/@vertz/cli) — Provides the `vtz codegen` command
 - [`create-vertz`](https://www.npmjs.com/package/create-vertz) — Scaffold a new Vertz project
 - [`@vertz/compiler`](https://www.npmjs.com/package/@vertz/compiler) — Produces the IR that codegen consumes
-- [`@vertz/cli-runtime`](https://www.npmjs.com/package/@vertz/cli-runtime) — Runtime for generated CLIs
 
 ## License
 

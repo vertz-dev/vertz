@@ -90,3 +90,6 @@ native/target/
 # The final PR description + retro in plans/post-implementation-reviews/
 # are the permanent record.
 reviews/
+
+# Local phase reviews (see .claude/rules/local-phase-workflow.md), never committed
+reviews/

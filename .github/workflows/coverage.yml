@@ -114,7 +114,7 @@ jobs:
             echo "::endgroup::"
           }
 
-          for pkg in core schema compiler codegen cli cli-runtime fetch testing db cloudflare errors server tui ui ui-canvas ui-primitives ui-server; do
+          for pkg in core schema compiler codegen cli fetch testing db cloudflare errors server tui ui ui-canvas ui-primitives ui-server; do
             run_coverage "$pkg"
           done
 
@@ -125,7 +125,7 @@ jobs:
 
       - name: Verify coverage output
         run: |
-          for pkg in core schema compiler codegen cli cli-runtime fetch testing db cloudflare errors server tui ui ui-canvas ui-primitives ui-server; do
+          for pkg in core schema compiler codegen cli fetch testing db cloudflare errors server tui ui ui-canvas ui-primitives ui-server; do
             if [ -f "packages/$pkg/coverage/lcov.info" ]; then
               echo "OK: packages/$pkg/coverage/lcov.info (vtz test)"
             elif [ -f "packages/$pkg/coverage/coverage-summary.json" ]; then
@@ -149,7 +149,7 @@ jobs:
 
           # Upload each package's coverage with its own flag
           # vtz test produces lcov.info (relative paths), vitest produces coverage-final.json (absolute paths)
-          for pkg in core schema compiler codegen cli cli-runtime fetch testing db cloudflare errors server tui ui ui-canvas ui-primitives ui-server; do
+          for pkg in core schema compiler codegen cli fetch testing db cloudflare errors server tui ui ui-canvas ui-primitives ui-server; do
             if [ -f "packages/$pkg/coverage/lcov.info" ]; then
               echo "Uploading coverage for $pkg (lcov)"
               # vtz test emits relative SF: paths (e.g. "src/foo.ts").
