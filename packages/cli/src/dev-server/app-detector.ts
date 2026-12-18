@@ -52,7 +52,8 @@ export function detectAppType(projectRoot: string): DetectedApp {
     findFile(join(srcDir, 'api'), 'server', SERVER_EXTENSIONS);
 
   if (!serverEntry) {
-    // `vertz dev` reserves src/app.* for UI entries, so it is not a server entry.
+    // src/app.* is not a server entry: the vtz dev server (`vertz dev`) still treats it as a
+    // UI entry until the runtime is removed (AX pivot Phase 4).
     const appEntry = findFile(srcDir, 'app', SERVER_EXTENSIONS);
     const hint = appEntry ? `\nRename ${relative(projectRoot, appEntry)} to src/server.ts.` : '';
     throw new Error(
