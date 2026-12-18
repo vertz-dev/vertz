@@ -39,14 +39,6 @@ function renderAccessTypes(access: CodegenAccess): string {
   lines.push('}');
   lines.push('');
 
-  // Module augmentation: @vertz/ui/auth — populate EntitlementRegistry
-  lines.push("declare module '@vertz/ui/auth' {");
-  lines.push('  interface EntitlementRegistry {');
-  lines.push(registryEntries);
-  lines.push('  }');
-  lines.push('}');
-  lines.push('');
-
   // ResourceType and Role<T> — only if entities with roles exist
   const entitiesWithRoles = access.entities.filter((e) => e.roles.length > 0);
   if (entitiesWithRoles.length > 0) {

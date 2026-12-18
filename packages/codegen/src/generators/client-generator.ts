@@ -8,7 +8,6 @@ import type {
   GeneratorConfig,
 } from '../types';
 import { toCamelCase, toPascalCase } from '../utils/naming';
-import { generateRelationManifest } from './relation-manifest-generator';
 
 function authFieldName(name: string): string {
   return name.charAt(0).toLowerCase() + name.slice(1);
@@ -81,25 +80,13 @@ export class ClientGenerator implements Generator {
         (op) => op.kind === 'create' || op.kind === 'update' || op.kind === 'delete',
       ),
     );
-    const manifest = generateRelationManifest(entities);
-    const hasRelations = manifest.some((entry) => Object.keys(entry.schema).length > 0);
     const lines: string[] = [FILE_HEADER];
 
     if (entities.length > 0 || services.length > 0) {
       if (hasMutations) {
         lines.push("import { FetchClient, type OptimisticHandler } from '@vertz/fetch';");
-        if (hasRelations) {
-          lines.push(
-            "import { createOptimisticHandler, getEntityStore, registerRelationSchema } from '@vertz/ui';",
-          );
-        } else {
-          lines.push("import { createOptimisticHandler, getEntityStore } from '@vertz/ui';");
-        }
       } else {
         lines.push("import { FetchClient } from '@vertz/fetch';");
-        if (hasRelations) {
-          lines.push("import { registerRelationSchema } from '@vertz/ui';");
-        }
       }
 
       for (const entity of entities) {
@@ -121,25 +108,6 @@ export class ClientGenerator implements Generator {
       lines.push('');
     }
 
-    if (entities.length > 0) {
-      // Emit registerRelationSchema calls
-      if (hasRelations) {
-        for (const entry of manifest) {
-          const schemaEntries = Object.entries(entry.schema);
-          if (schemaEntries.length === 0) {
-            lines.push(`registerRelationSchema('${entry.entityType}', {});`);
-          } else {
-            lines.push(`registerRelationSchema('${entry.entityType}', {`);
-            for (const [field, def] of schemaEntries) {
-              lines.push(`  ${field}: { type: '${def.type}', entity: '${def.entity}' },`);
-            }
-            lines.push('});');
-          }
-        }
-        lines.push('');
-      }
-    }
-
     if (hasAuthSchemes) {
       lines.push('export interface ClientAuth {');
       for (const scheme of authSchemes) {
@@ -154,7 +122,7 @@ export class ClientGenerator implements Generator {
     lines.push('  headers?: Record<string, string>;');
     lines.push('  timeoutMs?: number;');
     if (hasMutations) {
-      lines.push('  optimistic?: OptimisticHandler | false;');
+      lines.push('  optimistic?: OptimisticHandler;');
     }
     if (hasAuthSchemes) {
       lines.push('  auth?: ClientAuth;');
@@ -185,11 +153,6 @@ export class ClientGenerator implements Generator {
             `  const client = new FetchClient({ baseURL: ${baseURLDefault}, headers: options.headers, timeoutMs: options.timeoutMs, credentials: 'include' });`,
           );
         }
-        if (hasMutations) {
-          lines.push(
-            '  const optimistic = options.optimistic !== false ? (options.optimistic ?? createOptimisticHandler(getEntityStore())) : undefined;',
-          );
-        }
       }
 
       if (hasAuth) {
@@ -205,7 +168,7 @@ export class ClientGenerator implements Generator {
           (op) => op.kind === 'create' || op.kind === 'update' || op.kind === 'delete',
         );
         if (entityHasMutations) {
-          lines.push(`    ${camel}: create${pascal}Sdk(client, optimistic),`);
+          lines.push(`    ${camel}: create${pascal}Sdk(client, options.optimistic),`);
         } else {
           lines.push(`    ${camel}: create${pascal}Sdk(client),`);
         }

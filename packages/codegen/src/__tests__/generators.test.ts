@@ -7,7 +7,6 @@ import { EntitySchemaManifestGenerator } from '../generators/entity-schema-manif
 import { EntitySdkGenerator } from '../generators/entity-sdk-generator';
 import { EntityTypesGenerator } from '../generators/entity-types-generator';
 import { RlsPolicyGenerator } from '../generators/rls-policy-generator';
-import { RouterAugmentationGenerator } from '../generators/router-augmentation-generator';
 import { ServiceSdkGenerator } from '../generators/service-sdk-generator';
 import type { CodegenIR, GeneratorConfig } from '../types';
 
@@ -54,10 +53,6 @@ describe('Generator name properties', () => {
   it('RlsPolicyGenerator has name "rls-policies"', () => {
     expect(new RlsPolicyGenerator().name).toBe('rls-policies');
   });
-
-  it('RouterAugmentationGenerator has name "router-augmentation"', () => {
-    expect(new RouterAugmentationGenerator().name).toBe('router-augmentation');
-  });
 });
 
 describe('Generator edge cases with empty IR', () => {
@@ -93,12 +88,6 @@ describe('Generator edge cases with empty IR', () => {
 
   it('RlsPolicyGenerator returns empty for no access', () => {
     expect(new RlsPolicyGenerator().generate(emptyIR, defaultConfig)).toEqual([]);
-  });
-
-  it('RouterAugmentationGenerator returns empty when no route module found', () => {
-    // Use a nonexistent output dir so findProjectRoot returns null
-    const config: GeneratorConfig = { outputDir: '/nonexistent/path', options: {} };
-    expect(new RouterAugmentationGenerator().generate(emptyIR, config)).toEqual([]);
   });
 });
 

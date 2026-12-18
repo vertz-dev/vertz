@@ -101,7 +101,7 @@ describe('ClientGenerator', () => {
       expect(clientFile?.content).toContain('blogPost: createBlogPostSdk(client)');
     });
 
-    it('passes auto-wired optimistic handler to entity SDKs with mutations', () => {
+    it('passes the caller-supplied optimistic handler to entity SDKs with mutations', () => {
       const ir = createBasicIR([
         {
           entityName: 'todo',
@@ -129,75 +129,14 @@ describe('ClientGenerator', () => {
       const files = generator.generate(ir, { outputDir: '.vertz', options: {} });
       const clientFile = files.find((f) => f.path === 'client.ts');
 
-      expect(clientFile?.content).toContain('optimistic?: OptimisticHandler | false');
-      expect(clientFile?.content).toContain('createTodoSdk(client, optimistic)');
-    });
-
-    it('auto-wires optimistic handler from @vertz/ui when mutations exist', () => {
-      const ir = createBasicIR([
-        {
-          entityName: 'todo',
-          operations: [
-            {
-              kind: 'list',
-              method: 'GET',
-              path: '/todo',
-              operationId: 'listTodo',
-              outputSchema: 'TodoResponse',
-            },
-            {
-              kind: 'update',
-              method: 'PATCH',
-              path: '/todo/:id',
-              operationId: 'updateTodo',
-              inputSchema: 'UpdateTodoInput',
-              outputSchema: 'TodoResponse',
-            },
-          ],
-          actions: [],
-        },
-      ]);
-
-      const files = generator.generate(ir, { outputDir: '.vertz', options: {} });
-      const clientFile = files.find((f) => f.path === 'client.ts');
-
-      // Should import from @vertz/ui
       expect(clientFile?.content).toContain(
-        "import { createOptimisticHandler, getEntityStore } from '@vertz/ui'",
+        "import { FetchClient, type OptimisticHandler } from '@vertz/fetch';",
       );
-      // Should auto-create handler inside createClient
-      expect(clientFile?.content).toContain('createOptimisticHandler(getEntityStore())');
-      // optimistic option should allow opting out with false
-      expect(clientFile?.content).toContain('optimistic?: OptimisticHandler | false');
+      expect(clientFile?.content).toContain('  optimistic?: OptimisticHandler;');
+      expect(clientFile?.content).toContain('createTodoSdk(client, options.optimistic)');
     });
 
-    it('opt-out with optimistic: false produces undefined handler', () => {
-      const ir = createBasicIR([
-        {
-          entityName: 'todo',
-          operations: [
-            {
-              kind: 'update',
-              method: 'PATCH',
-              path: '/todo/:id',
-              operationId: 'updateTodo',
-              inputSchema: 'UpdateTodoInput',
-              outputSchema: 'TodoResponse',
-            },
-          ],
-          actions: [],
-        },
-      ]);
-
-      const files = generator.generate(ir, { outputDir: '.vertz', options: {} });
-      const clientFile = files.find((f) => f.path === 'client.ts');
-
-      // Generated code uses ternary that evaluates to undefined when optimistic === false
-      expect(clientFile?.content).toContain('options.optimistic !== false');
-      expect(clientFile?.content).toContain(': undefined');
-    });
-
-    it('passes optimistic handler for create-only entity', () => {
+    it('does not create a default optimistic handler', () => {
       const ir = createBasicIR([
         {
           entityName: 'todo',
@@ -218,9 +157,8 @@ describe('ClientGenerator', () => {
       const files = generator.generate(ir, { outputDir: '.vertz', options: {} });
       const clientFile = files.find((f) => f.path === 'client.ts');
 
-      expect(clientFile?.content).toContain('optimistic?: OptimisticHandler | false');
-      expect(clientFile?.content).toContain('createTodoSdk(client, optimistic)');
-      expect(clientFile?.content).toContain('createOptimisticHandler(getEntityStore())');
+      expect(clientFile?.content).not.toContain('createOptimisticHandler');
+      expect(clientFile?.content).not.toContain('getEntityStore');
     });
 
     it('does not pass optimistic handler when entity has no mutations', () => {
@@ -368,79 +306,40 @@ describe('ClientGenerator', () => {
     expect(files.map((f) => f.path).sort()).toEqual(['README.md', 'client.ts', 'package.json']);
   });
 
-  describe('relation manifest', () => {
-    it('imports registerRelationSchema when entities have relations', () => {
+  describe('dependencies', () => {
+    it('imports only @vertz/fetch when entities have mutations and relations', () => {
       const ir = createBasicIR([
         {
           entityName: 'posts',
-          operations: [],
-          actions: [],
-          relations: [{ name: 'author', type: 'one', entity: 'users' }],
-        },
-      ]);
-
-      const files = generator.generate(ir, { outputDir: '.vertz', options: {} });
-      const clientFile = files.find((f) => f.path === 'client.ts');
-
-      expect(clientFile?.content).toContain("import { registerRelationSchema } from '@vertz/ui'");
-    });
-
-    it('emits registerRelationSchema call for each entity', () => {
-      const ir = createBasicIR([
-        {
-          entityName: 'posts',
-          operations: [],
-          actions: [],
-          relations: [
-            { name: 'author', type: 'one', entity: 'users' },
-            { name: 'tags', type: 'many', entity: 'tags' },
+          operations: [
+            {
+              kind: 'create',
+              method: 'POST',
+              path: '/posts',
+              operationId: 'createPosts',
+              inputSchema: 'CreatePostsInput',
+              outputSchema: 'PostsResponse',
+            },
           ],
-        },
-        {
-          entityName: 'users',
-          operations: [],
-          actions: [],
-          relations: [],
-        },
-      ]);
-
-      const files = generator.generate(ir, { outputDir: '.vertz', options: {} });
-      const clientFile = files.find((f) => f.path === 'client.ts');
-
-      expect(clientFile?.content).toContain("registerRelationSchema('posts'");
-      expect(clientFile?.content).toContain("author: { type: 'one', entity: 'users' }");
-      expect(clientFile?.content).toContain("tags: { type: 'many', entity: 'tags' }");
-      expect(clientFile?.content).toContain("registerRelationSchema('users', {})");
-    });
-
-    it('emits registerRelationSchema before createClient function', () => {
-      const ir = createBasicIR([
-        {
-          entityName: 'posts',
-          operations: [],
           actions: [],
           relations: [{ name: 'author', type: 'one', entity: 'users' }],
         },
       ]);
 
       const files = generator.generate(ir, { outputDir: '.vertz', options: {} });
-      const clientFile = files.find((f) => f.path === 'client.ts');
-      const content = clientFile?.content ?? '';
+      const content = files.find((f) => f.path === 'client.ts')?.content ?? '';
+      const packageImports = [...content.matchAll(/from '(@[^']+)'/g)].map((m) => m[1]);
 
-      const registerIdx = content.indexOf('registerRelationSchema(');
-      const createClientIdx = content.indexOf('export function createClient');
-
-      expect(registerIdx).toBeGreaterThan(-1);
-      expect(createClientIdx).toBeGreaterThan(-1);
-      expect(registerIdx).toBeLessThan(createClientIdx);
+      expect(packageImports).toEqual(['@vertz/fetch']);
     });
 
-    it('does not import registerRelationSchema when no entities have relations', () => {
+    it('does not register relation schemas', () => {
       const ir = createBasicIR([
         {
-          entityName: 'users',
+          entityName: 'posts',
           operations: [],
           actions: [],
+          relations: [{ name: 'author', type: 'one', entity: 'users' }],
         },
       ]);
 
