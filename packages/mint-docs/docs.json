@@ -186,15 +186,6 @@
           }
         ],
         "tab": "API Reference"
-      },
-      {
-        "groups": [
-          {
-            "group": "Examples",
-            "pages": ["examples/task-manager"]
-          }
-        ],
-        "tab": "Examples"
       }
     ]
   },

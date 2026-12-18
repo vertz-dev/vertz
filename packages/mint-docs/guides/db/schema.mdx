@@ -519,7 +519,7 @@ Only one table per application can be marked as `.tenant()`. The framework scans
 
 The tenant root is not limited to a table called "tenants". Any table can serve as the root — `organizations`, `workspaces`, `teams`, etc. Just call `.tenant()` on it.
 
-For example, the [Linear clone](/examples/task-manager) uses `workspaces` as the tenant root, matching Linear's domain model:
+For example, a Linear-style app uses `workspaces` as the tenant root, matching Linear's domain model:
 
 ```ts
 // Workspace is the tenant root (Linear's organizational unit)
