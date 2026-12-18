@@ -7,16 +7,16 @@ Vertz uses **file conventions** to find your API server. No configuration needed
 
 ## Server detection
 
-When you run `vertz dev`, the CLI looks for the server entry in `src/`:
+`vertz dev`, `vertz build`, `vertz start` and `vertz preview` look for the server entry in `src/`:
 
-| Files present                            | What `vertz dev` does                                |
+| Files present                            | What the CLI does                                    |
 | ---------------------------------------- | ---------------------------------------------------- |
 | `src/server.ts` (or `src/api/server.ts`) | Serves `/api/*` with watch mode, codegen, migrations |
 | Neither                                  | **Error**: "No app entry found in src/"              |
 
 <Warning>
-  Don't name your API module `src/app.ts` or `src/app.tsx`. Those paths are reserved for UI entries
-  and make the dev server try to server-render them.
+  Don't name your API module `src/app.ts` or `src/app.tsx`. `vertz dev` reserves those paths for UI
+  entries, and the other commands don't treat them as a server entry. Use `src/server.ts`.
 </Warning>
 
 ## Project layout
@@ -40,10 +40,7 @@ my-api/
 
 ## Server entry (`src/server.ts`)
 
-The API server entry is auto-detected by file convention. The canonical path is:
-
-- **`src/server.ts`** (preferred)
-- **`src/server.tsx`** (also supported)
+The API server entry is auto-detected by file convention. The canonical path is **`src/server.ts`**.
 
 This file should default-export the result of `createServer()` and must not call `listen()` — the host serves it:
 
@@ -63,8 +60,8 @@ export default createServer({
 When `src/server.ts` is present, `vertz dev` creates a persistent isolate that handles `/api/*` requests through your server's handler. `vertz build` and the Cloudflare worker entry import the same default export.
 
 <Note>
-  Use `src/server.ts` or `src/server.tsx` for best compatibility. The runtime also scans
-  `src/api/server.ts` and `.js` extensions as alternative paths.
+  Use `src/server.ts`. The CLI also accepts `src/api/server.ts` and `.js` extensions as alternative
+  paths.
 </Note>
 
 ## Custom host (`src/main.ts`)

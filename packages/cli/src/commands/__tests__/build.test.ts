@@ -105,15 +105,15 @@ describe('buildAction', () => {
     expect(orchestratorSpy).toHaveBeenCalled();
   });
 
-  it('should build src/app.ts (canonical entry)', async () => {
-    writeFileSync(join(tmpDir, 'src', 'app.ts'), 'export default {};');
+  it('should build src/server.ts (canonical entry)', async () => {
+    writeFileSync(join(tmpDir, 'src', 'server.ts'), 'export default {};');
 
     const { buildAction } = await import('../build');
     const result = await buildAction({ noTypecheck: true });
 
     expect(result.ok).toBe(true);
     expect(orchestratorSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ entryPoint: 'src/app.ts', outputDir: '.vertz/build' }),
+      expect.objectContaining({ entryPoint: 'src/server.ts', outputDir: '.vertz/build' }),
     );
   });
 

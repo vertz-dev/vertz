@@ -6,7 +6,7 @@ export type AppType = 'api-only';
 
 export interface DetectedApp {
   type: AppType;
-  /** Absolute path to the server entry (src/app.ts, src/server.ts or src/api/server.ts) */
+  /** Absolute path to the server entry (src/server.ts or src/api/server.ts) */
   serverEntry: string;
   /** The project root directory */
   projectRoot: string;
@@ -48,13 +48,19 @@ export function detectAppType(projectRoot: string): DetectedApp {
   }
 
   const serverEntry =
-    findFile(srcDir, 'app', SERVER_EXTENSIONS) ??
     findFile(srcDir, 'server', SERVER_EXTENSIONS) ??
     findFile(join(srcDir, 'api'), 'server', SERVER_EXTENSIONS);
 
   if (!serverEntry) {
+    // `vertz dev` reserves src/app.* for UI entries, so it is not a server entry.
+    const appEntry = findFile(srcDir, 'app', SERVER_EXTENSIONS);
+    const hint = appEntry
+      ? `\nRename ${relative(projectRoot, appEntry)} to src/server.ts.`
+      : '';
     throw new Error(
-      `No app entry found in ${srcDir}.\nExpected one of:\n  - src/app.ts (default-exports the server)\n  - src/server.ts\n  - src/api/server.ts`,
+      `No app entry found in ${srcDir}.\n` +
+        'Expected src/server.ts (default-exports createServer()) or src/api/server.ts.' +
+        hint,
     );
   }
 

@@ -2,7 +2,7 @@
  * Vertz Build Command - Production Build
  *
  * Builds the API (codegen + typecheck + esbuild bundle) from the server entry
- * (src/app.ts, src/server.ts or src/api/server.ts) into `.vertz/build/`.
+ * (src/server.ts or src/api/server.ts) into `.vertz/build/`.
  * `--target cloudflare` produces a Worker bundle instead.
  */
 

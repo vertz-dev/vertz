@@ -26,22 +26,19 @@ describe('detectAppType', () => {
     expect(result.projectRoot).toBe(projectRoot);
   });
 
-  it('detects src/app.ts (canonical entry) as the server entry', () => {
-    writeFileSync(join(projectRoot, 'src/app.ts'), 'export default {}');
-
-    const result = detectAppType(projectRoot);
-
-    expect(result.type).toBe('api-only');
-    expect(result.serverEntry).toBe(join(projectRoot, 'src/app.ts'));
-  });
-
-  it('prefers src/app.ts over src/server.ts when both exist', () => {
+  it('does not treat src/app.ts as the server entry', () => {
     writeFileSync(join(projectRoot, 'src/app.ts'), 'export default {}');
     writeFileSync(join(projectRoot, 'src/server.ts'), 'export default {}');
 
     const result = detectAppType(projectRoot);
 
-    expect(result.serverEntry).toBe(join(projectRoot, 'src/app.ts'));
+    expect(result.serverEntry).toBe(join(projectRoot, 'src/server.ts'));
+  });
+
+  it('tells the user to rename src/app.ts to src/server.ts when it is the only entry', () => {
+    writeFileSync(join(projectRoot, 'src/app.ts'), 'export default {}');
+
+    expect(() => detectAppType(projectRoot)).toThrow('Rename src/app.ts to src/server.ts');
   });
 
   it('detects api-only when src/api/server.ts exists (api/ convention)', () => {
@@ -75,6 +72,18 @@ describe('detectAppType', () => {
 
   it('throws on empty src/ with helpful message', () => {
     expect(() => detectAppType(projectRoot)).toThrow('No app entry found');
+  });
+
+  it('names src/server.ts as the expected entry and never suggests src/app.ts', () => {
+    let message = '';
+    try {
+      detectAppType(projectRoot);
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+
+    expect(message).toContain('src/server.ts');
+    expect(message).not.toContain('src/app.ts');
   });
 
   it('does not detect src/index.ts as an entry', () => {
