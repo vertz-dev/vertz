@@ -4,15 +4,14 @@
  * Unified `vertz dev` command that orchestrates:
  * 1. Analyze - runs @vertz/compiler to produce AppIR
  * 2. Generate - runs @vertz/codegen to emit types, route map, DB client
- * 3. Build UI - UI compiler validation via @vertz/ui-server/build-plugin
- * 4. Serve - dev server with HMR
+ * 3. OpenAPI - emits the OpenAPI spec
+ * 4. DB sync - auto-migrates the dev database
  */
 
 import type { CodegenConfig, GenerateResult } from '@vertz/codegen';
 import { createCodegenPipeline, generate } from '@vertz/codegen';
 import type { AppIR } from '@vertz/compiler';
 import { type Compiler, createCompiler, OpenAPIGenerator } from '@vertz/compiler';
-import type { VertzBuildPluginOptions } from '@vertz/ui-server/build-plugin';
 import type { PipelineStage } from './types';
 
 /**
@@ -33,8 +32,6 @@ export interface PipelineConfig {
   port: number;
   /** @internal — override for testing */
   _dbSyncRunner?: () => Promise<{ run: () => Promise<void>; close: () => Promise<void> }>;
-  /** @internal — override UI compiler validation for testing */
-  _uiCompilerValidator?: () => Promise<{ fileCount: number }>;
   /** Host for dev server */
   host: string;
 }
@@ -79,9 +76,9 @@ export const defaultPipelineConfig: PipelineConfig = {
  *
  * Coordinates the full development pipeline:
  * 1. Analyze (compiler → AppIR)
- * 2. Generate (codegen → types, route map, DB client)
- * 3. Build UI (components → ES modules)
- * 4. Serve (dev server with HMR)
+ * 2. DB sync (auto-migrate before codegen)
+ * 3. Generate (codegen → types, route map, DB client)
+ * 4. OpenAPI (spec from the AppIR)
  */
 export class PipelineOrchestrator {
   private config: PipelineConfig;
@@ -163,15 +160,6 @@ export class PipelineOrchestrator {
           success = false;
         }
       }
-
-      // Stage 5: Validate UI compiler contract
-      if (success) {
-        const buildUIResult = await this.runBuildUI();
-        stages.push(buildUIResult);
-        if (!buildUIResult.success) {
-          success = false;
-        }
-      }
     } catch (error) {
       success = false;
       stages.push({
@@ -209,9 +197,6 @@ export class PipelineOrchestrator {
           break;
         case 'codegen':
           result = await this.runCodegen();
-          break;
-        case 'build-ui':
-          result = await this.runBuildUI();
           break;
         case 'db-sync':
           result = await this.runDbSync();
@@ -350,55 +335,6 @@ export class PipelineOrchestrator {
   }
 
   /**
-   * Run the UI build stage.
-   *
-   * In dev mode this validates that the UI compiler contract
-   * (`createVertzBuildPlugin` from `@vertz/ui-server/build-plugin`) is available
-   * and can initialize (manifest generation, framework manifest loading).
-   * The actual per-file compilation happens on-demand in the dev server's
-   * bun plugin `onLoad` hook.
-   */
-  private async runBuildUI(): Promise<StageResult> {
-    const startTime = performance.now();
-
-    try {
-      if (this.config._uiCompilerValidator) {
-        const result = await this.config._uiCompilerValidator();
-        return {
-          stage: 'build-ui',
-          success: true,
-          durationMs: performance.now() - startTime,
-          output: `UI compiler validated (${result.fileCount} source files)`,
-        };
-      }
-
-      // Validate that the UI compiler contract is importable and can initialize.
-      // The plugin instance is not shared with the dev server — the cost of a
-      // duplicate `generateAllManifests()` pass is acceptable at startup.
-      const { createVertzBuildPlugin } = await import('@vertz/ui-server/build-plugin');
-      const pluginOptions: VertzBuildPluginOptions = {
-        hmr: false,
-        fastRefresh: false,
-      };
-      createVertzBuildPlugin(pluginOptions);
-
-      return {
-        stage: 'build-ui',
-        success: true,
-        durationMs: performance.now() - startTime,
-        output: 'UI compiler validated',
-      };
-    } catch (error) {
-      return {
-        stage: 'build-ui',
-        success: false,
-        durationMs: performance.now() - startTime,
-        error: error instanceof Error ? error : new Error(String(error)),
-      };
-    }
-  }
-
-  /**
    * Run the DB sync stage
    */
   private async runDbSync(): Promise<StageResult> {
@@ -433,7 +369,7 @@ export class PipelineOrchestrator {
         };
       }
     } catch {
-      // No db config or schema — skip gracefully (e.g., UI-only projects)
+      // No db config or schema — skip gracefully
       return {
         stage: 'db-sync',
         success: true,

@@ -71,7 +71,6 @@ export function formatDeployPlan(manifest: DeploymentManifest, workerName: strin
   lines.push(`   Target:    Cloudflare Workers`);
   lines.push(`   Entities:  ${manifest.entities.length}`);
   lines.push(`   Routes:    ${manifest.routes.length}`);
-  lines.push(`   SSR:       ${manifest.ssr.enabled ? 'enabled' : 'disabled'}`);
   lines.push('');
 
   if (manifest.entities.length > 0) {

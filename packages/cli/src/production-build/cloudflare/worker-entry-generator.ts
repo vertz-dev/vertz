@@ -11,7 +11,6 @@
  * The generated code:
  * - Uses createHandler() from @vertz/cloudflare (existing handler)
  * - Caches the app per-isolate (lazy init on first request)
- * - Provides SSR fallback for API-only workers
  */
 
 import { relative } from 'node:path';
@@ -82,7 +81,6 @@ export default createHandler({
     }
     return cachedApp;
   },
-  ssr: () => Promise.resolve(new Response('Not Found', { status: 404 })),
 });
 `;
   }

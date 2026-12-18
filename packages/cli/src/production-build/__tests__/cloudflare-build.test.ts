@@ -324,14 +324,12 @@ describe('Feature: Cloudflare build pipeline', () => {
           expect(code).toContain('export default createHandler');
         });
 
-        it('includes ssr fallback for API-only workers', () => {
+        it('does not wire SSR into the handler (API-only worker)', () => {
           const entities = [createTestEntity()];
           const generator = new WorkerEntryGenerator(entities);
           const code = generator.generate();
 
-          expect(code).toContain('ssr:');
-          expect(code).toContain('Not Found');
-          expect(code).toContain('404');
+          expect(code).not.toContain('ssr');
         });
 
         it('converts kebab-case entity names to camelCase variable names', () => {
@@ -450,20 +448,6 @@ describe('Feature: Cloudflare build pipeline', () => {
           const toml = generator.generate();
 
           expect(toml).toContain('name = "scope-my-app-name"');
-        });
-      });
-    });
-
-    describe('Given a manifest with client assets', () => {
-      describe('When generating wrangler.toml', () => {
-        it('includes assets configuration', () => {
-          const manifest = new ManifestBuilder([createTestEntity()]).build();
-          manifest.assets = { hasClient: true, clientDir: 'dist/client' };
-          const generator = new WranglerConfigGenerator(manifest, 'my-app');
-          const toml = generator.generate();
-
-          expect(toml).toContain('[assets]');
-          expect(toml).toContain('dist/client');
         });
       });
     });

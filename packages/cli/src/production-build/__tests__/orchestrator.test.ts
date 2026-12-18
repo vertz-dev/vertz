@@ -379,7 +379,9 @@ describe('BuildOrchestrator', () => {
     });
 
     afterEach(() => {
-      rmSync('.vertz', { recursive: true, force: true });
+      // Only remove what this suite created: `.vertz/` also holds the test runner's
+      // compile cache, which other files write to concurrently.
+      rmSync(generatedDir, { recursive: true, force: true });
       rmSync(defaultConfig.outputDir, { recursive: true, force: true });
     });
 

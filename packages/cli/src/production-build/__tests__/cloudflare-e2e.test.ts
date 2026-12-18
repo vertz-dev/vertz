@@ -132,9 +132,8 @@ describe('Feature: Entity-todo E2E deployment pipeline', () => {
         expect(code).toContain('d1: env.DB');
       });
 
-      it('includes SSR fallback for API-only deployment', () => {
-        expect(code).toContain('ssr:');
-        expect(code).toContain('404');
+      it('does not wire SSR into the handler', () => {
+        expect(code).not.toContain('ssr');
       });
 
       it('passes entities array to createServer', () => {
