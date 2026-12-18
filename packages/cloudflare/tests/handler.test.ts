@@ -183,6 +183,29 @@ describe('createHandler', () => {
   });
 });
 
+describe('Feature: createHandler(app) serves auth routes', () => {
+  describe('Given an app with requestHandler (ServerInstance with auth)', () => {
+    describe('When a request arrives at /api/auth/session', () => {
+      it('Then routes it to requestHandler instead of handler', async () => {
+        const handler = mock().mockResolvedValue(new Response('handler'));
+        const requestHandler = mock().mockResolvedValue(new Response('requestHandler'));
+        const appWithAuth = { handler, requestHandler } as unknown as AppBuilder;
+
+        const worker = createHandler(appWithAuth);
+        const response = await worker.fetch(
+          new Request('https://example.com/api/auth/session'),
+          {},
+          {} as ExecutionContext,
+        );
+
+        expect(requestHandler).toHaveBeenCalledTimes(1);
+        expect(handler).not.toHaveBeenCalled();
+        expect(await response.text()).toBe('requestHandler');
+      });
+    });
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Config-based createHandler (lazy app init)
 // ---------------------------------------------------------------------------

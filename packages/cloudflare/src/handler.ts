@@ -137,7 +137,7 @@ function createSimpleHandler(
   app: AppBuilder,
   options?: CloudflareHandlerOptions,
 ): CloudflareWorkerModule {
-  const handler = app.handler;
+  const handler = getApiHandler(app);
 
   return {
     async fetch(request: Request, _env: unknown, _ctx: ExecutionContext): Promise<Response> {

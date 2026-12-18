@@ -118,9 +118,9 @@ describe('Feature: Entity-todo E2E deployment pipeline', () => {
       const code = generator.generate();
 
       it('generates valid import statements', () => {
-        expect(code).toContain("import { createHandler } from '@vertz/cloudflare'");
-        expect(code).toContain("import { createServer } from '@vertz/server'");
-        expect(code).toContain("import { createDb } from '@vertz/db'");
+        expect(code).toContain("import { createHandler } from 'vertz/cloudflare'");
+        expect(code).toContain("import { createServer } from 'vertz/server'");
+        expect(code).toContain("import { createDb } from 'vertz/db'");
         expect(code).toContain("import { todo } from '");
       });
 
@@ -158,7 +158,7 @@ describe('Feature: Entity-todo E2E deployment pipeline', () => {
       });
 
       it('includes compatibility flags', () => {
-        expect(toml).toContain('compatibility_flags = ["nodejs_compat_v2"]');
+        expect(toml).toContain('compatibility_flags = ["nodejs_compat"]');
       });
     });
 

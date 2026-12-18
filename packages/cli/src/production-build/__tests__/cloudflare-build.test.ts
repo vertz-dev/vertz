@@ -12,7 +12,7 @@ import { describe, expect, it } from '@vertz/test';
 import type { EntityAccessIR, EntityIR } from '@vertz/compiler';
 import { ManifestBuilder } from '../cloudflare/manifest-builder';
 import type { DeploymentManifest } from '../cloudflare/types';
-import { WorkerEntryGenerator } from '../cloudflare/worker-entry-generator';
+import { detectFrameworkImports, WorkerEntryGenerator } from '../cloudflare/worker-entry-generator';
 import { WranglerConfigGenerator } from '../cloudflare/wrangler-config-generator';
 import { validateAccessRules } from '../cloudflare/validate-access-rules';
 
@@ -272,31 +272,40 @@ describe('Feature: Cloudflare build pipeline', () => {
   describe('WorkerEntryGenerator', () => {
     describe('Given entities with source locations', () => {
       describe('When generating worker entry code', () => {
-        it('imports createHandler from @vertz/cloudflare', () => {
+        it('imports createHandler from vertz/cloudflare (the meta-package) by default', () => {
           const entities = [createTestEntity({ sourceFile: 'src/entities.ts' })];
           const generator = new WorkerEntryGenerator(entities);
           const code = generator.generate();
 
-          expect(code).toContain("from '@vertz/cloudflare'");
-          expect(code).toContain('createHandler');
+          expect(code).toContain("import { createHandler } from 'vertz/cloudflare'");
         });
 
-        it('imports createServer from @vertz/server', () => {
+        it('imports createServer from vertz/server by default', () => {
           const entities = [createTestEntity({ sourceFile: 'src/entities.ts' })];
           const generator = new WorkerEntryGenerator(entities);
           const code = generator.generate();
 
-          expect(code).toContain("from '@vertz/server'");
-          expect(code).toContain('createServer');
+          expect(code).toContain("import { createServer } from 'vertz/server'");
         });
 
-        it('imports createDb from @vertz/db', () => {
+        it('imports createDb from vertz/db by default', () => {
           const entities = [createTestEntity({ sourceFile: 'src/entities.ts' })];
           const generator = new WorkerEntryGenerator(entities);
           const code = generator.generate();
 
-          expect(code).toContain("from '@vertz/db'");
-          expect(code).toContain('createDb');
+          expect(code).toContain("import { createDb } from 'vertz/db'");
+        });
+
+        it('imports from the scoped @vertz/* packages when frameworkImports is "@vertz"', () => {
+          const entities = [createTestEntity({ sourceFile: 'src/entities.ts' })];
+          const generator = new WorkerEntryGenerator(entities, '.vertz/build/worker', {
+            frameworkImports: '@vertz',
+          });
+          const code = generator.generate();
+
+          expect(code).toContain("import { createHandler } from '@vertz/cloudflare'");
+          expect(code).toContain("import { createServer } from '@vertz/server'");
+          expect(code).toContain("import { createDb } from '@vertz/db'");
         });
 
         it('imports entity variables from their source files', () => {
@@ -368,6 +377,7 @@ describe('Feature: Cloudflare build pipeline', () => {
           });
           const code = generator.generate();
 
+          expect(code).toContain("import { createHandler } from 'vertz/cloudflare'");
           expect(code).toContain("import app from '../../../src/api/server'");
           expect(code).toContain('export default createHandler(app)');
           expect(code).not.toContain('createServer');
@@ -400,6 +410,24 @@ describe('Feature: Cloudflare build pipeline', () => {
     });
   });
 
+  describe('detectFrameworkImports', () => {
+    it('returns "vertz" when the project depends on the vertz meta-package', () => {
+      expect(detectFrameworkImports({ dependencies: { vertz: '^0.2.0' } })).toBe('vertz');
+    });
+
+    it('returns "@vertz" when the project depends on @vertz/* packages but not vertz', () => {
+      expect(
+        detectFrameworkImports({
+          dependencies: { '@vertz/server': '^0.2.0', '@vertz/cloudflare': '^0.2.0' },
+        }),
+      ).toBe('@vertz');
+    });
+
+    it('returns "vertz" when package.json lists no framework dependency', () => {
+      expect(detectFrameworkImports({})).toBe('vertz');
+    });
+  });
+
   describe('WranglerConfigGenerator', () => {
     describe('Given a deployment manifest', () => {
       describe('When generating wrangler.toml', () => {
@@ -424,8 +452,8 @@ describe('Feature: Cloudflare build pipeline', () => {
           const generator = new WranglerConfigGenerator(manifest, 'my-app');
           const toml = generator.generate();
 
-          expect(toml).toContain('compatibility_date');
-          expect(toml).toContain('nodejs_compat_v2');
+          expect(toml).toContain('compatibility_date = "2026-03-01"');
+          expect(toml).toContain('compatibility_flags = ["nodejs_compat"]');
         });
 
         it('includes D1 database binding when manifest has D1 bindings', () => {

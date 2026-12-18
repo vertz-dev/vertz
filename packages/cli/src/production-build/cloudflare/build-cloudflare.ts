@@ -8,10 +8,11 @@
  * 4. Generate deployment manifest
  * 5. Generate worker entry point
  * 6. Generate wrangler.toml
- * 7. Bundle with esbuild (platform: neutral, all @vertz/* bundled)
+ * 7. Bundle with esbuild (platform: neutral, all @vertz/* bundled; Node built-ins stay
+ *    external and are provided by workerd's `nodejs_compat` flag)
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createCompiler, type EntityIR } from '@vertz/compiler';
 import { err, ok, type Result } from '@vertz/errors';
@@ -21,7 +22,7 @@ import { formatDuration, formatFileSize } from '../../utils/format';
 import type { BuildCommandOptions } from '../../commands/build';
 import { ManifestBuilder } from './manifest-builder';
 import { validateAccessRules } from './validate-access-rules';
-import { WorkerEntryGenerator } from './worker-entry-generator';
+import { detectFrameworkImports, WorkerEntryGenerator } from './worker-entry-generator';
 import { WranglerConfigGenerator } from './wrangler-config-generator';
 
 const WORKER_OUTPUT_DIR = '.vertz/build/worker';
@@ -78,6 +79,7 @@ export async function buildForCloudflare(
   const serverEntry = detected.serverEntry.replace(`${detected.projectRoot}/`, '');
   const entryGenerator = new WorkerEntryGenerator(entities.data, WORKER_OUTPUT_DIR, {
     serverEntry,
+    frameworkImports: detectFrameworkImports(readPackageJson(detected.projectRoot)),
   });
   const entryCode = entryGenerator.generate();
 
@@ -97,7 +99,7 @@ export async function buildForCloudflare(
 
   // Step 7: Bundle with esbuild
   console.log('📦 Bundling for Cloudflare Workers...');
-  const bundleResult = await bundleForWorkers(entryPath, {
+  const bundleResult = await bundleForWorkers(entryPath, join(WORKER_OUTPUT_DIR, 'index.js'), {
     minify: !noMinify,
     sourcemap,
   });
@@ -160,13 +162,67 @@ async function analyzeEntities(
   }
 }
 
-async function bundleForWorkers(
+/**
+ * Node built-ins the Workers runtime provides under `nodejs_compat`. `node:*` covers
+ * prefixed imports; the bare names cover packages like bcryptjs (`import 'crypto'`).
+ * Listed explicitly because `node:module`'s `builtinModules` is not available in every
+ * runtime the CLI runs on.
+ */
+const NODE_BUILTIN_EXTERNALS = [
+  'node:*',
+  'assert',
+  'async_hooks',
+  'buffer',
+  'child_process',
+  'cluster',
+  'console',
+  'constants',
+  'crypto',
+  'dgram',
+  'diagnostics_channel',
+  'dns',
+  'domain',
+  'events',
+  'fs',
+  'fs/promises',
+  'http',
+  'http2',
+  'https',
+  'inspector',
+  'module',
+  'net',
+  'os',
+  'path',
+  'perf_hooks',
+  'process',
+  'punycode',
+  'querystring',
+  'readline',
+  'stream',
+  'stream/web',
+  'string_decoder',
+  'timers',
+  'tls',
+  'trace_events',
+  'tty',
+  'url',
+  'util',
+  'v8',
+  'vm',
+  'worker_threads',
+  'zlib',
+];
+
+/**
+ * Bundle the worker entry with esbuild. `@vertz/*` and npm dependencies are bundled;
+ * Node built-ins and `cloudflare:*` modules stay external (provided by workerd).
+ */
+export async function bundleForWorkers(
   entryPath: string,
+  outfile: string,
   options: { minify: boolean; sourcemap: boolean },
 ): Promise<Result<number, Error>> {
   try {
-    const outfile = join(WORKER_OUTPUT_DIR, 'index.js');
-
     await esbuild.build({
       entryPoints: [entryPath],
       bundle: true,
@@ -175,9 +231,10 @@ async function bundleForWorkers(
       outfile,
       target: 'es2022',
       conditions: ['workerd', 'worker', 'browser'],
+      mainFields: ['module', 'main'],
       minify: options.minify,
       sourcemap: options.sourcemap,
-      external: ['better-sqlite3', 'bun:*'],
+      external: [...NODE_BUILTIN_EXTERNALS, 'cloudflare:*', 'better-sqlite3', 'bun:*'],
       treeShaking: true,
       define: {
         'process.env.NODE_ENV': '"production"',
@@ -185,13 +242,20 @@ async function bundleForWorkers(
       logLevel: 'warning',
     });
 
-    const { statSync } = await import('node:fs');
     const size = existsSync(outfile) ? statSync(outfile).size : 0;
     return ok(size);
   } catch (error) {
     return err(
       new Error(`Bundle failed: ${error instanceof Error ? error.message : String(error)}`),
     );
+  }
+}
+
+function readPackageJson(projectRoot: string): Parameters<typeof detectFrameworkImports>[0] {
+  try {
+    return JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf-8'));
+  } catch {
+    return {};
   }
 }
 

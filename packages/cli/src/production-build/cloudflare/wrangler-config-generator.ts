@@ -3,7 +3,7 @@
  *
  * Reads the deployment manifest and generates a wrangler.toml with:
  * - Worker name and entry point
- * - Compatibility date and flags (nodejs_compat_v2)
+ * - Compatibility date and flags (nodejs_compat: the bundle keeps Node built-ins external)
  * - D1 database bindings
  */
 
@@ -41,7 +41,7 @@ export class WranglerConfigGenerator {
       `name = "${this.safeWorkerName}"`,
       'main = "index.js"',
       `compatibility_date = "${this.getCompatibilityDate()}"`,
-      'compatibility_flags = ["nodejs_compat_v2"]',
+      'compatibility_flags = ["nodejs_compat"]',
       '',
     ];
     return lines.join('\n');

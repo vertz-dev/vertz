@@ -24,6 +24,8 @@ export interface ServeResult {
   url: string;
 }
 
+type FetchHandler = (req: Request) => Response | Promise<Response>;
+
 /**
  * Validate that the API build output exists.
  */
@@ -43,7 +45,7 @@ export function validateBuildOutputs(projectRoot: string): Result<void, Error> {
 function startWebServer(
   port: number,
   hostname: string,
-  handler: (req: Request) => Response | Promise<Response>,
+  handler: FetchHandler,
 ): Promise<{ port: number; stop(): void }> {
   return new Promise((resolvePromise) => {
     const server: Server = createServer(async (nodeReq, nodeRes) => {
@@ -104,6 +106,24 @@ function startWebServer(
 }
 
 /**
+ * Pick the fetch handler of the built API module.
+ *
+ * `createServer({ auth })` exposes `requestHandler`, which serves `/api/auth/*` as well
+ * as the entity routes; `handler` alone answers 404 for auth routes. Plain apps only
+ * expose `handler`.
+ */
+export function resolveApiHandler(mod: { default?: unknown }): Result<FetchHandler, Error> {
+  const app = mod.default as { handler?: unknown; requestHandler?: unknown } | undefined;
+  if (typeof app?.requestHandler === 'function') {
+    return ok(app.requestHandler as FetchHandler);
+  }
+  if (typeof app?.handler === 'function') {
+    return ok(app.handler as FetchHandler);
+  }
+  return err(new Error('API module must export default with a .handler function.'));
+}
+
+/**
  * Serve an API-only app. Returns server instance — caller handles logging and signals.
  */
 export async function serveApiOnly(options: ServeOptions): Promise<Result<ServeResult, Error>> {
@@ -111,7 +131,7 @@ export async function serveApiOnly(options: ServeOptions): Promise<Result<ServeR
 
   const entryPath = resolve(projectRoot, '.vertz', 'build', 'index.js');
 
-  let mod: { default?: { handler?: (req: Request) => Response | Promise<Response> } };
+  let mod: { default?: unknown };
   try {
     mod = await import(entryPath);
   } catch (error) {
@@ -122,12 +142,10 @@ export async function serveApiOnly(options: ServeOptions): Promise<Result<ServeR
     );
   }
 
-  const handler = mod.default?.handler;
-  if (typeof handler !== 'function') {
-    return err(new Error('API module must export default with a .handler function.'));
-  }
+  const handler = resolveApiHandler(mod);
+  if (!handler.ok) return handler;
 
-  const server = await startWebServer(port, host, handler);
+  const server = await startWebServer(port, host, handler.data);
 
   const displayHost = host === '0.0.0.0' ? 'localhost' : host;
   return ok({ server, url: `http://${displayHost}:${server.port}` });
