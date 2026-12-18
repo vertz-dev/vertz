@@ -9,7 +9,7 @@
     "directory": "packages/create-vertz-app"
   },
   "bin": {
-    "create-vertz-app": "./bin/create-vertz-app.ts"
+    "create-vertz-app": "./bin/create-vertz-app.js"
   },
   "files": [
     "dist",

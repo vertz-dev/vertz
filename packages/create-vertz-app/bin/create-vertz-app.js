@@ -1,20 +1,20 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Command } from 'commander';
 
-const pkg = JSON.parse(readFileSync(resolve(import.meta.dir, '../package.json'), 'utf-8'));
+const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf-8'));
 
 const program = new Command();
 
 program
   .name('create-vertz-app')
-  .description('Scaffold a new Vertz project')
+  .description('Scaffold a new Vertz API project')
   .version(pkg.version)
   .argument('[name]', 'Project name')
   .option('--template <type>', 'Template to use (api)', 'api')
-  .action(async (name: string | undefined, opts: { template?: string }) => {
+  .action(async (name, opts) => {
     const { resolveOptions, scaffold } = await import('../dist/index.js');
     try {
       const resolved = await resolveOptions({ projectName: name, template: opts.template });
