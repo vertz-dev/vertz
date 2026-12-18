@@ -1201,31 +1201,6 @@
   resolved "link:packages/mint-docs"
   integrity ""
 
-@vertz/native-compiler-darwin-arm64@link:packages/native-compiler-darwin-arm64:
-  version "0.2.80"
-  resolved "link:packages/native-compiler-darwin-arm64"
-  integrity ""
-
-@vertz/native-compiler-darwin-x64@link:packages/native-compiler-darwin-x64:
-  version "0.2.80"
-  resolved "link:packages/native-compiler-darwin-x64"
-  integrity ""
-
-@vertz/native-compiler-linux-arm64@link:packages/native-compiler-linux-arm64:
-  version "0.2.80"
-  resolved "link:packages/native-compiler-linux-arm64"
-  integrity ""
-
-@vertz/native-compiler-linux-x64@link:packages/native-compiler-linux-x64:
-  version "0.2.80"
-  resolved "link:packages/native-compiler-linux-x64"
-  integrity ""
-
-@vertz/native-compiler@link:native/vertz-compiler:
-  version "0.2.80"
-  resolved "link:native/vertz-compiler"
-  integrity ""
-
 @vertz/openapi@link:packages/openapi:
   version "0.2.80"
   resolved "link:packages/openapi"

@@ -65,7 +65,6 @@ cargo build --release      # Release build (CI/deploy only, NOT for dev quality 
 
 - **vtz** (`native/vtz/`) — Full runtime: V8 dev server, test runner, package manager
 - **vertz-compiler-core** (`native/vertz-compiler-core/`) — Rust compilation library (transforms, JSX, CSS)
-- **vertz-compiler** (`native/vertz-compiler/`) — NAPI bindings for the framework's compilation plugin
 
 ## Git
 
