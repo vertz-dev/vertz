@@ -17,12 +17,6 @@ import {
   dbStatusAction,
 } from './commands/db';
 import { devAction } from './commands/dev';
-import {
-  docsBuildCommand,
-  docsCheckCommand,
-  docsDevCommand,
-  docsInitCommand,
-} from './commands/docs';
 import { generateAction } from './commands/generate';
 import { loadDbContext, loadIntrospectContext } from './commands/load-db-context';
 import { previewAction } from './commands/preview';
@@ -537,68 +531,6 @@ export function createCLI(): Command {
           // Connection cleanup failed — not actionable
         }
       }
-    });
-
-  // Documentation commands
-  const docsCommand = program.command('docs').description('Documentation site commands');
-
-  docsCommand
-    .command('init')
-    .description('Scaffold a new docs project')
-    .option('-d, --dir <dir>', 'Target directory', '.')
-    .action(async (opts) => {
-      const result = await docsInitCommand({ dir: opts.dir });
-      if (!result.ok) {
-        console.error(result.error.message);
-        process.exit(1);
-      }
-      process.exit(0);
-    });
-
-  docsCommand
-    .command('build')
-    .description('Build docs for production')
-    .option('-o, --output <dir>', 'Output directory', 'dist')
-    .option('--base-url <url>', 'Base URL for LLM output links')
-    .action(async (opts) => {
-      const result = await docsBuildCommand({
-        output: opts.output,
-        baseUrl: opts.baseUrl,
-      });
-      if (!result.ok) {
-        console.error(result.error.message);
-        process.exit(1);
-      }
-      process.exit(0);
-    });
-
-  docsCommand
-    .command('dev')
-    .description('Start docs development server')
-    .option('-p, --port <port>', 'Server port', '3001')
-    .option('--host <host>', 'Server host', 'localhost')
-    .action(async (opts) => {
-      const result = await docsDevCommand({
-        port: parseInt(opts.port, 10),
-        host: opts.host,
-      });
-      if (!result.ok) {
-        console.error(result.error.message);
-        process.exit(1);
-      }
-    });
-
-  docsCommand
-    .command('check')
-    .description('Validate docs site configuration and content integrity')
-    .option('-d, --dir <dir>', 'Docs project directory', '.')
-    .action(async (opts) => {
-      const result = await docsCheckCommand({ dir: opts.dir });
-      if (!result.ok) {
-        console.error(result.error.message);
-        process.exit(1);
-      }
-      process.exit(0);
     });
 
   return program;

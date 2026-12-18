@@ -73,6 +73,13 @@ describe('createCLI', () => {
     expect(cmd).toBeDefined();
   });
 
+  it('does not register the removed docs command', () => {
+    const program = createCLI();
+    const cmd = program.commands.find((c) => c.name() === 'docs');
+    expect(cmd).toBeUndefined();
+    expect(program.helpInformation()).not.toMatch(/^\s+docs\b/m);
+  });
+
   it('has a description', () => {
     const program = createCLI();
     expect(program.description()).toContain('Vertz');
