@@ -119,7 +119,6 @@ jobs:
 
           # Package prefixes that are docs/site-only — changes limited to these
           # do NOT trigger the heavy build-test pipeline.
-          # NOTE: packages/docs/ is NOT here because @vertz/cli depends on it.
           DOCS_ONLY_PKGS=(
             "packages/mint-docs/"
             "packages/og/"

@@ -71,5 +71,15 @@ describe('Feature: create-vertz-app bin runs on Node', () => {
         expect(existsSync(path.join(tempDir, 'test-app', 'src', 'server.ts'))).toBe(true);
       },
     );
+
+    it.skipIf(!existsSync(DIST_PATH))('then prints `vertz dev` as the next step', async () => {
+      const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'vertz-cli-'));
+      tempDirs.push(tempDir);
+
+      const { stdout } = await runCli(['test-app'], tempDir);
+
+      expect(stdout).toContain('  vertz dev');
+      expect(stdout).not.toContain('vtz dev');
+    });
   });
 });

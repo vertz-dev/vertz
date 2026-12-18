@@ -225,10 +225,12 @@ describe('Feature: API-only starter templates', () => {
       expect(result).toContain('API');
     });
 
-    it('includes dev commands', () => {
+    it('includes the vertz dev/build/codegen commands', () => {
       const result = claudeMdTemplate('test-app');
-      expect(result).toContain('vtz dev');
-      expect(result).toContain('vtz build');
+      expect(result).toContain('vertz dev');
+      expect(result).toContain('vertz build');
+      expect(result).toContain('vertz codegen');
+      expect(result).not.toMatch(/vtz (dev|build|codegen)/);
     });
 
     it('points to docs.vertz.dev and .claude/rules/', () => {
@@ -268,6 +270,10 @@ describe('Feature: API-only starter templates', () => {
   });
 
   describe('apiDevelopmentRuleTemplate', () => {
+    it('refers to the vertz CLI commands, not vtz', () => {
+      expect(apiDevelopmentRuleTemplate()).not.toMatch(/vtz (dev|build|codegen)/);
+    });
+
     it('does not show basePath in the createServer example', () => {
       expect(apiDevelopmentRuleTemplate()).not.toContain('basePath');
     });

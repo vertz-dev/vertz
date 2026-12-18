@@ -30,6 +30,10 @@ describe('Feature: create-vertz bin runs on Node', () => {
   });
 
   describe('Given package.json', () => {
+    it('then requires Node 22 or later', () => {
+      expect(PKG.engines).toEqual({ node: '>=22' });
+    });
+
     it('then the bin points to a plain .js file with a node shebang', () => {
       expect(PKG.bin['create-vertz']).toBe('./bin/create-vertz.js');
       expect(readFileSync(BIN_PATH, 'utf-8').startsWith('#!/usr/bin/env node\n')).toBe(true);
@@ -62,6 +66,16 @@ describe('Feature: create-vertz bin runs on Node', () => {
       expect(failed).toBe(false);
       expect(stdout).toContain(`(v${PKG.version})`);
       expect(existsSync(path.join(tempDir, 'my-api', 'src', 'server.ts'))).toBe(true);
+    });
+
+    it.skipIf(!existsSync(APP_DIST))('then prints `vertz dev` as the next step', async () => {
+      const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'create-vertz-'));
+      tempDirs.push(tempDir);
+
+      const { stdout } = await runBin(['my-api'], tempDir);
+
+      expect(stdout).toContain('  vertz dev');
+      expect(stdout).not.toContain('vtz dev');
     });
   });
 });

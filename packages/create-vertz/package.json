@@ -27,5 +27,8 @@
   },
   "devDependencies": {
     "@vertz/test": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

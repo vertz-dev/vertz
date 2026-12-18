@@ -28,7 +28,7 @@ program
       console.log(`\nNext steps:`);
       console.log(`  cd ${resolved.projectName}`);
       console.log(`  vtz install`);
-      console.log(`  vtz dev`);
+      console.log(`  vertz dev`);
     } catch (error) {
       console.error('Error:', error instanceof Error ? error.message : error);
       process.exit(1);
