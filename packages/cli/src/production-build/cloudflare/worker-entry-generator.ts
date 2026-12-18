@@ -71,7 +71,8 @@ export class WorkerEntryGenerator {
 
   /**
    * Server entry wrapper: imports the user's server module and wraps with createHandler.
-   * The server module exports a default app with .handler — we just wrap it.
+   * Uses the config form so the default security headers apply and only paths under the
+   * app's apiPrefix reach the app (everything else answers 404).
    */
   private generateServerEntryWrapper(): string {
     const serverImportPath = this.resolveImportPath(this.config.serverEntry!);
@@ -79,7 +80,7 @@ export class WorkerEntryGenerator {
     return `import { createHandler } from '${this.frameworkModule('cloudflare')}';
 import app from '${serverImportPath}';
 
-export default createHandler(app);
+export default createHandler({ app: () => app });
 `;
   }
 

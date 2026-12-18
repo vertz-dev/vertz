@@ -379,7 +379,9 @@ describe('Feature: Cloudflare build pipeline', () => {
 
           expect(code).toContain("import { createHandler } from 'vertz/cloudflare'");
           expect(code).toContain("import app from '../../../src/api/server'");
-          expect(code).toContain('export default createHandler(app)');
+          // config form: security headers on by default, non-API paths answer 404
+          expect(code).toContain('export default createHandler({ app: () => app });');
+          expect(code).not.toContain('createHandler(app)');
           expect(code).not.toContain('createServer');
           expect(code).not.toContain('createDb');
         });
