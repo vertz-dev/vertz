@@ -44,11 +44,11 @@ This scaffolds an API project with a schema, a SQLite database, a `tasks` entity
 ### 1. Install packages
 
 ```bash
-vtz add vertz
+vtz add vertz @vertz/fetch @vertz/schema
 vtz add -D @vertz/cli
 ```
 
-The `vertz` meta-package exposes every backend package under a subpath: `vertz/server`, `vertz/db`, `vertz/schema`, `vertz/errors`, `vertz/fetch`, `vertz/cloudflare`, and `vertz/testing`. You can also install the granular `@vertz/*` packages directly.
+The `vertz` meta-package exposes every backend package under a subpath: `vertz/server`, `vertz/db`, `vertz/schema`, `vertz/errors`, `vertz/fetch`, `vertz/cloudflare`, and `vertz/testing`. You can also install the granular `@vertz/*` packages directly. The generated SDK (`.vertz/generated`) imports `@vertz/fetch` and `@vertz/schema` directly — so API consumers can use it without `vertz` — which is why they are listed as dependencies too.
 
 ### 2. Configure TypeScript
 

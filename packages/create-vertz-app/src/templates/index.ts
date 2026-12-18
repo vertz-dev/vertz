@@ -244,7 +244,9 @@ type CompleteTaskInput = s.infer<typeof CompleteTaskInput>;
 // ── Config file templates ──────────────────────────────────
 
 /**
- * Package.json template — vertz meta-package + CLI scripts
+ * Package.json template — vertz meta-package + CLI scripts.
+ * `@vertz/fetch` and `@vertz/schema` are direct dependencies because the generated SDK
+ * (`.vertz/generated`) imports them, so API consumers can use it without `vertz`.
  */
 export function packageJsonTemplate(projectName: string): string {
   const pkg = {
@@ -260,6 +262,8 @@ export function packageJsonTemplate(projectName: string): string {
       codegen: 'vertz codegen',
     },
     dependencies: {
+      '@vertz/fetch': '^0.2.0',
+      '@vertz/schema': '^0.2.0',
       vertz: '^0.2.0',
     },
     devDependencies: {

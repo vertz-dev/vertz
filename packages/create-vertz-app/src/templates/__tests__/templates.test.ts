@@ -49,9 +49,15 @@ describe('Feature: API-only starter templates', () => {
       expect(pkg.name).toBe('my-app');
     });
 
-    it('uses the vertz meta-package as the only runtime dependency', () => {
+    it('depends on vertz plus the packages the generated SDK imports', () => {
       const pkg = JSON.parse(packageJsonTemplate('my-app'));
-      expect(Object.keys(pkg.dependencies)).toEqual(['vertz']);
+      // The generated SDK (.vertz/generated) imports @vertz/fetch and @vertz/schema
+      // directly so API consumers can use it without the vertz meta-package.
+      expect(Object.keys(pkg.dependencies).sort()).toEqual([
+        '@vertz/fetch',
+        '@vertz/schema',
+        'vertz',
+      ]);
     });
 
     it('depends on no UI package', () => {
