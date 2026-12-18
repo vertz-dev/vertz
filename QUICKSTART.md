@@ -145,7 +145,6 @@ import { tasks } from './entities/tasks.entity';
 import { notes } from './entities/notes.entity';  // ← Add this
 
 const app = createServer({
-  basePath: '/api',
   entities: [tasks, notes],  // ← Add notes here
   db,
 });
