@@ -687,6 +687,37 @@
     "globby" "^11.0.0"
     "read-yaml-file" "^1.1.0"
 
+@mdx-js/mdx@^3.0.0:
+  version "3.1.1"
+  resolved "https://registry.npmjs.org/@mdx-js/mdx/-/mdx-3.1.1.tgz"
+  integrity "sha512-f6ZO2ifpwAQIpzGWaBQT2TXxPv6z3RBzQKpVftEWN78Vl/YweF1uwussDx8ECAXVtr3Rs89fKyG9YlzUs9DyGQ=="
+  dependencies:
+    "@types/estree" "^1.0.0"
+    "@types/estree-jsx" "^1.0.0"
+    "@types/hast" "^3.0.0"
+    "@types/mdx" "^2.0.0"
+    "acorn" "^8.0.0"
+    "collapse-white-space" "^2.0.0"
+    "devlop" "^1.0.0"
+    "estree-util-is-identifier-name" "^3.0.0"
+    "estree-util-scope" "^1.0.0"
+    "estree-walker" "^3.0.0"
+    "hast-util-to-jsx-runtime" "^2.0.0"
+    "markdown-extensions" "^2.0.0"
+    "recma-build-jsx" "^1.0.0"
+    "recma-jsx" "^1.0.0"
+    "recma-stringify" "^1.0.0"
+    "rehype-recma" "^1.0.0"
+    "remark-mdx" "^3.0.0"
+    "remark-parse" "^11.0.0"
+    "remark-rehype" "^11.0.0"
+    "source-map" "^0.7.0"
+    "unified" "^11.0.0"
+    "unist-util-position-from-estree" "^2.0.0"
+    "unist-util-stringify-position" "^4.0.0"
+    "unist-util-visit" "^5.0.0"
+    "vfile" "^6.0.0"
+
 @mdx-js/mdx@^3.1.1:
   version "3.1.1"
   resolved "https://registry.npmjs.org/@mdx-js/mdx/-/mdx-3.1.1.tgz"
@@ -786,11 +817,6 @@
   bin:
     "cuid2" "bin/cuid2.js"
 
-@pixi/colord@^2.9.6:
-  version "2.9.6"
-  resolved "https://registry.npmjs.org/@pixi/colord/-/colord-2.9.6.tgz"
-  integrity "sha512-nezytU2pw587fQstUu1AsJZDVEynjskwOL+kibwcdxsMBFqPsFFNA7xl0ii/gXuDi6M0xj3mfRJj8pBSc2jCfA=="
-
 @playwright/test@^1.58.2:
   version "1.66.1"
   resolved "https://registry.npmjs.org/@playwright/test/-/test-1.66.1.tgz"
@@ -866,78 +892,78 @@
   cpu:
     "arm64"
 
-@shikijs/core@4.0.2:
-  version "4.0.2"
-  resolved "https://registry.npmjs.org/@shikijs/core/-/core-4.0.2.tgz"
-  integrity "sha512-hxT0YF4ExEqB8G/qFdtJvpmHXBYJ2lWW7qTHDarVkIudPFE6iCIrqdgWxGn5s+ppkGXI0aEGlibI0PAyzP3zlw=="
+@shikijs/core@4.6.1:
+  version "4.6.1"
+  resolved "https://registry.npmjs.org/@shikijs/core/-/core-4.6.1.tgz"
+  integrity "sha512-uYEPnOiM5pR40dS6J1GpG3iL36M3VW884FTArGwI9rDqo9rYcEVyHhNHxiXVh/z0K3kcUC/m3cBVlQtzGCO/Ig=="
   dependencies:
-    "@shikijs/primitive" "4.0.2"
-    "@shikijs/types" "4.0.2"
-    "@shikijs/vscode-textmate" "^10.0.2"
-    "@types/hast" "^3.0.4"
-    "hast-util-to-html" "^9.0.5"
+    "@shikijs/primitive" "4.6.1"
+    "@shikijs/types" "4.6.1"
+    "@shikijs/vscode-textmate" "^10.1.0"
+    "@types/hast" "^3.0.5"
+    "hast-util-to-html" "^9.0.6"
 
-@shikijs/engine-javascript@4.0.2:
-  version "4.0.2"
-  resolved "https://registry.npmjs.org/@shikijs/engine-javascript/-/engine-javascript-4.0.2.tgz"
-  integrity "sha512-7PW0Nm49DcoUIQEXlJhNNBHyoGMjalRETTCcjMqEaMoJRLljy1Bi/EGV3/qLBgLKQejdspiiYuHGQW6dX94Nag=="
+@shikijs/engine-javascript@4.6.1:
+  version "4.6.1"
+  resolved "https://registry.npmjs.org/@shikijs/engine-javascript/-/engine-javascript-4.6.1.tgz"
+  integrity "sha512-d7Vncc6tOchNie/VwtPpGZwQkG3JObZssJW0Hx9/0aPYYxmYCHznV5nwr8UkYOIDqBcPgAluLQyVlvPnJCSpaQ=="
   dependencies:
-    "@shikijs/types" "4.0.2"
-    "@shikijs/vscode-textmate" "^10.0.2"
-    "oniguruma-to-es" "^4.3.4"
+    "@shikijs/types" "4.6.1"
+    "@shikijs/vscode-textmate" "^10.1.0"
+    "oniguruma-to-es" "^4.3.6"
 
-@shikijs/engine-oniguruma@4.0.2:
-  version "4.0.2"
-  resolved "https://registry.npmjs.org/@shikijs/engine-oniguruma/-/engine-oniguruma-4.0.2.tgz"
-  integrity "sha512-UpCB9Y2sUKlS9z8juFSKz7ZtysmeXCgnRF0dlhXBkmQnek7lAToPte8DkxmEYGNTMii72zU/lyXiCB6StuZeJg=="
+@shikijs/engine-oniguruma@4.6.1:
+  version "4.6.1"
+  resolved "https://registry.npmjs.org/@shikijs/engine-oniguruma/-/engine-oniguruma-4.6.1.tgz"
+  integrity "sha512-wunjYWBE9BPCWoGzS/kKFBJ9u0sX1a9nnxngZVXqvkF4/VwYwNmeBGxGKh329jNW6Y1U1B5mNyySedWVMPIPbA=="
   dependencies:
-    "@shikijs/types" "4.0.2"
-    "@shikijs/vscode-textmate" "^10.0.2"
+    "@shikijs/types" "4.6.1"
+    "@shikijs/vscode-textmate" "^10.1.0"
 
-@shikijs/langs@4.0.2:
-  version "4.0.2"
-  resolved "https://registry.npmjs.org/@shikijs/langs/-/langs-4.0.2.tgz"
-  integrity "sha512-KaXby5dvoeuZzN0rYQiPMjFoUrz4hgwIE+D6Du9owcHcl6/g16/yT5BQxSW5cGt2MZBz6Hl0YuRqf12omRfUUg=="
+@shikijs/langs@4.6.1:
+  version "4.6.1"
+  resolved "https://registry.npmjs.org/@shikijs/langs/-/langs-4.6.1.tgz"
+  integrity "sha512-i03/MF+GCF4BlafJuojpJEcq6oDXNSRJ3BECJbts/C+s/EZG7m/T76RVxzOZloiKgxLyEt4pmfOvXgl2fJno7Q=="
   dependencies:
-    "@shikijs/types" "4.0.2"
+    "@shikijs/types" "4.6.1"
 
-@shikijs/primitive@4.0.2:
-  version "4.0.2"
-  resolved "https://registry.npmjs.org/@shikijs/primitive/-/primitive-4.0.2.tgz"
-  integrity "sha512-M6UMPrSa3fN5ayeJwFVl9qWofl273wtK1VG8ySDZ1mQBfhCpdd8nEx7nPZ/tk7k+TYcpqBZzj/AnwxT9lO+HJw=="
+@shikijs/primitive@4.6.1:
+  version "4.6.1"
+  resolved "https://registry.npmjs.org/@shikijs/primitive/-/primitive-4.6.1.tgz"
+  integrity "sha512-iOKuil68JfiDNmdbPojpOCv0tuznlJVy2vQJv5RBrREw7mpQIedcvzMLjk+kWoHzIor80Xqq2BEv30QFnhc4fQ=="
   dependencies:
-    "@shikijs/types" "4.0.2"
-    "@shikijs/vscode-textmate" "^10.0.2"
-    "@types/hast" "^3.0.4"
+    "@shikijs/types" "4.6.1"
+    "@shikijs/vscode-textmate" "^10.1.0"
+    "@types/hast" "^3.0.5"
 
-@shikijs/rehype@^4.0.2:
-  version "4.0.2"
-  resolved "https://registry.npmjs.org/@shikijs/rehype/-/rehype-4.0.2.tgz"
-  integrity "sha512-cmPlKLD8JeojasNFoY64162ScpEdEdQUMuVodPCrv1nx1z3bjmGwoKWDruQWa/ejSznImlaeB0Ty6Q3zPaVQAA=="
+@shikijs/rehype@^4.0.1:
+  version "4.6.1"
+  resolved "https://registry.npmjs.org/@shikijs/rehype/-/rehype-4.6.1.tgz"
+  integrity "sha512-Y/SDdvOCNOic4LcpQ8segj+TlHIo9LYfT+ll2Q49Uq1Ggy8U7XudY4x53KeDZiumZADROPTstUe36So6pvH69A=="
   dependencies:
-    "@shikijs/types" "4.0.2"
-    "@types/hast" "^3.0.4"
+    "@shikijs/types" "4.6.1"
+    "@types/hast" "^3.0.5"
     "hast-util-to-string" "^3.0.1"
-    "shiki" "4.0.2"
+    "shiki" "4.6.1"
     "unified" "^11.0.5"
-    "unist-util-visit" "^5.1.0"
+    "unist-util-visit" "^5.2.0"
 
-@shikijs/themes@4.0.2:
-  version "4.0.2"
-  resolved "https://registry.npmjs.org/@shikijs/themes/-/themes-4.0.2.tgz"
-  integrity "sha512-mjCafwt8lJJaVSsQvNVrJumbnnj1RI8jbUKrPKgE6E3OvQKxnuRoBaYC51H4IGHePsGN/QtALglWBU7DoKDFnA=="
+@shikijs/themes@4.6.1:
+  version "4.6.1"
+  resolved "https://registry.npmjs.org/@shikijs/themes/-/themes-4.6.1.tgz"
+  integrity "sha512-o2HwYlLvvxmVug8UGrCTrMhgRhNSya393fgH5gZR2KKthhAUCmTHmUdME/qIGtSKlmWCtyoi8CCTjtpFEdTJJA=="
   dependencies:
-    "@shikijs/types" "4.0.2"
+    "@shikijs/types" "4.6.1"
 
-@shikijs/types@4.0.2:
-  version "4.0.2"
-  resolved "https://registry.npmjs.org/@shikijs/types/-/types-4.0.2.tgz"
-  integrity "sha512-qzbeRooUTPnLE+sHD/Z8DStmaDgnbbc/pMrU203950aRqjX/6AFHeDYT+j00y2lPdz0ywJKx7o/7qnqTivtlXg=="
+@shikijs/types@4.6.1:
+  version "4.6.1"
+  resolved "https://registry.npmjs.org/@shikijs/types/-/types-4.6.1.tgz"
+  integrity "sha512-0YTw9HSOBrPd+z8JzPr/z5HUWd8MqDDnud3zPtovcjtn+qxdEr03eWNRIN63PFDPZHfWeDEsi1J8r15LuENaPA=="
   dependencies:
-    "@shikijs/vscode-textmate" "^10.0.2"
-    "@types/hast" "^3.0.4"
+    "@shikijs/vscode-textmate" "^10.1.0"
+    "@types/hast" "^3.0.5"
 
-@shikijs/vscode-textmate@^10.0.2:
+@shikijs/vscode-textmate@^10.1.0:
   version "10.1.0"
   resolved "https://registry.npmjs.org/@shikijs/vscode-textmate/-/vscode-textmate-10.1.0.tgz"
   integrity "sha512-cVBuhDQjBZaNMTwBquYfPydrUP+E3hE6oYGasx8h6ZrODIM7/r+gxLDXdd66oszbrggZHEntdE6j+5gYIVyMWQ=="
@@ -999,13 +1025,6 @@
   dependencies:
     "@types/node" "*"
 
-@types/bun@^1.3.12:
-  version "1.3.12"
-  resolved "https://registry.npmjs.org/@types/bun/-/bun-1.3.12.tgz"
-  integrity "sha512-DBv81elK+/VSwXHDlnH3Qduw+KxkTIWi7TXkAeh24zpi5l0B2kUg9Ga3tb4nJaPcOFswflgi/yAvMVBPrxMB+A=="
-  dependencies:
-    "bun-types" "1.3.12"
-
 @types/chai@^5.2.2:
   version "5.2.3"
   resolved "https://registry.npmjs.org/@types/chai/-/chai-5.2.3.tgz"
@@ -1025,11 +1044,6 @@
   version "4.0.2"
   resolved "https://registry.npmjs.org/@types/deep-eql/-/deep-eql-4.0.2.tgz"
   integrity "sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw=="
-
-@types/earcut@^3.0.0:
-  version "3.0.0"
-  resolved "https://registry.npmjs.org/@types/earcut/-/earcut-3.0.0.tgz"
-  integrity "sha512-k/9fOUGO39yd2sCjrbAJvGDEQvRwRnQIZlBz43roGwUZo5SHAmyVvSFyaVVZkicRVCaDXPKlbxrUcBuJoSWunQ=="
 
 @types/estree-jsx@^1.0.0:
   version "1.0.5"
@@ -1061,6 +1075,13 @@
     "@types/unist" "*"
 
 @types/hast@^3.0.4:
+  version "3.0.5"
+  resolved "https://registry.npmjs.org/@types/hast/-/hast-3.0.5.tgz"
+  integrity "sha512-rp/ezSWaD1m44dPKICGhiskI13nVr7qTloFwDa/IYkhhf5nzwP+zIQcIJh3WIFSBOy/H1PzB40jPjMDksN4F+g=="
+  dependencies:
+    "@types/unist" "*"
+
+@types/hast@^3.0.5:
   version "3.0.5"
   resolved "https://registry.npmjs.org/@types/hast/-/hast-3.0.5.tgz"
   integrity "sha512-rp/ezSWaD1m44dPKICGhiskI13nVr7qTloFwDa/IYkhhf5nzwP+zIQcIJh3WIFSBOy/H1PzB40jPjMDksN4F+g=="
@@ -1148,11 +1169,6 @@
   integrity "sha512-CmBKiL6NNo/OqgmMn95Fk9Whlp2mtvIv+KNpQKN2F4SjvrEesubTRWGYSg+BnWZOnlCaSTU1sMpsBOzgbYhnsA=="
 
 @types/unist@^3.0.0:
-  version "3.0.3"
-  resolved "https://registry.npmjs.org/@types/unist/-/unist-3.0.3.tgz"
-  integrity "sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q=="
-
-@types/unist@^3.0.3:
   version "3.0.3"
   resolved "https://registry.npmjs.org/@types/unist/-/unist-3.0.3.tgz"
   integrity "sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q=="
@@ -1272,11 +1288,6 @@
   resolved "link:packages/desktop"
   integrity ""
 
-@vertz/docs@link:packages/docs:
-  version "0.2.80"
-  resolved "link:packages/docs"
-  integrity ""
-
 @vertz/errors@link:packages/errors:
   version "0.2.80"
   resolved "link:packages/errors"
@@ -1300,11 +1311,6 @@
 @vertz/landing-astro@link:sites/landing:
   version "0.0.0"
   resolved "link:sites/landing"
-  integrity ""
-
-@vertz/landing@link:packages/landing:
-  version "0.0.0"
-  resolved "link:packages/landing"
   integrity ""
 
 @vertz/mdx@link:packages/mdx:
@@ -1402,24 +1408,9 @@
   resolved "link:packages/testing"
   integrity ""
 
-@vertz/theme-shadcn@link:packages/theme-shadcn:
-  version "0.2.80"
-  resolved "link:packages/theme-shadcn"
-  integrity ""
-
 @vertz/tui@link:packages/tui:
   version "0.2.80"
   resolved "link:packages/tui"
-  integrity ""
-
-@vertz/ui-auth@link:packages/ui-auth:
-  version "0.2.80"
-  resolved "link:packages/ui-auth"
-  integrity ""
-
-@vertz/ui-canvas@link:packages/ui-canvas:
-  version "0.2.80"
-  resolved "link:packages/ui-canvas"
   integrity ""
 
 @vertz/ui-primitives@link:packages/ui-primitives:
@@ -1583,16 +1574,6 @@
   version "0.0.18"
   resolved "https://registry.npmjs.org/@vscode/l10n/-/l10n-0.0.18.tgz"
   integrity "sha512-KYSIHVmslkaCDyw013pphY+d7x1qV8IZupYfeIfzNA+nsaWHbn5uPuQRvdRFsa9zFzGeudPuoGoZ1Op4jrJXIQ=="
-
-@webgpu/types@^0.1.69:
-  version "0.1.69"
-  resolved "https://registry.npmjs.org/@webgpu/types/-/types-0.1.69.tgz"
-  integrity "sha512-RPmm6kgRbI8e98zSD3RVACvnuktIja5+yLgDAkTmxLr90BEwdTXRQWNLF3ETTTyH/8mKhznZuN5AveXYFEsMGQ=="
-
-@xmldom/xmldom@^0.8.11:
-  version "0.8.12"
-  resolved "https://registry.npmjs.org/@xmldom/xmldom/-/xmldom-0.8.12.tgz"
-  integrity "sha512-9k/gHF6n/pAi/9tqr3m3aqkuiNosYTurLLUtc7xQ9sxB/wm7WPygCv8GYa6mS0fLJEHhqMC1ATYhz++U/lRHqg=="
 
 abort-controller@^3.0.0:
   version "3.0.0"
@@ -1893,13 +1874,6 @@ buffer@^5.5.0:
   dependencies:
     "base64-js" "^1.0.2"
     "ieee754" "^1.1.4"
-
-bun-types@1.3.12:
-  version "1.3.12"
-  resolved "https://registry.npmjs.org/bun-types/-/bun-types-1.3.12.tgz"
-  integrity "sha512-HqOLj5PoFajAQciOMRiIZGNoKxDJSr6qigAttOX40vJuSp6DN/CxWp9s3C1Xwm4oH7ybueITwiaOcWXoYVoRkA=="
-  dependencies:
-    "@types/node" "*"
 
 bun-types@^1.3.10:
   version "1.3.12"
@@ -2340,11 +2314,6 @@ dunder-proto@^1.0.1:
     "es-errors" "^1.3.0"
     "gopd" "^1.2.0"
 
-earcut@^3.0.2:
-  version "3.0.2"
-  resolved "https://registry.npmjs.org/earcut/-/earcut-3.0.2.tgz"
-  integrity "sha512-X7hshQbLyMJ/3RPhyObLARM2sNxxmRALLKx1+NVFFnQ9gKzmCrxm9+uLIAdBcvc8FNLpctqlQ2V6AE92Ol9UDQ=="
-
 emmet@^2.4.3:
   version "2.4.11"
   resolved "https://registry.npmjs.org/emmet/-/emmet-2.4.11.tgz"
@@ -2640,11 +2609,6 @@ event-target-shim@^5.0.0:
   resolved "https://registry.npmjs.org/event-target-shim/-/event-target-shim-5.0.1.tgz"
   integrity "sha512-i/2XbnSz/uxRCU6+NdVJgKWDTM427+MqYbkQzD321DuCQJUqOuJKIA0IM2+W2xtYHdKOmZ4dR6fExsd4SXL+WQ=="
 
-eventemitter3@^5.0.1:
-  version "5.0.4"
-  resolved "https://registry.npmjs.org/eventemitter3/-/eventemitter3-5.0.4.tgz"
-  integrity "sha512-mlsTRyGaPBjPedk6Bvw+aqbsXDtoAyAzm5MO7JgU+yVRyMQ5O8bD4Kcci7BS85f93veegeCPkL8R4GLClnjLFw=="
-
 eventemitter3@^5.0.4:
   version "5.0.4"
   resolved "https://registry.npmjs.org/eventemitter3/-/eventemitter3-5.0.4.tgz"
@@ -2906,13 +2870,6 @@ get-tsconfig@5.0.0-beta.4:
   dependencies:
     "resolve-pkg-maps" "^1.0.0"
 
-gifuct-js@^2.1.2:
-  version "2.1.2"
-  resolved "https://registry.npmjs.org/gifuct-js/-/gifuct-js-2.1.2.tgz"
-  integrity "sha512-rI2asw77u0mGgwhV3qA+OEgYqaDn5UNqgs+Bx0FGwSpuqfYn+Ir6RQY5ENNQ8SbIiG/m5gVa7CD5RriO4f4Lsg=="
-  dependencies:
-    "js-binary-schema-parser" "^2.0.3"
-
 github-from-package@0.0.0:
   version "0.0.0"
   resolved "https://registry.npmjs.org/github-from-package/-/github-from-package-0.0.0.tgz"
@@ -3143,6 +3100,23 @@ hast-util-to-html@^9.0.0:
     "zwitch" "^2.0.4"
 
 hast-util-to-html@^9.0.5:
+  version "9.0.7"
+  resolved "https://registry.npmjs.org/hast-util-to-html/-/hast-util-to-html-9.0.7.tgz"
+  integrity "sha512-HYNDA3qdnzUPitY/LcQm1nWs8z0cWFNH1Nz09jdI/tXifAqF7h3+jrLl4S/b9Mi4VSjn0Dsn54ctuTV6zhBthA=="
+  dependencies:
+    "@types/hast" "^3.0.0"
+    "@types/unist" "^3.0.0"
+    "ccount" "^2.0.0"
+    "comma-separated-tokens" "^2.0.0"
+    "hast-util-whitespace" "^3.0.0"
+    "html-void-elements" "^3.0.0"
+    "mdast-util-to-hast" "^13.0.0"
+    "property-information" "^7.0.0"
+    "space-separated-tokens" "^2.0.0"
+    "stringify-entities" "^4.0.0"
+    "zwitch" "^2.0.4"
+
+hast-util-to-html@^9.0.6:
   version "9.0.7"
   resolved "https://registry.npmjs.org/hast-util-to-html/-/hast-util-to-html-9.0.7.tgz"
   integrity "sha512-HYNDA3qdnzUPitY/LcQm1nWs8z0cWFNH1Nz09jdI/tXifAqF7h3+jrLl4S/b9Mi4VSjn0Dsn54ctuTV6zhBthA=="
@@ -3393,11 +3367,6 @@ isexe@^2.0.0:
   resolved "https://registry.npmjs.org/isexe/-/isexe-2.0.0.tgz"
   integrity "sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw=="
 
-ismobilejs@^1.1.1:
-  version "1.1.1"
-  resolved "https://registry.npmjs.org/ismobilejs/-/ismobilejs-1.1.1.tgz"
-  integrity "sha512-VaFW53yt8QO61k2WJui0dHf4SlL8lxBofUuUmwBo0ljPk0Drz2TiuDW4jo3wDcv41qy/SxrJ+VAzJ/qYqsmzRw=="
-
 jiti@^2.4.2:
   version "2.6.1"
   resolved "https://registry.npmjs.org/jiti/-/jiti-2.6.1.tgz"
@@ -3409,11 +3378,6 @@ jose@^6.0.11:
   version "6.2.2"
   resolved "https://registry.npmjs.org/jose/-/jose-6.2.2.tgz"
   integrity "sha512-d7kPDd34KO/YnzaDOlikGpOurfF0ByC2sEV4cANCtdqLlTfBlw2p14O/5d/zv40gJPbIQxfES3nSx1/oYNyuZQ=="
-
-js-binary-schema-parser@^2.0.3:
-  version "2.0.3"
-  resolved "https://registry.npmjs.org/js-binary-schema-parser/-/js-binary-schema-parser-2.0.3.tgz"
-  integrity "sha512-xezGJmOb4lk/M1ZZLTR/jaBHQ4gG/lqQnJqdIv4721DMggsa1bDVlHXNeHYogaIEHD9vCRv0fcL4hMA+Coarkg=="
 
 js-yaml@^3.6.1:
   version "3.14.2"
@@ -4382,7 +4346,7 @@ oniguruma-parser@^0.12.2:
   resolved "https://registry.npmjs.org/oniguruma-parser/-/oniguruma-parser-0.12.2.tgz"
   integrity "sha512-6HVa5oIrgMC6aA6WF6XyyqbhRPJrKR02L20+2+zpDtO5QAzGHAUGw5TKQvwi5vctNnRHkJYmjAhRVQF2EKdTQw=="
 
-oniguruma-to-es@^4.3.4:
+oniguruma-to-es@^4.3.6:
   version "4.3.6"
   resolved "https://registry.npmjs.org/oniguruma-to-es/-/oniguruma-to-es-4.3.6.tgz"
   integrity "sha512-csuQ9x3Yr0cEIs/Zgx/OEt9iBw9vqIunAPQkx19R/fiMq2oGVTgcMqO/V3Ybqefr1TBvosI6jU539ksaBULJyA=="
@@ -4553,11 +4517,6 @@ parse-latin@^7.0.0:
     "unist-util-visit-children" "^3.0.0"
     "vfile" "^6.0.0"
 
-parse-svg-path@^0.1.2:
-  version "0.1.2"
-  resolved "https://registry.npmjs.org/parse-svg-path/-/parse-svg-path-0.1.2.tgz"
-  integrity "sha512-JyPSBnkTJ0AI8GGJLfMXvKq42cj5c006fnLz6fXy6zfoVjJizi8BNTpu8on8ziI1cKy9d9DGNuY17Ce7wuejpQ=="
-
 parse5@^8.0.0:
   version "8.1.1"
   resolved "https://registry.npmjs.org/parse5/-/parse5-8.1.1.tgz"
@@ -4641,22 +4600,6 @@ pify@^4.0.1:
   version "4.0.1"
   resolved "https://registry.npmjs.org/pify/-/pify-4.0.1.tgz"
   integrity "sha512-uB80kBFb/tfd68bVleG9T5GGsGPjJrLAUpR5PZIrhBnIaRTQRjqdJSsIKkOP6OAIFbj7GOrcudc5pNjZ+geV2g=="
-
-pixi.js@^8.0.0:
-  version "8.17.1"
-  resolved "https://registry.npmjs.org/pixi.js/-/pixi.js-8.17.1.tgz"
-  integrity "sha512-OB4TpZHrP5RYy+7FqmFrAc0IHRhfOoNIfF4sVeinvK3aG1r2pYrSMneJAKi9+WvGKC70Dj7GEpZ2OZGB6o/xdg=="
-  dependencies:
-    "@pixi/colord" "^2.9.6"
-    "@types/earcut" "^3.0.0"
-    "@webgpu/types" "^0.1.69"
-    "@xmldom/xmldom" "^0.8.11"
-    "earcut" "^3.0.2"
-    "eventemitter3" "^5.0.1"
-    "gifuct-js" "^2.1.2"
-    "ismobilejs" "^1.1.1"
-    "parse-svg-path" "^0.1.2"
-    "tiny-lru" "^11.4.7"
 
 playwright-core@1.66.1:
   version "1.66.1"
@@ -5300,47 +5243,47 @@ shebang-regex@^3.0.0:
   resolved "https://registry.npmjs.org/shebang-regex/-/shebang-regex-3.0.0.tgz"
   integrity "sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A=="
 
-shiki@4.0.2:
-  version "4.0.2"
-  resolved "https://registry.npmjs.org/shiki/-/shiki-4.0.2.tgz"
-  integrity "sha512-eAVKTMedR5ckPo4xne/PjYQYrU3qx78gtJZ+sHlXEg5IHhhoQhMfZVzetTYuaJS0L2Ef3AcCRzCHV8T0WI6nIQ=="
+shiki@4.6.1:
+  version "4.6.1"
+  resolved "https://registry.npmjs.org/shiki/-/shiki-4.6.1.tgz"
+  integrity "sha512-5DTMpgkOtBExDcBueXJZ/KcJ9CJtmrlg43cRn/5NMpAHqVfArgwFWatKpG4aJw48t3lv+/8edZ/i/ieYpzaIRA=="
   dependencies:
-    "@shikijs/core" "4.0.2"
-    "@shikijs/engine-javascript" "4.0.2"
-    "@shikijs/engine-oniguruma" "4.0.2"
-    "@shikijs/langs" "4.0.2"
-    "@shikijs/themes" "4.0.2"
-    "@shikijs/types" "4.0.2"
-    "@shikijs/vscode-textmate" "^10.0.2"
-    "@types/hast" "^3.0.4"
+    "@shikijs/core" "4.6.1"
+    "@shikijs/engine-javascript" "4.6.1"
+    "@shikijs/engine-oniguruma" "4.6.1"
+    "@shikijs/langs" "4.6.1"
+    "@shikijs/themes" "4.6.1"
+    "@shikijs/types" "4.6.1"
+    "@shikijs/vscode-textmate" "^10.1.0"
+    "@types/hast" "^3.0.5"
 
 shiki@^4.0.1:
-  version "4.0.2"
-  resolved "https://registry.npmjs.org/shiki/-/shiki-4.0.2.tgz"
-  integrity "sha512-eAVKTMedR5ckPo4xne/PjYQYrU3qx78gtJZ+sHlXEg5IHhhoQhMfZVzetTYuaJS0L2Ef3AcCRzCHV8T0WI6nIQ=="
+  version "4.6.1"
+  resolved "https://registry.npmjs.org/shiki/-/shiki-4.6.1.tgz"
+  integrity "sha512-5DTMpgkOtBExDcBueXJZ/KcJ9CJtmrlg43cRn/5NMpAHqVfArgwFWatKpG4aJw48t3lv+/8edZ/i/ieYpzaIRA=="
   dependencies:
-    "@shikijs/core" "4.0.2"
-    "@shikijs/engine-javascript" "4.0.2"
-    "@shikijs/engine-oniguruma" "4.0.2"
-    "@shikijs/langs" "4.0.2"
-    "@shikijs/themes" "4.0.2"
-    "@shikijs/types" "4.0.2"
-    "@shikijs/vscode-textmate" "^10.0.2"
-    "@types/hast" "^3.0.4"
+    "@shikijs/core" "4.6.1"
+    "@shikijs/engine-javascript" "4.6.1"
+    "@shikijs/engine-oniguruma" "4.6.1"
+    "@shikijs/langs" "4.6.1"
+    "@shikijs/themes" "4.6.1"
+    "@shikijs/types" "4.6.1"
+    "@shikijs/vscode-textmate" "^10.1.0"
+    "@types/hast" "^3.0.5"
 
 shiki@^4.0.2:
-  version "4.0.2"
-  resolved "https://registry.npmjs.org/shiki/-/shiki-4.0.2.tgz"
-  integrity "sha512-eAVKTMedR5ckPo4xne/PjYQYrU3qx78gtJZ+sHlXEg5IHhhoQhMfZVzetTYuaJS0L2Ef3AcCRzCHV8T0WI6nIQ=="
+  version "4.6.1"
+  resolved "https://registry.npmjs.org/shiki/-/shiki-4.6.1.tgz"
+  integrity "sha512-5DTMpgkOtBExDcBueXJZ/KcJ9CJtmrlg43cRn/5NMpAHqVfArgwFWatKpG4aJw48t3lv+/8edZ/i/ieYpzaIRA=="
   dependencies:
-    "@shikijs/core" "4.0.2"
-    "@shikijs/engine-javascript" "4.0.2"
-    "@shikijs/engine-oniguruma" "4.0.2"
-    "@shikijs/langs" "4.0.2"
-    "@shikijs/themes" "4.0.2"
-    "@shikijs/types" "4.0.2"
-    "@shikijs/vscode-textmate" "^10.0.2"
-    "@types/hast" "^3.0.4"
+    "@shikijs/core" "4.6.1"
+    "@shikijs/engine-javascript" "4.6.1"
+    "@shikijs/engine-oniguruma" "4.6.1"
+    "@shikijs/langs" "4.6.1"
+    "@shikijs/themes" "4.6.1"
+    "@shikijs/types" "4.6.1"
+    "@shikijs/vscode-textmate" "^10.1.0"
+    "@types/hast" "^3.0.5"
 
 siginfo@^2.0.0:
   version "2.0.0"
@@ -5575,11 +5518,6 @@ tiny-inflate@^1.0.3:
   version "1.0.3"
   resolved "https://registry.npmjs.org/tiny-inflate/-/tiny-inflate-1.0.3.tgz"
   integrity "sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw=="
-
-tiny-lru@^11.4.7:
-  version "11.4.7"
-  resolved "https://registry.npmjs.org/tiny-lru/-/tiny-lru-11.4.7.tgz"
-  integrity "sha512-w/Te7uMUVeH0CR8vZIjr+XiN41V+30lkDdK+NRIDCUYKKuL9VcmaUEmaPISuwGhLlrTGh5yu18lENtR9axSxYw=="
 
 tinybench@^2.9.0:
   version "2.9.0"
@@ -5891,23 +5829,40 @@ unist-util-visit-parents@^6.0.2:
     "@types/unist" "^3.0.0"
     "unist-util-is" "^6.0.0"
 
-unist-util-visit@^5.0.0:
-  version "5.1.0"
-  resolved "https://registry.npmjs.org/unist-util-visit/-/unist-util-visit-5.1.0.tgz"
-  integrity "sha512-m+vIdyeCOpdr/QeQCu2EzxX/ohgS8KbnPDgFni4dQsfSCtpz8UqDyY5GjRru8PDKuYn7Fq19j1CQ+nJSsGKOzg=="
+unist-util-visit-parents@^6.1.0:
+  version "6.1.0"
+  resolved "https://registry.npmjs.org/unist-util-visit-parents/-/unist-util-visit-parents-6.1.0.tgz"
+  integrity "sha512-vKXxz6O38sKDj1mtx/k2cWvkkFBuYGx6uGrlzBkVeWCRF/F8sdI0j3Wbkz/5rVNRRuVc8UrgRdbCxNhmYXgP3w=="
   dependencies:
     "@types/unist" "^3.0.0"
     "unist-util-is" "^6.0.0"
-    "unist-util-visit-parents" "^6.0.0"
+
+unist-util-visit@^5.0.0:
+  version "5.2.0"
+  resolved "https://registry.npmjs.org/unist-util-visit/-/unist-util-visit-5.2.0.tgz"
+  integrity "sha512-fpsYs/VVoZxfGY9/j3FQpZmN8wdLJaV1Pt38AaJNZu9uKIHcFU3halCdBveEq1HGKO1OEfJY65w1zvoFV1b3qQ=="
+  dependencies:
+    "@types/unist" "^3.0.0"
+    "unist-util-is" "^6.0.0"
+    "unist-util-visit-parents" "^6.1.0"
 
 unist-util-visit@^5.1.0:
-  version "5.1.0"
-  resolved "https://registry.npmjs.org/unist-util-visit/-/unist-util-visit-5.1.0.tgz"
-  integrity "sha512-m+vIdyeCOpdr/QeQCu2EzxX/ohgS8KbnPDgFni4dQsfSCtpz8UqDyY5GjRru8PDKuYn7Fq19j1CQ+nJSsGKOzg=="
+  version "5.2.0"
+  resolved "https://registry.npmjs.org/unist-util-visit/-/unist-util-visit-5.2.0.tgz"
+  integrity "sha512-fpsYs/VVoZxfGY9/j3FQpZmN8wdLJaV1Pt38AaJNZu9uKIHcFU3halCdBveEq1HGKO1OEfJY65w1zvoFV1b3qQ=="
   dependencies:
     "@types/unist" "^3.0.0"
     "unist-util-is" "^6.0.0"
-    "unist-util-visit-parents" "^6.0.0"
+    "unist-util-visit-parents" "^6.1.0"
+
+unist-util-visit@^5.2.0:
+  version "5.2.0"
+  resolved "https://registry.npmjs.org/unist-util-visit/-/unist-util-visit-5.2.0.tgz"
+  integrity "sha512-fpsYs/VVoZxfGY9/j3FQpZmN8wdLJaV1Pt38AaJNZu9uKIHcFU3halCdBveEq1HGKO1OEfJY65w1zvoFV1b3qQ=="
+  dependencies:
+    "@types/unist" "^3.0.0"
+    "unist-util-is" "^6.0.0"
+    "unist-util-visit-parents" "^6.1.0"
 
 universalify@^0.1.0:
   version "0.1.2"
