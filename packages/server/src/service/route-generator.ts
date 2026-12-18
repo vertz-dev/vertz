@@ -1,6 +1,7 @@
 import type { EntityRouteEntry } from '@vertz/core';
 import { isContentDescriptor } from '../content';
 import { enforceAccess } from '../entity/access-enforcer';
+import { buildEntitlementOptions, type CrudAccessConfig } from '../entity/crud-pipeline';
 import type { RequestInfo } from '../entity/context';
 import type { EntityOperations } from '../entity/entity-operations';
 import type { EntityRegistry } from '../entity/entity-registry';
@@ -17,6 +18,10 @@ export interface ServiceRouteOptions {
   apiPrefix?: string;
   /** When true, unknown errors include real message and stack trace. @default false */
   devMode?: boolean;
+  /** Access config — enables `rules.entitlement()` evaluation. Without it, entitlement rules deny. */
+  accessConfig?: CrudAccessConfig;
+  /** The resource type for the tenant root (e.g., 'workspace'). Used for entitlement RBAC checks. */
+  tenantResourceType?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -128,7 +133,13 @@ export function generateServiceRoutes(
           const serviceCtx = createServiceContext(requestInfo, registryProxy, rawRequest);
 
           // Enforce access rule
-          const accessResult = await enforceAccess(handlerName, def.access, serviceCtx);
+          const accessResult = await enforceAccess(
+            handlerName,
+            def.access,
+            serviceCtx,
+            undefined,
+            buildEntitlementOptions(serviceCtx, options?.accessConfig, options?.tenantResourceType),
+          );
           if (!accessResult.ok) {
             return jsonResponse(
               { error: { code: 'Forbidden', message: accessResult.error.message } },

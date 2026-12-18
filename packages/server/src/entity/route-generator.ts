@@ -3,6 +3,7 @@ import { createActionHandler } from './action-pipeline';
 import { createEntityContext, type RequestInfo as EntityRequestInfo } from './context';
 import {
   createCrudHandlers,
+  createEntityScope,
   deriveEntityApiSchemas,
   type EntityDbAdapter,
   type EntityId,
@@ -160,14 +161,16 @@ export function generateEntityRoutes(
       : null
     : null;
 
-  const crudHandlers = createCrudHandlers(def, db, {
+  const pipelineOptions = {
     tenantChain,
     queryParentIds: options?.queryParentIds,
     accessConfig: options?.accessConfig,
     tenantResourceType: options?.tenantResourceType,
     closureStore: options?.closureStore,
     tenantLevels: options?.tenantLevels,
-  });
+  };
+  const crudHandlers = createCrudHandlers(def, db, pipelineOptions);
+  const entityScope = createEntityScope(def, pipelineOptions);
   // Derived once for form-body coercion on POST/PATCH routes. The CRUD pipeline
   // still runs the canonical validation via safeParse and produces
   // EntityValidationError on failure; these schemas only coerce string-valued
@@ -654,9 +657,16 @@ export function generateEntityRoutes(
     const actionPath = actionDef.path
       ? `${basePath}/${actionDef.path.replace(/^\/+/, '')}`
       : `${basePath}${idPath}/${actionName}`;
-    const hasId = isCompositePk
-      ? pkColumns.some((col) => actionPath.includes(`:${col}`))
-      : actionPath.includes(':id');
+    const pathSegments = new Set(actionPath.split('/'));
+    const keyColumnsInPath = isCompositePk
+      ? pkColumns.filter((col) => pathSegments.has(`:${col}`))
+      : [];
+    if (keyColumnsInPath.length > 0 && keyColumnsInPath.length < pkColumns.length) {
+      throw new Error(
+        `Entity "${def.name}" action "${actionName}" path "${actionPath}" must include every key column (${pkColumns.map((c) => `:${c}`).join(', ')}) or none of them.`,
+      );
+    }
+    const hasId = isCompositePk ? keyColumnsInPath.length > 0 : pathSegments.has(':id');
 
     if (def.access[actionName] === false) {
       routes.push({
@@ -674,7 +684,7 @@ export function generateEntityRoutes(
           ),
       });
     } else {
-      const actionHandler = createActionHandler(def, actionName, actionDef, db, hasId);
+      const actionHandler = createActionHandler(def, actionName, actionDef, db, hasId, entityScope);
       routes.push({
         method,
         path: actionPath,

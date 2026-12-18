@@ -9,15 +9,19 @@ import {
 } from '@vertz/errors';
 import { filterProtectedHeaders, isResponseDescriptor } from '../response';
 import { enforceAccess } from './access-enforcer';
-import type { CrudResult, EntityDbAdapter, EntityId } from './crud-pipeline';
+import type { CrudResult, EntityDbAdapter, EntityId, EntityScope } from './crud-pipeline';
 import { stripHiddenFields } from './field-filter';
 import type { EntityActionDef, EntityContext, EntityDefinition } from './types';
 
 /**
  * Creates a handler function for a custom entity action.
  *
- * Record-level (hasId: true): fetch row → enforce access → validate input → run handler → fire after hook
+ * Record-level (hasId: true): fetch row within the caller's tenant → enforce access → validate input
+ * → run handler → fire after hook
  * Collection-level (hasId: false): enforce access with null row → validate input → run handler with null row
+ *
+ * `scope` supplies the tenant filter and entitlement evaluation shared with the CRUD pipeline.
+ * Without it, rows are loaded unfiltered and `rules.entitlement()` always denies.
  */
 export function createActionHandler<TModel extends ModelDef = ModelDef>(
   def: EntityDefinition<TModel>,
@@ -25,6 +29,7 @@ export function createActionHandler<TModel extends ModelDef = ModelDef>(
   actionDef: EntityActionDef,
   db: EntityDbAdapter,
   hasId: boolean,
+  scope?: Pick<EntityScope, 'rowWhere' | 'buildAccessOptions'>,
 ): (
   ctx: EntityContext<TModel>,
   id: EntityId | null,
@@ -35,7 +40,8 @@ export function createActionHandler<TModel extends ModelDef = ModelDef>(
 
     if (hasId) {
       // Record-level: fetch the row
-      row = (await db.get(id as string | Record<string, string>)) as
+      const where = scope ? await scope.rowWhere(ctx) : undefined;
+      row = (await db.get(id as string | Record<string, string>, where ? { where } : undefined)) as
         | TModel['table']['$response']
         | null;
       if (!row) {
@@ -45,7 +51,13 @@ export function createActionHandler<TModel extends ModelDef = ModelDef>(
     }
 
     // Enforce access (row is null for collection-level actions)
-    const accessResult = await enforceAccess(actionName, def.access, ctx, row ?? {});
+    const accessResult = await enforceAccess(
+      actionName,
+      def.access,
+      ctx,
+      row ?? {},
+      scope?.buildAccessOptions(ctx),
+    );
     if (!accessResult.ok) return err(accessResult.error);
 
     // Validate input against schema

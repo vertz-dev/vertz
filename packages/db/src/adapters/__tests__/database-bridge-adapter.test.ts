@@ -388,7 +388,7 @@ describe('createDatabaseBridgeAdapter', () => {
     );
   });
 
-  it('get() id is never overwritten by where conditions (spread order safety)', async () => {
+  it('get() never lets where conditions replace the id (both must hold)', async () => {
     let capturedOptions: unknown;
     const mockUser = { id: 'u1', name: 'Alice', email: 'alice@example.com' };
     const db = createMockDb({
@@ -399,10 +399,10 @@ describe('createDatabaseBridgeAdapter', () => {
     });
 
     const adapter = createDatabaseBridgeAdapter(db, 'users');
-    // Even if where contains 'id', the primary key id should always win
+    // Neither the filter nor the id may silently replace the other
     await adapter.get('u1', { where: { id: 'malicious-id' } as Record<string, unknown> });
 
-    expect((capturedOptions as { where: Record<string, unknown> }).where.id).toBe('u1');
+    expect(capturedOptions).toEqual({ where: { AND: [{ id: 'malicious-id' }, { id: 'u1' }] } });
   });
 
   // -------------------------------------------------------------------------
@@ -473,6 +473,64 @@ describe('createDatabaseBridgeAdapter', () => {
 
     expect(capturedOptions).toEqual({
       where: { active: true, projectId: 'p1', userId: 'u1' },
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Scope filters vs. id columns
+  // -------------------------------------------------------------------------
+
+  describe('Given a scope filter on a column that is also part of the id', () => {
+    const scope = { where: { tenantId: 'tenant-a' } as Record<string, unknown> };
+    const foreignId = { tenantId: 'tenant-b', slug: 'secret' };
+    const bothConditions = { AND: [{ tenantId: 'tenant-a' }, foreignId] };
+
+    describe('When get() is called with an id from another tenant', () => {
+      it('Then requires both the filter and the id instead of letting the id win', async () => {
+        let captured: unknown;
+        const db = createMockDb({
+          get: async (options?: unknown) => {
+            captured = options;
+            return ok(null);
+          },
+        });
+
+        await createDatabaseBridgeAdapter(db, 'users').get(foreignId, scope);
+
+        expect(captured).toEqual({ where: bothConditions });
+      });
+    });
+
+    describe('When update() is called with an id from another tenant', () => {
+      it('Then requires both the filter and the id', async () => {
+        let captured: unknown;
+        const db = createMockDb({
+          update: async (options?: unknown) => {
+            captured = options;
+            return ok({} as never);
+          },
+        });
+
+        await createDatabaseBridgeAdapter(db, 'users').update(foreignId, { name: 'x' }, scope);
+
+        expect(captured).toEqual({ where: bothConditions, data: { name: 'x' } });
+      });
+    });
+
+    describe('When delete() is called with an id from another tenant', () => {
+      it('Then requires both the filter and the id', async () => {
+        let captured: unknown;
+        const db = createMockDb({
+          delete: async (options?: unknown) => {
+            captured = options;
+            return ok({} as never);
+          },
+        });
+
+        await createDatabaseBridgeAdapter(db, 'users').delete(foreignId, scope);
+
+        expect(captured).toEqual({ where: bothConditions });
+      });
     });
   });
 

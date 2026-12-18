@@ -409,6 +409,69 @@ describe('Feature: VertzQL query param parsing', () => {
 });
 
 describe('Feature: VertzQL validation', () => {
+  describe('Given a hidden field nested inside OR, AND or NOT', () => {
+    describe('When validateVertzQL is called', () => {
+      it('Then rejects a hidden field inside OR', () => {
+        const options = { where: { OR: [{ name: 'a' }, { passwordHash: { startsWith: '$2b' } }] } };
+
+        const result = validateVertzQL(options, usersTable);
+
+        expect(result).toEqual({ ok: false, error: 'Field "passwordHash" is not filterable' });
+      });
+
+      it('Then rejects a hidden field inside NOT nested in AND', () => {
+        const options = { where: { AND: [{ NOT: { passwordHash: 'x' } }] } };
+
+        const result = validateVertzQL(options, usersTable);
+
+        expect(result).toEqual({ ok: false, error: 'Field "passwordHash" is not filterable' });
+      });
+
+      it('Then accepts visible fields inside OR', () => {
+        const options = { where: { OR: [{ name: 'a' }, { email: 'b' }] } };
+
+        expect(validateVertzQL(options, usersTable).ok).toBe(true);
+      });
+    });
+  });
+
+  describe('Given a JSONB path filter rooted at a hidden column', () => {
+    describe('When validateVertzQL is called', () => {
+      it('Then rejects it like the column itself', () => {
+        const options = { where: { OR: [{ 'passwordHash->salt': { startsWith: 'a' } }] } };
+
+        const result = validateVertzQL(options, usersTable);
+
+        expect(result).toEqual({ ok: false, error: 'Field "passwordHash" is not filterable' });
+      });
+    });
+  });
+
+  describe('Given a where that is not an object', () => {
+    describe('When validateVertzQL is called', () => {
+      it('Then returns an invalid filter error', () => {
+        const where: unknown = ['name'];
+        const options = { where: where as Record<string, unknown> };
+
+        const result = validateVertzQL(options, usersTable);
+
+        expect(result).toEqual({ ok: false, error: 'Invalid "where" filter' });
+      });
+    });
+  });
+
+  describe('Given OR whose value is not a list of conditions', () => {
+    describe('When validateVertzQL is called', () => {
+      it('Then returns an invalid filter error instead of building SQL', () => {
+        const options = { where: { OR: 'x' } };
+
+        const result = validateVertzQL(options, usersTable);
+
+        expect(result).toEqual({ ok: false, error: 'Invalid "OR" filter' });
+      });
+    });
+  });
+
   describe('Given a where filter on a hidden field (passwordHash)', () => {
     describe('When validateVertzQL is called', () => {
       it('Then returns an error indicating the field is not filterable', () => {

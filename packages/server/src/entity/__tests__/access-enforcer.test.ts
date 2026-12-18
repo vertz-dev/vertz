@@ -530,6 +530,24 @@ describe('Feature: enforceAccess', () => {
 });
 
 describe('Feature: extractWhereConditions', () => {
+  describe('Given rules.all() with two rules.where() on the same column', () => {
+    describe('When extractWhereConditions is called', () => {
+      it('Then requires both conditions instead of keeping only the last', () => {
+        const result = extractWhereConditions(
+          'list',
+          {
+            list: rules.all(
+              rules.where({ createdBy: rules.user.id }),
+              rules.where({ createdBy: 'system' }),
+            ),
+          },
+          stubCtx({ userId: 'user-42' }),
+        );
+        expect(result).toEqual({ AND: [{ createdBy: 'user-42' }, { createdBy: 'system' }] });
+      });
+    });
+  });
+
   describe('Given access rule is rules.where() with static condition', () => {
     describe('When extractWhereConditions is called', () => {
       it('Then returns the static conditions', () => {

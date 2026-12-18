@@ -374,15 +374,44 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
     validateAuthModels(db as unknown as AuthDbClient);
   }
 
-  // Tenant resource type derived from tenant graph + access definition (set during entity processing)
-  let tenantResourceType: string | undefined;
-  // Access config for CRUD pipeline, hoisted for reuse in auth wiring
-  let crudAccessConfig: import('./entity/crud-pipeline').CrudAccessConfig | undefined;
-
   // Resolve tenant levels for closure auto-population + multi-level auth
   const resolvedTenantLevels = hasDbClient
     ? (db as DatabaseClient<Record<string, ModelEntry>>)._internals.tenantGraph.levels
     : undefined;
+
+  // Access config shared by entities, services, agents and auth (same store instances), plus
+  // the tenant resource type derived from the tenant graph + access definition. Computed
+  // before entity processing so servers without entities get it too.
+  let serverAccessConfig: import('./entity/crud-pipeline').CrudAccessConfig | undefined;
+  let serverTenantResourceType: string | undefined;
+  // Auto-wire roleStore and closureStore from DB when not explicitly provided.
+  const authDb = hasDbClient ? (db as unknown as AuthDbClient) : undefined;
+  const resolvedRoleStore =
+    config.auth?.access?.roleStore ?? (authDb && new DbRoleAssignmentStore(authDb));
+  const resolvedClosureStore =
+    config.auth?.access?.closureStore ?? (authDb && new DbClosureStore(authDb));
+  if (config.auth?.access && resolvedRoleStore && resolvedClosureStore) {
+    serverAccessConfig = {
+      definition: config.auth.access.definition,
+      roleStore: resolvedRoleStore,
+      closureStore: resolvedClosureStore,
+      flagStore: config.auth.access.flagStore,
+      subscriptionStore: config.auth.access.subscriptionStore,
+    };
+  }
+
+  // Derive tenant resource type from tenant graph root + access definition entity names
+  if (hasDbClient && serverAccessConfig) {
+    const dbClient = db as DatabaseClient<Record<string, ModelEntry>>;
+    const tenantRoot = dbClient._internals.tenantGraph.root; // e.g. 'workspaces'
+    if (tenantRoot) {
+      const accessEntityNames = Object.keys(serverAccessConfig.definition.roles);
+      // Match: access entity 'workspace' → table name 'workspaces' (entity + 's')
+      serverTenantResourceType = accessEntityNames.find(
+        (name) => name === tenantRoot || `${name}s` === tenantRoot,
+      );
+    }
+  }
 
   // Process entities first (so registry has all entities registered for DI)
   if (config.entities && config.entities.length > 0) {
@@ -470,36 +499,6 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
       registry.register(entityDef.name, ops);
     }
 
-    // Compute access config for entity CRUD pipeline (enables rules.entitlement() evaluation).
-    // Auto-wire roleStore and closureStore from DB when not explicitly provided.
-    const authDb = hasDbClient ? (db as unknown as AuthDbClient) : undefined;
-    const resolvedRoleStore =
-      config.auth?.access?.roleStore ?? (authDb && new DbRoleAssignmentStore(authDb));
-    const resolvedClosureStore =
-      config.auth?.access?.closureStore ?? (authDb && new DbClosureStore(authDb));
-    if (config.auth?.access && resolvedRoleStore && resolvedClosureStore) {
-      crudAccessConfig = {
-        definition: config.auth.access.definition,
-        roleStore: resolvedRoleStore,
-        closureStore: resolvedClosureStore,
-        flagStore: config.auth.access.flagStore,
-        subscriptionStore: config.auth.access.subscriptionStore,
-      };
-    }
-
-    // Derive tenant resource type from tenant graph root + access definition entity names
-    if (hasDbClient && crudAccessConfig) {
-      const dbClient = db as DatabaseClient<Record<string, ModelEntry>>;
-      const tenantRoot = dbClient._internals.tenantGraph.root; // e.g. 'workspaces'
-      if (tenantRoot) {
-        const accessEntityNames = Object.keys(crudAccessConfig.definition.roles);
-        // Match: access entity 'workspace' → table name 'workspaces' (entity + 's')
-        tenantResourceType = accessEntityNames.find(
-          (name) => name === tenantRoot || `${name}s` === tenantRoot,
-        );
-      }
-    }
-
     // Generate routes for each entity
     for (const entityDef of config.entities) {
       const entityDb = dbFactory(entityDef as EntityDefinition);
@@ -510,8 +509,8 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
         apiPrefix: entityApiPrefix,
         tenantChain,
         queryParentIds: tenantChain ? (queryParentIds ?? config._queryParentIds) : undefined,
-        accessConfig: crudAccessConfig,
-        tenantResourceType,
+        accessConfig: serverAccessConfig,
+        tenantResourceType: serverTenantResourceType,
         closureStore: resolvedClosureStore ?? undefined,
         tenantLevels: resolvedTenantLevels,
         devMode,
@@ -541,6 +540,8 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
       const routes = generateServiceRoutes(serviceDef, registry, {
         apiPrefix: serviceApiPrefix,
         devMode,
+        accessConfig: serverAccessConfig,
+        tenantResourceType: serverTenantResourceType,
       });
       // Wrap handlers with domain middleware
       const domainMw = domainName ? domainMiddlewareMap.get(domainName) : undefined;
@@ -565,6 +566,8 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
       const agentRoutes = generateAgentRoutes(config.agents, config.agentRunner, {
         apiPrefix,
         devMode,
+        accessConfig: serverAccessConfig,
+        tenantResourceType: serverTenantResourceType,
       });
       allRoutes.push(...agentRoutes);
     } else {
@@ -826,12 +829,12 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
     // auto-enable tenant endpoints using role-based membership.
     let autoTenant: import('./auth/types').TenantConfig | undefined;
     if (
-      crudAccessConfig &&
-      tenantResourceType &&
+      serverAccessConfig &&
+      serverTenantResourceType &&
       config.auth.tenant === undefined // Don't override explicit tenant config or explicit disable
     ) {
-      const roleStore = crudAccessConfig.roleStore;
-      const resourceType = tenantResourceType; // captured after truthiness check
+      const roleStore = serverAccessConfig.roleStore;
+      const resourceType = serverTenantResourceType; // captured after truthiness check
       autoTenant = {
         verifyMembership: async (userId: string, tenantId: string) => {
           const roles = await roleStore.getRoles(userId, resourceType, tenantId);
@@ -843,12 +846,11 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
             .filter((a) => a.resourceType === resourceType)
             .map((a) => a.resourceId);
           if (tenantIds.length === 0) return [];
-          // Use entity proxy to fetch tenant details (no raw SQL)
-          const entityProxy = registry.createProxy();
-          // Find the tenant root entity name (plural, e.g., 'workspaces')
+          // Fetch tenant details through the tenant root entity (plural, e.g., 'workspaces').
+          // Servers that don't register it as an entity fall back to the ids.
           const tenantEntityName = `${resourceType}s`;
-          const tenantEntity = entityProxy[tenantEntityName];
-          if (!tenantEntity) return tenantIds.map((id) => ({ id, name: id }));
+          if (!registry.has(tenantEntityName)) return tenantIds.map((id) => ({ id, name: id }));
+          const tenantEntity = registry.get(tenantEntityName);
           const results = await Promise.all(
             tenantIds.map(async (id) => {
               const row = (await tenantEntity.get(id)) as Record<string, unknown> | null;
@@ -863,14 +865,14 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
     // Wire multi-level tenant resolution when tenant levels are available
     if (resolvedTenantLevels?.length && resolvedTenantLevels.length > 1) {
       const levels = resolvedTenantLevels;
-      const entityProxy = registry.createProxy();
       const resolveTenantLevel = async (tenantId: string): Promise<string | null> => {
-        // Query all tenant-level entity tables in parallel — first match wins
+        // Query all tenant-level entity tables in parallel — first match wins.
+        // Levels whose table isn't registered as an entity are skipped.
         const results = await Promise.all(
           levels.map(async (level) => {
             const entityName = level.tableName;
-            const entity = entityProxy[entityName];
-            if (!entity) return null;
+            if (!registry.has(entityName)) return null;
+            const entity = registry.get(entityName);
             const row = await entity.get(tenantId);
             return row ? level.key : null;
           }),
@@ -892,8 +894,8 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
     const authAccessConfig = config.auth.access
       ? {
           ...config.auth.access,
-          roleStore: crudAccessConfig?.roleStore ?? config.auth.access.roleStore,
-          closureStore: crudAccessConfig?.closureStore ?? config.auth.access.closureStore,
+          roleStore: serverAccessConfig?.roleStore ?? config.auth.access.roleStore,
+          closureStore: serverAccessConfig?.closureStore ?? config.auth.access.closureStore,
         }
       : undefined;
 

@@ -1,5 +1,6 @@
 import type { EntityRouteEntry } from '@vertz/core';
 import { enforceAccess } from '../entity/access-enforcer';
+import { buildEntitlementOptions, type CrudAccessConfig } from '../entity/crud-pipeline';
 import { entityErrorHandler } from '../entity/error-handler';
 import type { AccessRule, BaseContext } from '../entity/types';
 import type { AgentLike, AgentRunnerFn } from './types';
@@ -12,6 +13,10 @@ export interface AgentRouteOptions {
   apiPrefix?: string;
   /** When true, unknown errors include real message and stack trace. @default false */
   devMode?: boolean;
+  /** Access config used to evaluate `rules.entitlement()` in invoke rules. */
+  accessConfig?: CrudAccessConfig;
+  /** Resource type of the tenant root, used to scope entitlement checks. */
+  tenantResourceType?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -120,6 +125,8 @@ export function generateAgentRoutes(
             'invoke',
             agent.access as Partial<Record<string, AccessRule>>,
             baseCtx,
+            undefined,
+            buildEntitlementOptions(baseCtx, options?.accessConfig, options?.tenantResourceType),
           );
           if (!accessResult.ok) {
             return jsonResponse(
