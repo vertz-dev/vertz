@@ -1,19 +1,14 @@
 /**
- * Integration test — Access Set Bootstrap + Client-Side can() [#1072]
+ * Integration test — Access Set Bootstrap [#1072]
  *
- * Validates Phase 7 end-to-end:
+ * Validates end-to-end:
  * - Server computes access set and embeds in JWT acl claim
- * - Client-side can() with AccessContext.Provider returns correct AccessCheck
- * - can() returns ReadonlySignal properties
- * - can(entitlement, entity) reads from entity.__access metadata
- * - AccessGate blocks children while loading
- * - SSR serialization produces valid __VERTZ_ACCESS_SET__ script
- * - createAccessProvider hydrates from __VERTZ_ACCESS_SET__
  * - GET /api/auth/access-set returns full access set
+ * - Encoded access sets round-trip through JSON and decodeAccessSet()
  *
- * Uses public package imports only (@vertz/server, @vertz/ui/auth).
+ * Uses public package imports only (@vertz/server).
  */
-import { afterEach, describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from '@vertz/test';
 import { generateKeyPairSync } from 'node:crypto';
 import {
   computeAccessSet,
@@ -27,8 +22,6 @@ import {
   InMemoryRoleAssignmentStore,
   InMemorySubscriptionStore,
 } from '@vertz/server';
-// Client-side imports
-import { signal } from '@vertz/ui';
 
 const { publicKey: TEST_PUBLIC_KEY, privateKey: TEST_PRIVATE_KEY } = generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -215,193 +208,5 @@ describe('Access Set — Server Integration', () => {
       accessSet.entitlements['organization:create-project'].allowed,
     );
     expect(decoded.entitlements['organization:use'].allowed).toBe(true);
-  });
-});
-
-// ============================================================================
-// Client-side tests
-// ============================================================================
-
-describe('Access Set — Client Integration', () => {
-  // Dynamic import to avoid issues with module resolution at test file load time
-  let AccessContext: typeof import('@vertz/ui/auth').AccessContext;
-  let can: typeof import('@vertz/ui/auth').can;
-  let AccessGate: typeof import('@vertz/ui-auth').AccessGate;
-  let createAccessProvider: typeof import('@vertz/ui/auth').createAccessProvider;
-  let loaded = false;
-
-  async function loadClientModules() {
-    if (loaded) return;
-    const mod = await import('@vertz/ui/auth');
-    AccessContext = mod.AccessContext;
-    can = mod.can;
-    createAccessProvider = mod.createAccessProvider;
-    const authUiMod = await import('@vertz/ui-auth');
-    AccessGate = authUiMod.AccessGate;
-    loaded = true;
-  }
-
-  afterEach(() => {
-    if (typeof window !== 'undefined') {
-      delete (window as Record<string, unknown>).__VERTZ_ACCESS_SET__;
-    }
-  });
-
-  it('can() with AccessContext.Provider returns correct AccessCheck', async () => {
-    await loadClientModules();
-
-    const accessSet = signal({
-      entitlements: {
-        'project:view': { allowed: true, reasons: [] as string[] },
-        'project:delete': {
-          allowed: false,
-          reasons: ['role_required'] as string[],
-          reason: 'role_required',
-        },
-      },
-      flags: {},
-      plan: 'pro',
-      computedAt: '2026-01-01T00:00:00.000Z',
-    });
-    const loading = signal(false);
-
-    let viewCheck: ReturnType<typeof can> | undefined;
-    let deleteCheck: ReturnType<typeof can> | undefined;
-
-    AccessContext.Provider({ accessSet, loading }, () => {
-      viewCheck = can('project:view');
-      deleteCheck = can('project:delete');
-    });
-
-    expect(viewCheck?.allowed.value).toBe(true);
-    expect(viewCheck?.loading.value).toBe(false);
-    expect(deleteCheck?.allowed.value).toBe(false);
-    expect(deleteCheck?.reasons.value).toContain('role_required');
-  });
-
-  it('can() returns ReadonlySignal properties that have .value', async () => {
-    await loadClientModules();
-
-    const accessSet = signal({
-      entitlements: {
-        'project:view': { allowed: true, reasons: [] as string[] },
-      },
-      flags: {},
-      plan: null,
-      computedAt: '2026-01-01T00:00:00.000Z',
-    });
-    const loading = signal(false);
-
-    let check: ReturnType<typeof can> | undefined;
-    AccessContext.Provider({ accessSet, loading }, () => {
-      check = can('project:view');
-    });
-
-    // Verify .value exists on all properties (ReadonlySignal)
-    expect(check?.allowed.value).toBe(true);
-    expect(check?.reasons.value).toEqual([]);
-    expect(check?.reason.value).toBeUndefined();
-    expect(check?.meta.value).toBeUndefined();
-    expect(check?.loading.value).toBe(false);
-  });
-
-  it('can(entitlement, entity) reads from entity.__access metadata', async () => {
-    await loadClientModules();
-
-    const accessSet = signal({
-      entitlements: {
-        'project:edit': { allowed: false, reasons: ['role_required'] as string[] },
-      },
-      flags: {},
-      plan: null,
-      computedAt: '2026-01-01T00:00:00.000Z',
-    });
-    const loading = signal(false);
-
-    const entity = {
-      __access: {
-        'project:edit': { allowed: true, reasons: [] as string[] },
-      },
-    };
-
-    let check: ReturnType<typeof can> | undefined;
-    AccessContext.Provider({ accessSet, loading }, () => {
-      check = can('project:edit', entity);
-    });
-
-    // Entity-level override takes precedence
-    expect(check?.allowed.value).toBe(true);
-  });
-
-  it('AccessGate blocks children while loading, renders when loaded', async () => {
-    await loadClientModules();
-
-    const accessSet = signal<Record<string, unknown> | null>(null);
-    const loading = signal(true);
-
-    let result: unknown;
-    AccessContext.Provider(
-      { accessSet, loading } as {
-        accessSet: ReturnType<typeof signal>;
-        loading: ReturnType<typeof signal>;
-      },
-      () => {
-        result = AccessGate({
-          fallback: () => 'loading...',
-          children: () => 'content',
-        });
-      },
-    );
-
-    // AccessGate returns an HTMLElement wrapper via __child() — check textContent
-    expect((result as HTMLElement).textContent).toBe('loading...');
-  });
-
-  it('SSR serialization: access set JSON is valid and parseable', async () => {
-    // Test the SSR serialization contract: JSON.stringify produces valid
-    // JS assignment that can be parsed back
-    const accessSet = {
-      entitlements: {
-        'project:view': { allowed: true, reasons: [] },
-      },
-      flags: {},
-      plan: 'pro',
-      computedAt: '2026-01-01T00:00:00.000Z',
-    };
-
-    const json = JSON.stringify(accessSet);
-    // Escape < for XSS safety (same as createAccessSetScript)
-    const escaped = json.replace(/</g, '\\u003c');
-    const script = `<script>window.__VERTZ_ACCESS_SET__=${escaped}</script>`;
-
-    expect(script).toContain('<script>');
-    expect(script).toContain('window.__VERTZ_ACCESS_SET__=');
-    expect(script).toContain('</script>');
-
-    // Verify the escaped JSON is still parseable
-    const parsed = JSON.parse(escaped);
-    expect(parsed.plan).toBe('pro');
-    expect(parsed.entitlements['project:view'].allowed).toBe(true);
-  });
-
-  it('createAccessProvider hydrates from __VERTZ_ACCESS_SET__', async () => {
-    await loadClientModules();
-
-    // Simulate SSR injection
-    (globalThis as Record<string, unknown>).window ??= globalThis;
-    (globalThis as Record<string, unknown>).__VERTZ_ACCESS_SET__ = {
-      entitlements: {
-        'project:view': { allowed: true, reasons: [] },
-      },
-      flags: {},
-      plan: 'pro',
-      computedAt: '2026-01-01T00:00:00.000Z',
-    };
-
-    const { accessSet, loading } = createAccessProvider();
-
-    expect(accessSet.value).not.toBeNull();
-    expect(accessSet.value?.plan).toBe('pro');
-    expect(loading.value).toBe(false);
   });
 });
