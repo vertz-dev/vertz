@@ -43,6 +43,8 @@ const REMOVED_PACKAGES = [
   '@vertz/tui',
   '@vertz/docs',
   '@vertz/native-compiler',
+  '@vertz/desktop',
+  '@vertz/og',
 ];
 
 const DEPENDENCY_FIELDS = [
