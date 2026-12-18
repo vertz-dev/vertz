@@ -45,40 +45,11 @@
               "installation",
               "runtime",
               "project-structure",
-              "conventions",
               "philosophy",
               "guides/llm-quick-reference",
               "guides/common-mistakes",
               "guides/configuration"
             ]
-          },
-          {
-            "group": "@vertz/ui",
-            "pages": [
-              "guides/ui/overview",
-              "guides/ui/components",
-              "guides/ui/component-library",
-              "guides/ui/raw-html",
-              "guides/ui/reactivity",
-              "guides/ui/styling",
-              "guides/ui/routing",
-              "guides/ui/data-fetching",
-              "guides/ui/live-data",
-              "guides/ui/auto-field-selection",
-              "guides/ui/forms",
-              "guides/ui/auth",
-              "guides/ui/multi-tenancy",
-              "guides/ui/ssr",
-              "guides/ui/access-control"
-            ]
-          },
-          {
-            "group": "@vertz/ui-compiler",
-            "pages": ["guides/ui/compiler"]
-          },
-          {
-            "group": "@vertz/icons",
-            "pages": ["guides/ui/icons"]
           },
           {
             "group": "@vertz/schema",
@@ -125,10 +96,6 @@
             ]
           },
           {
-            "group": "@vertz/desktop",
-            "pages": ["guides/desktop/fs"]
-          },
-          {
             "group": "@vertz/fetch",
             "pages": ["guides/fetch"]
           },
@@ -138,7 +105,7 @@
           },
           {
             "group": "Deployment",
-            "pages": ["guides/deploy/cloudflare", "guides/deploy/node", "guides/deploy/og-images"]
+            "pages": ["guides/deploy/cloudflare", "guides/deploy/node"]
           },
           {
             "group": "Testing",
@@ -161,21 +128,6 @@
           {
             "group": "Generated SDK",
             "pages": ["api-reference/fetch/sdk"]
-          },
-          {
-            "group": "@vertz/ui",
-            "pages": [
-              "api-reference/ui/reactivity",
-              "api-reference/ui/css",
-              "api-reference/ui/router",
-              "api-reference/ui/query",
-              "api-reference/ui/form",
-              "api-reference/ui/context",
-              "api-reference/ui/mount",
-              "api-reference/ui/relative-time",
-              "api-reference/ui/foreign",
-              "api-reference/ui/list"
-            ]
           }
         ],
         "tab": "API Reference"
@@ -200,30 +152,6 @@
       "source": "/guides/getting-started"
     },
     {
-      "destination": "/guides/ui/data-fetching",
-      "source": "/guides/ui/query"
-    },
-    {
-      "destination": "/guides/ui/component-library",
-      "source": "/guides/ui/primitives"
-    },
-    {
-      "destination": "/guides/ui/component-library",
-      "source": "/guides/ui/ui-primitives"
-    },
-    {
-      "destination": "/guides/ui/component-library",
-      "source": "/guides/ui/theme"
-    },
-    {
-      "destination": "/guides/ui/component-library",
-      "source": "/guides/components"
-    },
-    {
-      "destination": "/guides/ui/component-library",
-      "source": "/guides/ui/components-list"
-    },
-    {
       "destination": "/philosophy",
       "source": "/vision"
     },
@@ -234,6 +162,30 @@
     {
       "destination": "/guides/testing-e2e",
       "source": "/guides/testing"
+    },
+    {
+      "destination": "/",
+      "source": "/guides/ui/:slug*"
+    },
+    {
+      "destination": "/",
+      "source": "/guides/components"
+    },
+    {
+      "destination": "/api-reference/fetch/sdk",
+      "source": "/api-reference/ui/:slug*"
+    },
+    {
+      "destination": "/guides/fs",
+      "source": "/guides/desktop/:slug*"
+    },
+    {
+      "destination": "/guides/deploy/cloudflare",
+      "source": "/guides/deploy/og-images"
+    },
+    {
+      "destination": "/guides/llm-quick-reference",
+      "source": "/conventions"
     }
   ],
   "theme": "mint",

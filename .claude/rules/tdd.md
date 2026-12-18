@@ -48,12 +48,6 @@ Positive type tests are NOT valid RED tests — loose signatures already accept 
 
 After GREEN, run `vtz run typecheck` — `@ts-expect-error` only verifies interface signatures, not implementation body types.
 
-## Compiler Transform Testing
-
-- **Always test in direct JSX contexts** — every transform test needs cases in JSX attributes (`disabled={expr}`) and JSX children (`{expr}`)
-- **Don't rely solely on intermediate variables** — `const data = tasks.data; <div>{data}</div>` doesn't exercise MagicString interaction. Add: `<div>{tasks.data}</div>`
-- **Test multi-transform interactions** — isolated transform tests don't catch interaction bugs
-
 ## Code Coverage
 
 - **Target: 95%+ line coverage for every source file (aim for 100%).** Run `vtz test --coverage` to verify.

@@ -146,8 +146,6 @@ If your code relies on streams for a file that might be large, read into a `Buff
 
 vtz deliberately does **not** sandbox file access. Any path your script names, it can open — the runtime trusts its own code, matching Node and Bun semantics. If you're executing untrusted input, validate and normalize paths yourself before passing them to `fs`.
 
-For desktop apps with permission-gated file access, see [`@vertz/desktop` → File System](/guides/desktop/fs).
-
 ## Implementation
 
 Rust ops live in [`native/vtz/src/runtime/ops/fs.rs`](https://github.com/vertz-dev/vertz/blob/main/native/vtz/src/runtime/ops/fs.rs); the `node:fs` and `node:fs/promises` synthetic modules are wired in [`native/vtz/src/runtime/module_loader.rs`](https://github.com/vertz-dev/vertz/blob/main/native/vtz/src/runtime/module_loader.rs).

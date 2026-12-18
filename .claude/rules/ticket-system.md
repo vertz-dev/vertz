@@ -31,7 +31,7 @@ All work is tracked in GitHub Projects instead of local markdown files.
 - Blocked issues state what they're blocked by in the issue body
 - Acceptance criteria are concrete and testable. "It works" is not a criterion.
 - PRs reference their issue number in the description
-- Commits reference their issue ID: `feat(ui): add signal runtime (#123)`
+- Commits reference their issue ID: `feat(server): add entity actions (#123)`
 
 ## Issue Format
 

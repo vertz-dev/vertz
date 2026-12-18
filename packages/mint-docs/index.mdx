@@ -1,9 +1,9 @@
 ---
 title: Introduction
-description: 'Vertz — a full-stack TypeScript framework with a database ORM, API server, compiled UI, AI agents, and a custom runtime'
+description: 'Vertz — a TypeScript backend framework with a database ORM, API server, typed SDK, AI agents, and a custom runtime'
 ---
 
-Vertz is a full-stack TypeScript framework. It includes a database ORM with typed queries and migrations (PostgreSQL, SQLite, D1), an API server with entities, services, and auto-generated REST endpoints with OpenAPI, a compiled UI framework with signals, JSX, SSR, and scoped CSS, an AI agent framework for orchestrating tools and workflows, and a custom Rust-powered runtime and CLI. One schema definition drives every layer — if it builds, it works.
+Vertz is a TypeScript backend framework. It includes a database ORM with typed queries and migrations (PostgreSQL, SQLite, D1), an API server with entities, services, and auto-generated REST endpoints with OpenAPI, a generated typed SDK for API consumers, an AI agent framework for orchestrating tools and workflows, and a custom Rust-powered runtime and CLI. One schema definition drives every layer — if it builds, it works.
 
 <Info>
   **AI coding agents:** Run `vtz create vertz my-app` to scaffold a working project, then customize
@@ -23,10 +23,9 @@ Vertz is a full-stack TypeScript framework. It includes a database ORM with type
     `createServer()` — wire up entities and serve your API. Routes and OpenAPI docs are
     auto-generated from your entities.
   </Step>
-  <Step title="Build the UI" icon="desktop">
-    A compiled UI framework with fine-grained reactivity, scoped CSS, type-safe routing, SSR, and
-    built-in data fetching — replacing React, Next.js, and Tailwind in one stack. Use `query()` and
-    `form()` to connect to your API with full type safety end-to-end.
+  <Step title="Call it from a typed SDK" icon="code">
+    Codegen emits a typed client from your entities and services. Scripts, other services, tests and
+    any frontend call your API with full type safety end-to-end.
   </Step>
 </Steps>
 
@@ -86,24 +85,18 @@ Vertz is a full-stack TypeScript framework. It includes a database ORM with type
     ```
 
   </Tab>
-  <Tab title="UI">
-    ```tsx
-    import { query } from '@vertz/ui';
-    import { api } from './generated/client';
+  <Tab title="SDK">
+    ```typescript
+    import { createClient } from '#generated';
 
-    export function TodoApp() {
-      const todos = query(api.todos.list());
+    const api = createClient({ baseURL: 'http://localhost:3000/api' });
 
-      return (
-        <ul>
-          {todos.data?.items.map((todo) => (
-            <li key={todo.id}>{todo.title}</li>
-          ))}
-        </ul>
-      );
+    const result = await api.todos.list({ where: { completed: false } });
+    if (result.ok) {
+      for (const todo of result.data.items) console.log(todo.title);
     }
     ```
-    Fully typed from schema to UI. Change a column type — `tsc` lights up red across every layer.
+    Fully typed from schema to client. Change a column type — `tsc` lights up red across every layer.
 
   </Tab>
 </Tabs>
@@ -112,16 +105,12 @@ Vertz is a full-stack TypeScript framework. It includes a database ORM with type
 
 <CardGroup cols={2}>
   <Card title="Types flow everywhere" icon="arrows-left-right">
-    One schema definition drives your database, API, and UI types. Change a column — the type error
-    shows up in your component, not at runtime.
-  </Card>
-  <Card title="Compiler-driven reactivity" icon="microchip">
-    Write plain `let` and `const` in your UI. The compiler handles signals, computed values, and
-    reactive props — you never call `signal()` directly.
+    One schema definition drives your database, API, and SDK types. Change a column — the type error
+    shows up in the code that calls your API, not at runtime.
   </Card>
   <Card title="Production-ready by default" icon="shield-check">
-    OpenAPI generation, access control, environment validation, SSR — built in from day one, not
-    bolted on later.
+    OpenAPI generation, access control, tenant isolation, environment validation — built in from day
+    one, not bolted on later.
   </Card>
   <Card title="One way to do things" icon="route">
     Strong conventions mean less guessing for your team and your LLM. If there's a Vertz way, that's
@@ -131,23 +120,21 @@ Vertz is a full-stack TypeScript framework. It includes a database ORM with type
 
 ## The stack
 
-| Layer          | What                                                                | Package                |
-| -------------- | ------------------------------------------------------------------- | ---------------------- |
-| **Schema**     | 40+ column types, runtime validation, JSON Schema output            | `@vertz/schema`        |
-| **Database**   | Typed queries, migrations, PostgreSQL + SQLite + D1                 | `@vertz/db`            |
-| **Server**     | Entity CRUD, services, access control, CORS, `createEnv()`          | `@vertz/server`        |
-| **UI**         | Compiled signals, JSX, router, `query()`, `form()`, scoped CSS, SSR | `@vertz/ui`            |
-| **Primitives** | Headless a11y components — Dialog, Select, Tabs, Menu               | `@vertz/ui-primitives` |
-| **Tooling**    | Dev server, build, codegen, static analysis                         | `vtz` (CLI)            |
-| **Deploy**     | Cloudflare Workers adapter                                          | `@vertz/cloudflare`    |
-| **Testing**    | `createTestApp()` with service mocking                              | `@vertz/testing`       |
-| **HTTP**       | Type-safe client with retries, streaming, auth strategies           | `@vertz/fetch`         |
-| **Agents**     | AI agents, typed tools, workflows, Cloudflare Workers               | `@vertz/agents`        |
+| Layer        | What                                                       | Package             |
+| ------------ | ---------------------------------------------------------- | ------------------- |
+| **Schema**   | 40+ column types, runtime validation, JSON Schema output   | `@vertz/schema`     |
+| **Database** | Typed queries, migrations, PostgreSQL + SQLite + D1        | `@vertz/db`         |
+| **Server**   | Entity CRUD, services, access control, CORS, `createEnv()` | `@vertz/server`     |
+| **Tooling**  | Dev server, build, codegen, static analysis                | `vtz` (CLI)         |
+| **Deploy**   | Cloudflare Workers adapter                                 | `@vertz/cloudflare` |
+| **Testing**  | `createTestApp()` with service mocking                     | `@vertz/testing`    |
+| **HTTP**     | Type-safe client with retries, streaming, auth strategies  | `@vertz/fetch`      |
+| **Agents**   | AI agents, typed tools, workflows, Cloudflare Workers      | `@vertz/agents`     |
 
 Install the granular packages you need:
 
 ```bash
-vtz add @vertz/ui @vertz/server @vertz/db @vertz/schema
+vtz add @vertz/server @vertz/db @vertz/schema
 ```
 
 Add `@vertz/testing`, `@vertz/fetch`, `@vertz/agents`, etc. as your app grows.
@@ -161,10 +148,10 @@ Add `@vertz/testing`, `@vertz/fetch`, `@vertz/agents`, etc. as your app grows.
   <Card title="Installation" icon="download" href="/installation">
     Add Vertz to an existing project.
   </Card>
-  <Card title="UI Components" icon="puzzle-piece" href="/guides/ui/components">
-    Write components with JSX and the compiler.
+  <Card title="Entities" icon="database" href="/guides/server/entities">
+    Turn a model into a typed CRUD API with access rules.
   </Card>
-  <Card title="Reactivity" icon="bolt" href="/guides/ui/reactivity">
-    Understand signals, computed values, and effects.
+  <Card title="Generated SDK" icon="code" href="/api-reference/fetch/sdk">
+    Call your API from a fully typed client.
   </Card>
 </CardGroup>

@@ -903,7 +903,7 @@ const enriched = await Promise.all(
 );
 ```
 
-Each entity now carries `__access` metadata that the client-side `can()` function reads automatically. See the [client-side access control guide](/guides/ui/access-control) for usage.
+Each entity now carries `__access` metadata, so API consumers can show or hide actions per item without extra requests.
 
 ## Next steps
 
@@ -913,12 +913,6 @@ Each entity now carries `__access` metadata that the client-side `can()` functio
   </Card>
   <Card title="Code Generation" icon="wand-magic-sparkles" href="/guides/server/codegen">
     Type-safe entitlements and RLS policy generation from defineAccess().
-  </Card>
-  <Card title="Client-Side Auth" icon="user" href="/guides/ui/auth">
-    AuthProvider, useAuth(), sign-in forms, and token refresh.
-  </Card>
-  <Card title="Client-Side Access Control" icon="shield" href="/guides/ui/access-control">
-    Use `can()` and `AccessGate` in your UI components.
   </Card>
   <Card title="OAuth Providers" icon="key" href="/guides/server/oauth">
     Add Google, GitHub, or Discord sign-in.

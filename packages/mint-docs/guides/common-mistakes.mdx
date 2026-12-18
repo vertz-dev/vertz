@@ -7,7 +7,7 @@ These are the most common mistakes we see in Vertz projects — especially when 
 
 ## Skipping `vtz create`
 
-The fastest and most reliable way to start a Vertz project is `vtz create`. It scaffolds a working full-stack app with the compiler, dev server, SSR, typed API client, and theme — all configured correctly.
+The fastest and most reliable way to start a Vertz project is `vtz create`. It scaffolds a working API project with the dev server, database, migrations and typed API client — all configured correctly.
 
 ```bash
 # Wrong — manually creating files from scratch
@@ -19,24 +19,7 @@ vtz create vertz my-app
 cd my-app && vtz install && vtz dev
 ```
 
-**Why it matters:** Vertz requires specific compiler configuration, JSX import source settings, dev server setup, and file conventions. Manual setup is error-prone and misses features like SSR, HMR, scoped CSS extraction, and the typed API client. Start with `vtz create` and modify the scaffolded code.
-
-## Using `signal()` instead of `let`
-
-The Vertz compiler transforms `let` declarations into signals automatically and auto-unwraps `.value` in JSX. Using `signal()` directly bypasses these optimizations.
-
-```tsx
-// Wrong — manual signal, requires .value everywhere
-import { signal } from '@vertz/ui';
-const count = signal(0);
-return <span>{count.value}</span>;
-
-// Right — compiler handles reactivity
-let count = 0;
-return <span>{count}</span>;
-```
-
-**Why it matters:** When you use `let`, the compiler tracks dependencies automatically — queries re-fetch, DOM updates, and effects re-run without manual `.value` reads. With `signal()`, you must manage everything yourself.
+**Why it matters:** Vertz relies on dev server setup, codegen and file conventions (`src/server.ts` as the server entry). Manual setup is error-prone and misses features like auto-migrations and the typed API client. Start with `vtz create` and modify the scaffolded code.
 
 ## Using `() => true` instead of `rules.public`
 
@@ -66,63 +49,21 @@ See [Entities](/guides/server/entities) for the full access control API.
 
 Vertz auto-generates a typed SDK from your entity and service definitions. Always use it.
 
-```tsx
-// Wrong — bypasses type safety, SSR, caching, and optimistic updates
+```ts
+// Wrong — bypasses type safety
 const res = await fetch('/api/tasks');
 const data = await res.json();
 
-// Right — fully typed, SSR-integrated, cached
-import { query } from '@vertz/ui';
-import { api } from '../client';
+// Right — fully typed, errors as values
+import { createClient } from '#generated';
 
-const tasks = query(api.tasks.list());
+const api = createClient({ baseURL: 'http://localhost:3000/api' });
+const tasks = await api.tasks.list();
 ```
 
-**Why it matters:** The generated SDK provides type safety (request and response types checked at compile time), SSR integration (queries run on the server during SSR), automatic cache invalidation (mutations refetch related queries), and optimistic updates.
+**Why it matters:** The generated SDK checks request and response types at compile time and returns a `Result` instead of throwing on HTTP errors.
 
-See [Data Fetching](/guides/ui/data-fetching) for the full guide.
-
-## Manual `refetch()` instead of reactive queries
-
-When queries read reactive state inside their thunk, they automatically re-fetch when that state changes. Manual `refetch()` calls are usually unnecessary.
-
-```tsx
-// Wrong — manual state tracking and refetch
-const filter = signal('all');
-const tasks = query(() => api.tasks.list({ status: filter.value }));
-// Later: tasks.refetch() after filter changes
-
-// Right — compiler auto-tracks dependencies
-let filter = 'all';
-const tasks = query(() => api.tasks.list({ status: filter }));
-// Changing filter automatically re-fetches
-```
-
-See [Data Fetching](/guides/ui/data-fetching#reactive-dependencies) for how dependency tracking works.
-
-## Calling components as functions
-
-Always use JSX syntax for components. Calling them as functions bypasses the compiler's reactive prop generation.
-
-```tsx
-// Wrong — no reactive props
-const card = TaskCard({ task, onClick: handleClick });
-
-// Right — compiler generates getters for reactive props
-<TaskCard task={task} onClick={handleClick} />;
-```
-
-## Annotating component return types
-
-Let TypeScript infer return types from JSX. Annotating `: HTMLElement` is a lossy upcast.
-
-```tsx
-// Wrong
-export function TaskCard({ task }: Props): HTMLElement {
-
-// Right
-export function TaskCard({ task }: Props) {
-```
+See [Generated SDK](/api-reference/fetch/sdk) for the full API.
 
 ## Running SQLite scripts with `node` instead of `vtz`
 

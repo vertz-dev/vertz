@@ -3,14 +3,12 @@ title: SDK & Fetch Client
 description: 'Generated typed client from entity definitions'
 ---
 
-Vertz generates a fully typed SDK from your entity and service definitions. The SDK is a thin layer over an HTTP client — every method returns typed `Result` values, integrates with `query()` and `form()`, and provides deterministic cache keys for the UI layer.
+Vertz generates a fully typed SDK from your entity and service definitions. The SDK is a thin layer over an HTTP client — every method returns typed `Result` values and carries a deterministic cache key you can use with any client-side cache.
 
 ## Always use FetchClient or the generated SDK
 
 <Warning>
-Never use raw `fetch()` for API calls in your UI code. Always use `FetchClient` (or the generated SDK which uses it internally).
-
-During SSR, Vertz intercepts `fetch()` calls to route API requests through the in-memory handler — no HTTP round-trip. `FetchClient` is designed for this: it passes relative URLs as strings (not `Request` objects) so the SSR fetch proxy can intercept them. Raw `fetch()` bypasses proper error handling, retry logic, and SSR integration.
+Never use raw `fetch()` to call your Vertz API. Always use `FetchClient` (or the generated SDK which uses it internally). Raw `fetch()` bypasses typed results, error handling and retry logic.
 
 </Warning>
 
@@ -38,9 +36,9 @@ export const taskApi = {
     The codegen reads your definitions and produces TypeScript files — typed methods for every CRUD
     operation and custom action on entities, plus service operations.
   </Step>
-  <Step title="UI consumes the SDK">
-    Import the generated client in your UI code. Use it with `query()` for data fetching and
-    `form()` for mutations.
+  <Step title="Consumers call the SDK">
+    Import the generated client in scripts, other services, tests or a frontend, and call your API
+    with typed inputs and results.
   </Step>
 </Steps>
 
@@ -87,33 +85,9 @@ const result = await api.tasks.archive('task-123', {
 
 Every method returns `Result<T, FetchError>` — never throws for HTTP errors.
 
-## SDK + query()
+## Cache keys
 
-SDK methods return `QueryDescriptor` objects that work directly with `query()`:
-
-```ts
-const tasks = query(api.tasks.list(), { key: 'task-list' });
-
-// tasks.data — typed as ListResponse<Task>
-// tasks.loading — boolean signal
-// tasks.error — error signal
-```
-
-The descriptor carries a deterministic cache key derived from the HTTP method, path, and sorted query parameters. This enables automatic cache deduplication — two components calling `api.tasks.list({ status: 'todo' })` share the same cache entry.
-
-## SDK + form()
-
-SDK methods carry metadata that `form()` uses for validation:
-
-```ts
-const taskForm = form(api.tasks.create, {
-  onSuccess: () => {
-    /* refresh list */
-  },
-});
-```
-
-The codegen attaches the entity's input validation schema to the method's metadata. `form()` extracts it automatically — no need to pass a `schema` option unless you want to override it.
+SDK methods return `QueryDescriptor` objects. A descriptor is awaitable (it resolves to the `Result`) and carries a deterministic cache key derived from the HTTP method, path, and sorted query parameters, so two calls to `api.tasks.list({ status: 'todo' })` share the same key in any client-side cache.
 
 ## FetchClient
 
