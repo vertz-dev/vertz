@@ -54,9 +54,7 @@ export function detectAppType(projectRoot: string): DetectedApp {
   if (!serverEntry) {
     // `vertz dev` reserves src/app.* for UI entries, so it is not a server entry.
     const appEntry = findFile(srcDir, 'app', SERVER_EXTENSIONS);
-    const hint = appEntry
-      ? `\nRename ${relative(projectRoot, appEntry)} to src/server.ts.`
-      : '';
+    const hint = appEntry ? `\nRename ${relative(projectRoot, appEntry)} to src/server.ts.` : '';
     throw new Error(
       `No app entry found in ${srcDir}.\n` +
         'Expected src/server.ts (default-exports createServer()) or src/api/server.ts.' +

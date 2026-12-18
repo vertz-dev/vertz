@@ -295,7 +295,9 @@ describe('previewAction', () => {
       await previewAction({ verbose: true }, deps);
 
       const messages = log.mock.calls.map((c: unknown[]) => c[0] as string);
-      expect(messages.some((m) => m.includes('Server entry: /fake/project/src/server.ts'))).toBe(true);
+      expect(messages.some((m) => m.includes('Server entry: /fake/project/src/server.ts'))).toBe(
+        true,
+      );
       expect(messages.some((m) => m.includes('Build freshness'))).toBe(true);
     });
   });
