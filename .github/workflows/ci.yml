@@ -20,7 +20,7 @@ jobs:
   # Native (Rust) jobs only run if files under native/ actually changed.
   # For pull requests we compare the PR diff against source patterns.
   # If only non-source files changed (docs, plans, .claude rules, etc.) or
-  # only docs-only packages changed (mint-docs, site, og, landing), the
+  # only docs-only packages changed (mint-docs, og, landing), the
   # heavy jobs below are skipped.
   #
   # IMPORTANT: When a job is skipped via `if:`, GitHub reports its status as
@@ -120,7 +120,6 @@ jobs:
           # NOTE: packages/docs/ is NOT here because @vertz/cli depends on it.
           DOCS_ONLY_PKGS=(
             "packages/mint-docs/"
-            "packages/site/"
             "packages/og/"
             "packages/landing/"
           )

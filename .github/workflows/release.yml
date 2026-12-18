@@ -369,7 +369,7 @@ jobs:
           chmod +x node_modules/.bin/vertz-build
 
       - name: Build TS packages
-        run: turbo run build --filter='!@vertz-examples/*' --filter='!entity-todo-example' --filter='!@vertz/landing' --filter='!@vertz/component-docs' --filter='!@vertz/site' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!contacts-api-example' --filter='!create-vertz'
+        run: turbo run build --filter='!@vertz/landing' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!contacts-api-example' --filter='!create-vertz'
 
       - name: Create Release Pull Request or Publish
         id: changesets
