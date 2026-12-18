@@ -1175,13 +1175,8 @@ fn deduplicate_imports(code: &str) -> String {
 /// Extract a quoted string from input like `'@vertz/ui';` or `"@vertz/ui";`
 fn extract_quoted_string(s: &str) -> Option<String> {
     let s = s.trim();
-    let (quote, rest) = if let Some(rest) = s.strip_prefix('\'') {
-        ('\'', rest)
-    } else if let Some(rest) = s.strip_prefix('"') {
-        ('"', rest)
-    } else {
-        return None;
-    };
+    let quote = s.chars().next().filter(|c| *c == '\'' || *c == '"')?;
+    let rest = &s[quote.len_utf8()..];
 
     rest.find(quote).map(|end| rest[..end].to_string())
 }
