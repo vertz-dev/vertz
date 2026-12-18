@@ -31,22 +31,51 @@ const CI_TEST_EXCLUSIONS: Record<string, string> = {
   '@vertz/build': 'two DTS tests fail on main; built by a dedicated CI step',
 };
 
-function workspacePackagesWithTests(): string[] {
+/**
+ * Packages without a build script. The CI build task runs `bun run --if-present build`, so
+ * a package that loses its build script would silently skip its build — only the packages
+ * listed here may have none.
+ */
+const BUILDLESS_PACKAGES: Record<string, string> = {
+  'create-vertz': 'ships its bin as plain JS (test-only)',
+  '@vertz/integration-tests': 'private, test + typecheck only',
+};
+
+interface WorkspacePackage {
+  name: string;
+  scripts?: Record<string, string>;
+}
+
+function workspacePackages(): WorkspacePackage[] {
   const packagesDir = resolve(PROJECT_ROOT, 'packages');
   return readdirSync(packagesDir)
     .map((dir) => resolve(packagesDir, dir, 'package.json'))
     .filter((path) => existsSync(path))
-    .map((path) => JSON.parse(readFileSync(path, 'utf8')) as { name: string; scripts?: object })
+    .map((path) => JSON.parse(readFileSync(path, 'utf8')) as WorkspacePackage);
+}
+
+function workspacePackagesWithTests(): string[] {
+  return workspacePackages()
     .filter((pkg) => pkg.scripts !== undefined && 'test' in pkg.scripts)
     .map((pkg) => pkg.name);
 }
 
-function ciTestPackages(): string[] {
-  const filter = ciConfig.workflows?.test?.filter;
+function scriptsOf(name: string): Record<string, string> {
+  const pkg = workspacePackages().find((p) => p.name === name);
+  if (!pkg) throw new TypeError(`ci.config.ts lists unknown package ${name}`);
+  return pkg.scripts ?? {};
+}
+
+function workflowPackages(workflow: string): string[] {
+  const filter = ciConfig.workflows?.[workflow]?.filter;
   if (!Array.isArray(filter)) {
-    throw new TypeError('ci.config.ts must list the test workflow packages explicitly');
+    throw new TypeError(`ci.config.ts must list the ${workflow} workflow packages explicitly`);
   }
   return filter;
+}
+
+function ciTestPackages(): string[] {
+  return workflowPackages('test');
 }
 
 function testCacheInputs(): string[] {
@@ -61,6 +90,33 @@ describe('CI coverage package configuration', () => {
     );
 
     expect(untested).toEqual([]);
+  });
+
+  it('has a typecheck script in every build-typecheck package', () => {
+    const missing = workflowPackages('build-typecheck').filter(
+      (name) => !('typecheck' in scriptsOf(name)),
+    );
+
+    expect(missing).toEqual([]);
+  });
+
+  it('has a build script in every CI package, unless listed as build-less with a reason', () => {
+    const ciPackages = new Set([...workflowPackages('build-typecheck'), ...ciTestPackages()]);
+    const missing = [...ciPackages].filter(
+      (name) => !('build' in scriptsOf(name)) && !(name in BUILDLESS_PACKAGES),
+    );
+
+    expect(missing).toEqual([]);
+  });
+
+  it('lists as build-less only packages that really have no build script', () => {
+    const withBuild = Object.keys(BUILDLESS_PACKAGES).filter((name) => 'build' in scriptsOf(name));
+
+    expect(withBuild).toEqual([]);
+  });
+
+  it('typechecks @vertz/integration-tests (its .test-d.ts files only run under typecheck)', () => {
+    expect(workflowPackages('build-typecheck')).toContain('@vertz/integration-tests');
   });
 
   it('invalidates the test cache when a bin/ file changes', () => {

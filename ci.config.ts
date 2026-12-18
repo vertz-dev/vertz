@@ -42,6 +42,10 @@ const TEST_EXCLUDED = ['@vertz/ui-primitives'];
 // as plain JS; integration-tests is private and test-only).
 const TEST_ONLY_PACKAGES = ['create-vertz', '@vertz/integration-tests'];
 
+// Packages that only typecheck (no build script): integration-tests' .test-d.ts files only
+// run under typecheck.
+const TYPECHECK_ONLY_PACKAGES = ['@vertz/integration-tests'];
+
 const TEST_PACKAGES = [
   ...CI_PACKAGES.filter((p) => !TEST_EXCLUDED.includes(p)),
   ...TEST_ONLY_PACKAGES,
@@ -50,7 +54,8 @@ const TEST_PACKAGES = [
 export default pipe({
   tasks: {
     build: {
-      // --if-present: test-only packages (TEST_ONLY_PACKAGES) have no build script.
+      // --if-present: TEST_ONLY_PACKAGES / TYPECHECK_ONLY_PACKAGES have no build script.
+      // scripts/__tests__/ci-coverage-packages.test.ts guards every other package has one.
       command: 'bun run --if-present build',
       deps: ['^build'],
       cache: {
@@ -89,10 +94,10 @@ export default pipe({
   },
 
   workflows: {
-    // Build + typecheck only (no tests)
+    // Build + typecheck only (no tests); typecheck-only packages skip the build
     'build-typecheck': {
       run: ['build', 'typecheck'],
-      filter: CI_PACKAGES,
+      filter: [...CI_PACKAGES, ...TYPECHECK_ONLY_PACKAGES],
     },
 
     // Test only (excludes ui-primitives which hangs; adds test-only packages)
