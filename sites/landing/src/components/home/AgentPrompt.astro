@@ -1,0 +1,152 @@
+---
+// "Ask your agent" prompt with a copy button, plus the live presence line.
+// Copying the prompt flashes the page glow here and, through the presence
+// socket, a blue glow for every other visitor.
+interface Props {
+  prompt: string;
+}
+
+const { prompt } = Astro.props;
+---
+
+<div class="agent-prompt">
+  <div class="label-row">
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <polyline points="4 17 10 11 4 5"></polyline>
+      <line x1="12" y1="19" x2="20" y2="19"></line>
+    </svg>
+    <span class="label">Ask your agent:</span>
+    <button type="button" class="copy" aria-label="Copy prompt" data-copy-prompt={prompt}>
+      <span data-copy-label>Copy</span>
+    </button>
+  </div>
+  <p class="prompt">"{prompt}"</p>
+  <p class="presence" data-presence hidden>
+    <span class="dot" aria-hidden="true"></span>
+    <span data-presence-text></span>
+  </p>
+</div>
+
+<script>
+  import { connectPresence, presenceUrl } from '../../scripts/presence';
+
+  function flash(selector: string) {
+    const el = document.querySelector<HTMLElement>(selector);
+    if (!el) return;
+    el.style.transition = 'none';
+    el.style.opacity = '1';
+    void el.offsetHeight;
+    el.style.transition = 'opacity 0.8s ease-out';
+    el.style.opacity = '0';
+  }
+
+  const line = document.querySelector<HTMLElement>('[data-presence]');
+  const text = document.querySelector<HTMLElement>('[data-presence-text]');
+
+  const presence = connectPresence(presenceUrl(window.location), {
+    onCount(count) {
+      if (!line || !text) return;
+      line.hidden = count < 2;
+      text.textContent = `${count} developers here now`;
+    },
+    onPeerInteract() {
+      flash('[data-hero-flash-peer]');
+    },
+  });
+
+  const button = document.querySelector<HTMLButtonElement>('[data-copy-prompt]');
+  const label = document.querySelector<HTMLElement>('[data-copy-label]');
+  button?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(button.dataset.copyPrompt ?? '');
+      if (label) label.textContent = 'Copied';
+      setTimeout(() => {
+        if (label) label.textContent = 'Copy';
+      }, 2000);
+    } catch {
+      // Clipboard blocked: the prompt is still visible and selectable.
+    }
+    flash('[data-hero-flash]');
+    presence.interact();
+  });
+</script>
+
+<style>
+  .agent-prompt {
+    width: 100%;
+    max-width: 32rem;
+  }
+  .label-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--text-dim);
+    margin-bottom: 0.5rem;
+  }
+  .label {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .copy {
+    margin-left: auto;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 0.15rem 0.6rem;
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    transition:
+      border-color 150ms ease,
+      color 150ms ease;
+  }
+  .copy:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+  .prompt {
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    line-height: 1.6;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 2px solid var(--accent);
+    border-radius: 2px;
+    padding: 0.75rem 1rem;
+    text-align: left;
+  }
+  .presence {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--text-dim);
+  }
+  .presence[hidden] {
+    display: none;
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #10b981;
+  }
+</style>

@@ -1,0 +1,40 @@
+---
+import Base from '../layouts/Base.astro';
+---
+
+<Base title="Page not found — Vertz" description="This page does not exist." noindex>
+  <main class="page">
+    <p class="eyebrow">404</p>
+    <h1>Page not found.</h1>
+    <p class="text">The page you were looking for doesn't exist or has moved.</p>
+    <div class="links">
+      <a href="/" class="btn btn-primary">Home</a>
+      <a href="/blog" class="btn btn-ghost">Blog</a>
+      <a href="https://docs.vertz.dev" class="btn btn-ghost">Docs</a>
+    </div>
+  </main>
+</Base>
+
+<style>
+  .page {
+    max-width: 40rem;
+    margin-inline: auto;
+    padding: 10rem 1.5rem 8rem;
+    min-height: 70vh;
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(2rem, 5vw, 3rem);
+    margin-bottom: 1rem;
+  }
+  .text {
+    color: var(--text-secondary);
+    margin-bottom: 2rem;
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+</style>

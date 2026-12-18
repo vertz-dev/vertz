@@ -1,0 +1,132 @@
+---
+import PostCard from '../../components/blog/PostCard.astro';
+import Base from '../../layouts/Base.astro';
+import { collectTags } from '../../lib/blog';
+import { getPosts } from '../../lib/posts';
+
+const posts = await getPosts();
+const tags = collectTags(posts.map((p) => p.meta));
+---
+
+<Base title="Blog — Vertz" description="Notes from building an agent-native framework.">
+  <main class="page">
+    <header class="header">
+      <h1>Blog</h1>
+      <p>Notes from building an agent-native framework.</p>
+    </header>
+
+    {
+      tags.length > 0 && (
+        <div class="tags" role="group" aria-label="Filter posts by tag" data-tag-filter>
+          <button type="button" class="pill" aria-pressed="true" data-tag="">
+            All
+          </button>
+          {tags.map((tag) => (
+            <button type="button" class="pill" aria-pressed="false" data-tag={tag}>
+              {tag}
+            </button>
+          ))}
+        </div>
+      )
+    }
+
+    {
+      posts.length === 0 ? (
+        <p class="empty">No posts yet.</p>
+      ) : (
+        <div class="grid">
+          {posts.map((post) => (
+            <PostCard meta={post.meta} />
+          ))}
+        </div>
+      )
+    }
+  </main>
+</Base>
+
+<script>
+  // Client-side tag filter. Without JS every post stays visible.
+  const group = document.querySelector<HTMLElement>('[data-tag-filter]');
+  if (group) {
+    const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>('button[data-tag]'));
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('a[data-tags]'));
+    group.addEventListener('click', (event) => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('button[data-tag]');
+      if (!button) return;
+      const tag = button.dataset.tag ?? '';
+      for (const b of buttons) b.setAttribute('aria-pressed', String(b === button));
+      for (const card of cards) {
+        const cardTags = (card.dataset.tags ?? '').split(' ');
+        card.hidden = tag !== '' && !cardTags.includes(tag);
+      }
+    });
+  }
+</script>
+
+<style>
+  .page {
+    max-width: 1040px;
+    margin-inline: auto;
+    padding: 8rem 1rem 6rem;
+    min-height: 100vh;
+  }
+  .header {
+    max-width: 720px;
+    margin-bottom: 3rem;
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: 3rem;
+    line-height: 1.1;
+    color: #f4f4f5;
+    margin-bottom: 1rem;
+  }
+  .header p {
+    font-size: 17px;
+    line-height: 1.6;
+    color: #a1a1aa;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 2rem;
+  }
+  .pill {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: transparent;
+    color: #a1a1aa;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 0.25rem 0.75rem;
+    border-radius: 9999px;
+    cursor: pointer;
+    transition: all 150ms ease;
+  }
+  .pill:hover {
+    color: #e4e4e7;
+    border-color: rgba(255, 255, 255, 0.2);
+  }
+  .pill[aria-pressed='true'] {
+    color: var(--bg);
+    background: #f4f4f5;
+    border-color: #f4f4f5;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+  }
+  @media (min-width: 768px) {
+    .grid {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  .empty {
+    color: #71717a;
+    font-size: 0.875rem;
+  }
+</style>

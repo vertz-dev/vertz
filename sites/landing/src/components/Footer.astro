@@ -1,0 +1,68 @@
+---
+import { DISCORD_URL, GITHUB_URL } from '../lib/site';
+---
+
+<footer class="footer">
+  <div class="inner">
+    <div class="group">
+      <a href={GITHUB_URL} target="_blank" rel="noopener">GitHub</a>
+      <span class="sep">|</span>
+      <a href={DISCORD_URL} target="_blank" rel="noopener">Discord</a>
+      <span class="sep">|</span>
+      <a href="https://x.com/vinicius_dacal" target="_blank" rel="noopener">@vinicius_dacal</a>
+      <span class="sep">|</span>
+      <a href="https://x.com/matheeuspoleza" target="_blank" rel="noopener">@matheeuspoleza</a>
+    </div>
+    <div class="group">
+      <a href="/blog">Blog</a>
+      <span class="sep">|</span>
+      <a href="/blog/feed.xml">RSS</a>
+      <span class="sep">|</span>
+      <a href="/openapi">OpenAPI SDK Generator</a>
+      <span class="sep">|</span>
+      <span>MIT License</span>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .footer {
+    border-top: 1px solid #1e1e22;
+    padding: 2.5rem 1.5rem;
+    position: relative;
+    z-index: 2;
+  }
+  .inner {
+    max-width: 64rem;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-dim);
+  }
+  @media (min-width: 768px) {
+    .inner {
+      flex-direction: row;
+    }
+  }
+  .group {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .group a {
+    transition: color 150ms ease;
+  }
+  .group a:hover {
+    color: var(--text);
+  }
+  .sep {
+    color: #2a2826;
+  }
+</style>

@@ -33,6 +33,8 @@ const CI_PACKAGES = [
   '@vertz/ui-primitives',
   '@vertz/ui-server',
   'vertz',
+  // sites/landing — the vertz.dev Astro site (fast, no secrets; built so it can't rot)
+  '@vertz/landing-astro',
 ];
 
 // Packages excluded from tests (but still build + typecheck)
@@ -108,7 +110,7 @@ export default pipe({
   },
 
   workspace: {
-    packages: ['packages/*'],
+    packages: ['packages/*', 'sites/landing'],
     native: { root: 'native', members: ['vtz', 'vertz-compiler', 'vertz-compiler-core'] },
   },
 

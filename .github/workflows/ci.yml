@@ -115,6 +115,7 @@ jobs:
           # Source directories that trigger full CI
           SOURCE_DIRS=(
             "examples/contacts-api/"
+            "sites/landing/"
           )
 
           # Package prefixes that are docs/site-only — changes limited to these

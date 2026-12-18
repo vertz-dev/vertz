@@ -1,0 +1,74 @@
+---
+// <Terminal title="zsh">
+// $ some command
+// output
+// </Terminal>
+//
+// Plain text only. Lines starting with `$ ` get an accent prompt; the rest is muted output.
+import { decodeEntities } from '../../lib/html';
+
+interface Props {
+  title?: string;
+}
+
+const { title } = Astro.props;
+const html = await Astro.slots.render('default');
+const lines = decodeEntities(html.replace(/<[^>]+>/g, ''))
+  .trim()
+  .split('\n')
+  .map((line) => line.trim());
+---
+
+<div role="group" aria-label="Terminal" class="terminal">
+  {title && <div class="terminal-title">{title}</div>}
+  <div class="terminal-body">
+    {
+      lines.map((line) =>
+        line.startsWith('$ ') ? (
+          <div>
+            <span class="prompt">$ </span>
+            <span class="command">{line.slice(2)}</span>
+          </div>
+        ) : line.length === 0 ? (
+          <div>&nbsp;</div>
+        ) : (
+          <div class="output">{line}</div>
+        ),
+      )
+    }
+  </div>
+</div>
+
+<style>
+  .terminal {
+    margin: 1.5rem 0;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    overflow: hidden;
+    background: #18181b;
+  }
+  .terminal-title {
+    padding: 8px 14px;
+    background: rgba(255, 255, 255, 0.04);
+    font-size: 0.8em;
+    color: #a1a1aa;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .terminal-body {
+    padding: 14px;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    line-height: 1.6;
+    overflow-x: auto;
+  }
+  .prompt {
+    color: #fb923c;
+    user-select: none;
+  }
+  .command {
+    color: #e4e4e7;
+  }
+  .output {
+    color: #71717a;
+  }
+</style>

@@ -1,0 +1,21 @@
+{
+  "name": "Vertz — Backend framework for agent-usable APIs",
+  "short_name": "Vertz",
+  "description": "One schema and declarative access rules become REST endpoints, an OpenAPI spec and a typed TypeScript SDK.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#111110",
+  "theme_color": "#111110",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/logo-legacy.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

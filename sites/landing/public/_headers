@@ -1,0 +1,20 @@
+# Applied by Cloudflare Workers Static Assets to asset responses.
+# Responses built by the Worker (presence, redirects, 404) set their own headers.
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# Astro's hashed bundles: the URL changes when the content does.
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/blog/covers/*
+  Cache-Control: public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400
+
+/blog/authors/*
+  Cache-Control: public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400
