@@ -90,3 +90,6 @@ native/target/
 # The final PR description + retro in plans/post-implementation-reviews/
 # are the permanent record.
 reviews/
+
+# Installs use vertz.lock (vtz install)
+bun.lock

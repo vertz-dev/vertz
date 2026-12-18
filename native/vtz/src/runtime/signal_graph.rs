@@ -509,7 +509,7 @@ impl SignalGraph {
             }
 
             // Drain current batch of effects
-            let effects: Vec<u32> = self.pending_effects.drain(..).collect();
+            let effects: Vec<u32> = std::mem::take(&mut self.pending_effects);
             // Clear the scheduled bitset for the next iteration
             self.effect_scheduled.fill(false);
 
@@ -913,7 +913,7 @@ impl SignalGraph {
 
     /// Drain pending effects for flushing. Returns effect IDs and clears the bitset.
     pub fn drain_pending_effects(&mut self) -> Vec<u32> {
-        let effects: Vec<u32> = self.pending_effects.drain(..).collect();
+        let effects: Vec<u32> = std::mem::take(&mut self.pending_effects);
         self.effect_scheduled.fill(false);
         effects
     }

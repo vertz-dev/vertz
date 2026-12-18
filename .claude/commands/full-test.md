@@ -33,7 +33,7 @@ Report: passed, flaky, failed, skipped counts.
 
 The benchmarks app lives in the separate repo at `~/vertz-dev/vertz-benchmarks/`.
 
-**Important:** If the change touches `@vertz/ui-compiler`, `@vertz/ui`, `@vertz/ui-server`, or `@vertz/cli`, copy the updated dist first:
+**Important:** If the change touches `@vertz/ui`, `@vertz/ui-server`, or `@vertz/cli`, copy the updated dist first:
 ```
 rm -rf ~/vertz-dev/vertz-benchmarks/packages/<pkg>/dist
 cp -r packages/<pkg>/dist/ ~/vertz-dev/vertz-benchmarks/packages/<pkg>/dist/

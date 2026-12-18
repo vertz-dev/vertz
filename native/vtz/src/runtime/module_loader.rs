@@ -1397,13 +1397,8 @@ fn extract_define_property_export(line: &str) -> Option<String> {
         .or_else(|| line.strip_prefix("Object.defineProperty(module.exports,"))?;
     let rest = rest.trim();
     // rest starts with a quoted string: "name" or 'name'
-    let (quote, rest) = if let Some(stripped) = rest.strip_prefix('"') {
-        ('"', stripped)
-    } else if let Some(stripped) = rest.strip_prefix('\'') {
-        ('\'', stripped)
-    } else {
-        return None;
-    };
+    let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+    let rest = &rest[quote.len_utf8()..];
     let end = rest.find(quote)?;
     let name = &rest[..end];
     if name.is_empty() {

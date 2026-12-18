@@ -1,13 +1,12 @@
 import { pipe } from '@vertz/ci';
 
 // Packages with build + typecheck + test scripts that participate in CI.
-// Excludes: examples, benchmarks, docs-only sites, runtime platform binaries,
-// build-only packages (@vertz/runtime, @vertz/site), and dev-orchestrator.
+// Excludes: examples, docs-only sites, runtime platform binaries,
+// build-only packages (@vertz/runtime, @vertz/site).
 const CI_PACKAGES = [
   '@vertz/agents',
   '@vertz/ci',
   '@vertz/cli',
-  '@vertz/cli-runtime',
   '@vertz/cloudflare',
   '@vertz/codegen',
   '@vertz/compiler',

@@ -65,12 +65,12 @@ jobs:
       matrix:
         include:
           - target: aarch64-apple-darwin
-            os: macos-14
+            os: macos-15
             pkg: runtime-darwin-arm64
             compiler_pkg: native-compiler-darwin-arm64
             expected_arch: arm64
           - target: x86_64-apple-darwin
-            os: macos-14
+            os: macos-15
             pkg: runtime-darwin-x64
             compiler_pkg: native-compiler-darwin-x64
             expected_arch: x86_64
@@ -369,7 +369,7 @@ jobs:
           chmod +x node_modules/.bin/vertz-build
 
       - name: Build TS packages
-        run: turbo run build --filter='!@vertz-examples/*' --filter='!entity-todo-example' --filter='!@vertz/landing-nextjs' --filter='!@vertz/landing-nextjs-vercel' --filter='!@vertz/landing' --filter='!@vertz/component-docs' --filter='!@vertz/site' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!@vertz-benchmarks/*' --filter='!contacts-api-example' --filter='!create-vertz'
+        run: turbo run build --filter='!@vertz-examples/*' --filter='!entity-todo-example' --filter='!@vertz/landing' --filter='!@vertz/component-docs' --filter='!@vertz/site' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!contacts-api-example' --filter='!create-vertz'
 
       - name: Create Release Pull Request or Publish
         id: changesets

@@ -103,7 +103,6 @@ jobs:
             ".oxfmtrc.json"
             "tsconfig.json"
             "package.json"
-            "bun.lock"
             "vertz.lock"
             "turbo.json"
             "ci.config.ts"
@@ -316,7 +315,7 @@ jobs:
   # ---------------------------------------------------------------------------
   rust-checks:
     name: Rust Checks
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 20
     needs: changes
     if: needs.changes.outputs.native == 'true'
@@ -349,7 +348,7 @@ jobs:
   # ---------------------------------------------------------------------------
   napi-build:
     name: NAPI Compiler Build & Test
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 15
     needs: changes
     if: needs.changes.outputs.native == 'true'
