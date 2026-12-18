@@ -15,8 +15,8 @@ Vertz uses **file conventions** to find your API server. No configuration needed
 | Neither                                  | **Error**: "No app entry found in src/"              |
 
 <Warning>
-  Don't name your API module `src/app.ts` or `src/app.tsx`. `vertz dev` reserves those paths for UI
-  entries, and the other commands don't treat them as a server entry. Use `src/server.ts`.
+  Don't name your API module `src/app.ts` or `src/app.tsx`. No command treats them as a server
+  entry, and `vertz build` rejects `src/app.tsx`. Use `src/server.ts`.
 </Warning>
 
 ## Project layout
