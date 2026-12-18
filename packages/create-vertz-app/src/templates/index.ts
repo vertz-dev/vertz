@@ -18,18 +18,19 @@ A TypeScript API built with [Vertz](https://vertz.dev).
 ## Development
 
 \`\`\`bash
-vtz install          # Install dependencies
-vertz dev            # Start dev server (API at http://localhost:3000/api)
-vertz build          # Production build
-vertz codegen        # Regenerate the typed SDK in .vertz/generated/
+npm install          # Install dependencies (or your package manager's equivalent)
+npm run dev          # Start dev server (API at http://localhost:3000/api)
+npm run build        # Production build
+npm start            # Serve the production build
+npm run codegen      # Regenerate the typed SDK in .vertz/generated/
 \`\`\`
 
 The dev server automatically runs codegen and migrations when files change.
 
 ## Project Layout
 
-- \`src/server.ts\` — the app: default-exports \`createServer({ entities, db })\`. Hosts (\`vertz dev\`, \`vertz build\`, Cloudflare) import it.
-- \`src/main.ts\` — custom host: imports the app and calls \`listen()\` (not needed for \`vertz dev\`)
+- \`src/server.ts\` — the app: default-exports \`createServer({ entities, db })\`. Hosts (\`npm run dev\`, \`npm start\`, Cloudflare) import it.
+- \`src/main.ts\` — custom host: imports the app and calls \`listen()\` (not needed for \`npm run dev\`)
 - \`src/schema.ts\` — tables (\`d.table()\`) and models (\`d.model()\`)
 - \`src/db.ts\` — database client (\`createDb()\`)
 - \`src/entities/\` — entities, one per \`.entity.ts\` file
@@ -45,7 +46,7 @@ The dev server automatically runs codegen and migrations when files change.
 ## Generated Artifacts
 
 Every entity gets REST endpoints under \`/api/<entity>\`, an OpenAPI 3.1 spec,
-and a fully typed TypeScript SDK generated at \`.vertz/generated/\` (\`vertz codegen\`).
+and a fully typed TypeScript SDK generated at \`.vertz/generated/\` (\`npm run codegen\`).
 API consumers should use the generated SDK instead of hand-written \`fetch()\` wrappers.
 
 ## Common Mistakes
@@ -166,7 +167,7 @@ Each entity automatically provides these operations:
 ## Server
 
 \`src/server.ts\` default-exports the app. It never calls \`listen()\` — the host
-(\`vertz dev\`, \`vertz build\`, Cloudflare, or the custom host in \`src/main.ts\`) serves it.
+(\`npm run dev\`, \`npm start\`, Cloudflare, or the custom host in \`src/main.ts\`) serves it.
 Register every entity here:
 
 \`\`\`ts
@@ -183,7 +184,7 @@ export default createServer({
 ## Auto-Generated SDK
 
 Entities and services generate a typed TypeScript SDK at \`.vertz/generated/\`
-(\`vertz codegen\`, also run automatically by \`vertz dev\`). Share it with API consumers:
+(\`npm run codegen\`, also run automatically by \`npm run dev\`). Share it with API consumers:
 
 \`\`\`ts
 // Entity CRUD — auto-generated from entity('posts', ...)

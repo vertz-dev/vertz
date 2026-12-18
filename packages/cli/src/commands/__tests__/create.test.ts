@@ -42,6 +42,28 @@ describe('createAction', () => {
     process.chdir(originalCwd);
   });
 
+  it('prints next steps that run through the package scripts', async () => {
+    const originalCwd = process.cwd();
+    process.chdir(testDir);
+
+    const logSpy = spyOn(console, 'log').mockImplementation(() => {}) as MockFunction<
+      (...args: unknown[]) => unknown
+    >;
+
+    try {
+      await createAction({ projectName: 'next-steps-app', version: '0.0.0' });
+
+      const lines = logSpy.mock.calls.map((call) => String(call[0]));
+      // @vertz/cli is a devDependency, so a bare `vertz` is not on PATH
+      expect(lines).toContain('  npm install');
+      expect(lines).toContain('  npm run dev');
+      expect(lines).not.toContain('  vertz dev');
+    } finally {
+      logSpy.mockRestore();
+      process.chdir(originalCwd);
+    }
+  });
+
   it('creates a new API Vertz project', async () => {
     const originalCwd = process.cwd();
 

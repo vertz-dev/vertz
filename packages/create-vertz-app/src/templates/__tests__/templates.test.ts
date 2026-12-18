@@ -225,12 +225,16 @@ describe('Feature: API-only starter templates', () => {
       expect(result).toContain('API');
     });
 
-    it('includes the vertz dev/build/codegen commands', () => {
+    it('runs dev/build/start/codegen through the package scripts', () => {
       const result = claudeMdTemplate('test-app');
-      expect(result).toContain('vertz dev');
-      expect(result).toContain('vertz build');
-      expect(result).toContain('vertz codegen');
-      expect(result).not.toMatch(/vtz (dev|build|codegen)/);
+      expect(result).toContain('npm run dev');
+      expect(result).toContain('npm run build');
+      expect(result).toContain('npm start');
+      expect(result).toContain('npm run codegen');
+      // @vertz/cli is a devDependency, so a bare `vertz` command is not on PATH
+      expect(result).not.toMatch(/^(vertz|vtz) (dev|build|start|codegen)/m);
+      expect(result).not.toMatch(/`(vertz|vtz) (dev|build|start|codegen)`/);
+      expect(result).not.toContain('vtz install');
     });
 
     it('points to docs.vertz.dev and .claude/rules/', () => {
@@ -270,8 +274,10 @@ describe('Feature: API-only starter templates', () => {
   });
 
   describe('apiDevelopmentRuleTemplate', () => {
-    it('refers to the vertz CLI commands, not vtz', () => {
-      expect(apiDevelopmentRuleTemplate()).not.toMatch(/vtz (dev|build|codegen)/);
+    it('refers to the package scripts, not a bare vertz/vtz command', () => {
+      const result = apiDevelopmentRuleTemplate();
+      expect(result).toContain('npm run codegen');
+      expect(result).not.toMatch(/`(vertz|vtz) (dev|build|start|codegen)`/);
     });
 
     it('does not show basePath in the createServer example', () => {

@@ -72,14 +72,19 @@ describe('Feature: create-vertz-app bin runs on Node', () => {
       },
     );
 
-    it.skipIf(!existsSync(DIST_PATH))('then prints `vertz dev` as the next step', async () => {
-      const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'vertz-cli-'));
-      tempDirs.push(tempDir);
+    it.skipIf(!existsSync(DIST_PATH))(
+      'then prints next steps that run through the package scripts',
+      async () => {
+        const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'vertz-cli-'));
+        tempDirs.push(tempDir);
 
-      const { stdout } = await runCli(['test-app'], tempDir);
+        const { stdout } = await runCli(['test-app'], tempDir);
 
-      expect(stdout).toContain('  vertz dev');
-      expect(stdout).not.toContain('vtz dev');
-    });
+        // @vertz/cli is a devDependency, so a bare `vertz` is not on PATH
+        expect(stdout).toContain('  npm install\n');
+        expect(stdout).toContain('  npm run dev\n');
+        expect(stdout).not.toContain('  vertz dev');
+      },
+    );
   });
 });
