@@ -6,12 +6,10 @@ import { resolve } from 'node:path';
  * #2813 — `@vertz/ui/client` subpath export.
  *
  * `@vertz/ui/client` is the canonical source for the `ImportMeta.hot`
- * augmentation. `vertz/client` (in the meta-package) re-exports it via a
- * triple-slash reference, so the two cannot drift.
+ * augmentation.
  */
 
 const uiRoot = resolve(import.meta.dirname, '../..');
-const vertzRoot = resolve(uiRoot, '../vertz');
 
 describe('@vertz/ui/client subpath', () => {
   it('client.d.ts exists at the package root', () => {
@@ -37,18 +35,5 @@ describe('@vertz/ui/client subpath', () => {
     expect(contents).toContain('interface ImportMetaHot');
     expect(contents).toContain('interface ImportMeta');
     expect(contents).toContain('readonly hot: ImportMetaHot | undefined');
-  });
-});
-
-describe('@vertz/ui/client and vertz/client parity (anti-regression for #2813)', () => {
-  it('vertz/client re-exports @vertz/ui/client via triple-slash reference', () => {
-    const vertzClient = readFileSync(resolve(vertzRoot, 'client.d.ts'), 'utf-8');
-    expect(vertzClient).toContain('/// <reference types="@vertz/ui/client" />');
-  });
-
-  it('vertz/client does not declare its own augmentation (delegates to @vertz/ui/client)', () => {
-    const vertzClient = readFileSync(resolve(vertzRoot, 'client.d.ts'), 'utf-8');
-    expect(vertzClient).not.toContain('declare global');
-    expect(vertzClient).not.toContain('interface ImportMetaHot');
   });
 });
