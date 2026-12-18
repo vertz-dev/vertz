@@ -1,6 +1,6 @@
-import { describe, expect, it, mock, spyOn } from '@vertz/test';
+import { describe, expect, it, mock, spyOn, vi } from '@vertz/test';
 import type { AppBuilder } from '@vertz/core';
-import { createHandler } from '../src/handler.js';
+import { createHandler, INIT_TIMEOUT_MS } from '../src/handler.js';
 
 function mockApp(handler?: (...args: unknown[]) => Promise<Response>): AppBuilder {
   return {
@@ -541,6 +541,104 @@ describe('Feature: createHandler initializes the app before serving', () => {
           }
         });
       });
+
+      describe('When the request that starts initialize() carries an ExecutionContext', () => {
+        it('Then hands the pending initialize() to ctx.waitUntil() once', async () => {
+          let release: () => void = () => {};
+          const initialize = mock(
+            () =>
+              new Promise<void>((resolve) => {
+                release = resolve;
+              }),
+          );
+          const waitUntil = mock();
+          const workerCtx = { waitUntil, passThroughOnException: () => {} } as ExecutionContext;
+          const worker = build(initializableApp(initialize));
+
+          const first = worker.fetch(new Request('https://example.com/api/a'), {}, workerCtx);
+          const second = worker.fetch(new Request('https://example.com/api/b'), {}, workerCtx);
+          await Promise.resolve();
+          release();
+          await Promise.all([first, second]);
+
+          expect(waitUntil).toHaveBeenCalledTimes(1);
+          expect(waitUntil.mock.calls[0][0]).toBeInstanceOf(Promise);
+        });
+      });
+
+      describe('When initialize() never settles', () => {
+        it('Then answers 500 after the init timeout, logs it, and retries on the next request', async () => {
+          const consoleErrorSpy = spyOn(console, 'error').mockImplementation(() => {});
+          vi.useFakeTimers();
+          try {
+            let attempts = 0;
+            const initialize = mock(() => {
+              attempts++;
+              return attempts === 1 ? new Promise<void>(() => {}) : Promise.resolve();
+            });
+            const worker = build(initializableApp(initialize));
+
+            const pending = worker.fetch(new Request('https://example.com/api/a'), {}, ctx);
+            for (let i = 0; i < 5; i++) await Promise.resolve();
+            vi.advanceTimersByTime(INIT_TIMEOUT_MS);
+            const timedOut = await pending;
+            const retried = await worker.fetch(new Request('https://example.com/api/a'), {}, ctx);
+
+            expect(timedOut.status).toBe(500);
+            expect(consoleErrorSpy).toHaveBeenCalledWith(
+              '[vertz] Failed to initialize the app:',
+              expect.any(Error),
+            );
+            const logged = consoleErrorSpy.mock.calls[0][1] as Error;
+            expect(logged.message).toContain('timed out');
+            expect(initialize).toHaveBeenCalledTimes(2);
+            expect(retried.status).toBe(200);
+          } finally {
+            vi.useRealTimers();
+            consoleErrorSpy.mockRestore();
+          }
+        });
+      });
     });
   }
+});
+
+describe('Feature: createHandler({ app }) survives an app factory that throws', () => {
+  describe('Given config.app(env) throws on the first request', () => {
+    describe('When requests arrive', () => {
+      it('Then answers a generic 500, logs the cause, and retries the factory next time', async () => {
+        const consoleErrorSpy = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+          const cause = new Error('missing binding: DB');
+          let calls = 0;
+          const factory = mock(() => {
+            calls++;
+            if (calls === 1) throw cause;
+            return mockApp();
+          });
+          const worker = createHandler({ app: factory });
+
+          const failed = await worker.fetch(
+            new Request('https://example.com/api/a'),
+            {},
+            {} as ExecutionContext,
+          );
+          const retried = await worker.fetch(
+            new Request('https://example.com/api/a'),
+            {},
+            {} as ExecutionContext,
+          );
+
+          expect(failed.status).toBe(500);
+          expect(await failed.text()).toBe('Internal Server Error');
+          expect(failed.headers.get('X-Content-Type-Options')).toBe('nosniff');
+          expect(consoleErrorSpy).toHaveBeenCalledWith('[vertz] Failed to create the app:', cause);
+          expect(factory).toHaveBeenCalledTimes(2);
+          expect(retried.status).toBe(200);
+        } finally {
+          consoleErrorSpy.mockRestore();
+        }
+      });
+    });
+  });
 });
