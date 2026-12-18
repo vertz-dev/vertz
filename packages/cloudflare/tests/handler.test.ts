@@ -460,3 +460,87 @@ describe('createHandler (config object)', () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// app.initialize() — auth tables etc. — once per isolate, before the first request
+// ---------------------------------------------------------------------------
+
+function initializableApp(initialize: () => Promise<void>): AppBuilder {
+  return {
+    handler: mock().mockResolvedValue(new Response('handler')),
+    initialize,
+  } as unknown as AppBuilder;
+}
+
+describe('Feature: createHandler initializes the app before serving', () => {
+  const ctx = {} as ExecutionContext;
+  const forms = [
+    ['createHandler(app)', (app: AppBuilder) => createHandler(app)],
+    ['createHandler({ app })', (app: AppBuilder) => createHandler({ app: () => app })],
+  ] as const;
+
+  for (const [name, build] of forms) {
+    describe(`Given ${name} with an app that exposes initialize()`, () => {
+      describe('When several requests arrive, the first while initialize() is pending', () => {
+        it('Then calls initialize() once and waits for it before handling', async () => {
+          const order: string[] = [];
+          let release: () => void = () => {};
+          const initialize = mock(
+            () =>
+              new Promise<void>((resolve) => {
+                release = () => {
+                  order.push('initialized');
+                  resolve();
+                };
+              }),
+          );
+          const app = initializableApp(initialize);
+          (app as { handler: unknown }).handler = async () => {
+            order.push('handled');
+            return new Response('ok');
+          };
+          const worker = build(app);
+
+          const first = worker.fetch(new Request('https://example.com/api/a'), {}, ctx);
+          const second = worker.fetch(new Request('https://example.com/api/b'), {}, ctx);
+          await Promise.resolve();
+          release();
+          await Promise.all([first, second]);
+          await worker.fetch(new Request('https://example.com/api/c'), {}, ctx);
+
+          expect(initialize).toHaveBeenCalledTimes(1);
+          expect(order).toEqual(['initialized', 'handled', 'handled', 'handled']);
+        });
+      });
+
+      describe('When initialize() fails on the first request', () => {
+        it('Then answers 500, logs the cause, and retries on the next request', async () => {
+          const consoleErrorSpy = spyOn(console, 'error').mockImplementation(() => {});
+          try {
+            const cause = new Error('no such table: auth_users');
+            let attempts = 0;
+            const initialize = mock(async () => {
+              attempts++;
+              if (attempts === 1) throw cause;
+            });
+            const worker = build(initializableApp(initialize));
+
+            const failed = await worker.fetch(new Request('https://example.com/api/a'), {}, ctx);
+            const retried = await worker.fetch(new Request('https://example.com/api/a'), {}, ctx);
+
+            expect(failed.status).toBe(500);
+            expect(await failed.text()).not.toContain('auth_users');
+            expect(consoleErrorSpy).toHaveBeenCalledWith(
+              '[vertz] Failed to initialize the app:',
+              cause,
+            );
+            expect(initialize).toHaveBeenCalledTimes(2);
+            expect(retried.status).toBe(200);
+          } finally {
+            consoleErrorSpy.mockRestore();
+          }
+        });
+      });
+    });
+  }
+});

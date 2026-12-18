@@ -74,3 +74,30 @@ describe('Feature: Cloudflare createHandler serves auth routes', () => {
     });
   });
 });
+
+describe('Feature: Cloudflare createHandler initializes the app (auth tables)', () => {
+  describe('Given a createServer() app with auth on a fresh database', () => {
+    describe('When the first request is a sign-up POST', () => {
+      it('then creates the auth tables first and answers 201', async () => {
+        const worker = createHandler({ app: () => createAppWithAuth() });
+
+        const response = await worker.fetch(
+          new Request('http://localhost/api/auth/signup', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Origin: 'http://localhost',
+              'X-VTZ-Request': '1',
+            },
+            body: JSON.stringify({ email: 'worker@example.com', password: 'password123' }),
+          }),
+          {},
+          ctx,
+        );
+
+        expect(response.status).toBe(201);
+        expect(response.headers.getSetCookie()).toHaveLength(2);
+      });
+    });
+  });
+});

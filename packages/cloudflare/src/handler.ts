@@ -96,6 +96,57 @@ function getApiHandler(app: AppBuilder): (request: Request) => Promise<Response>
   return app.handler;
 }
 
+/**
+ * Run `app.initialize()` (createServer({ auth }) creates its auth tables there) once per
+ * isolate, before the first request is handled. Concurrent first requests share the
+ * pending call; a failed call is not cached, so the next request retries it.
+ */
+function createInitializer(): (app: AppBuilder) => Promise<void> {
+  let pending: Promise<void> | null = null;
+  let done = false;
+
+  return (app) => {
+    if (done) return Promise.resolve();
+    const initialize = (app as { initialize?: unknown }).initialize;
+    if (typeof initialize !== 'function') {
+      done = true;
+      return Promise.resolve();
+    }
+    if (!pending) {
+      pending = Promise.resolve()
+        .then(() => (initialize as () => Promise<void>).call(app))
+        .then(
+          () => {
+            done = true;
+          },
+          (error: unknown) => {
+            pending = null;
+            throw error;
+          },
+        );
+    }
+    return pending;
+  };
+}
+
+function internalErrorResponse(): Response {
+  return new Response('Internal Server Error', { status: 500 });
+}
+
+/** Initialize the app, answering a 500 (with the cause logged) when that fails. */
+async function initializeOrFail(
+  initialize: (app: AppBuilder) => Promise<void>,
+  app: AppBuilder,
+): Promise<Response | null> {
+  try {
+    await initialize(app);
+    return null;
+  } catch (error) {
+    console.error('[vertz] Failed to initialize the app:', error);
+    return internalErrorResponse();
+  }
+}
+
 function notFoundResponse(): Response {
   return new Response(JSON.stringify({ error: { code: 'NotFound', message: 'Not Found' } }), {
     status: 404,
@@ -138,9 +189,12 @@ function createSimpleHandler(
   options?: CloudflareHandlerOptions,
 ): CloudflareWorkerModule {
   const handler = getApiHandler(app);
+  const initialize = createInitializer();
 
   return {
     async fetch(request: Request, _env: unknown, _ctx: ExecutionContext): Promise<Response> {
+      const initFailure = await initializeOrFail(initialize, app);
+      if (initFailure) return initFailure;
       if (options?.apiPrefix) {
         request = stripApiPrefix(request, options.apiPrefix);
       }
@@ -148,7 +202,7 @@ function createSimpleHandler(
         return await handler(request);
       } catch (error) {
         console.error('Unhandled error in worker:', error);
-        return new Response('Internal Server Error', { status: 500 });
+        return internalErrorResponse();
       }
     },
   };
@@ -158,6 +212,7 @@ function createConfigHandler(config: CloudflareHandlerConfig): CloudflareWorkerM
   const securityHeaders = config.securityHeaders !== false;
   let cachedApp: AppBuilder | null = null;
   let resolvedApiPrefix: string | null = null;
+  const initialize = createInitializer();
 
   function getApp(env: unknown): AppBuilder {
     if (!cachedApp) {
@@ -188,11 +243,14 @@ function createConfigHandler(config: CloudflareHandlerConfig): CloudflareWorkerM
         return applyHeaders(notFoundResponse());
       }
 
+      const initFailure = await initializeOrFail(initialize, app);
+      if (initFailure) return applyHeaders(initFailure);
+
       try {
         return applyHeaders(await getApiHandler(app)(request));
       } catch (error) {
         console.error('Unhandled error in worker:', error);
-        return applyHeaders(new Response('Internal Server Error', { status: 500 }));
+        return applyHeaders(internalErrorResponse());
       }
     },
   };
