@@ -90,7 +90,6 @@ describe('Feature: Unified request handler (requestHandler)', () => {
     function createTestServer() {
       const db = createMockDatabaseClient();
       return createServer({
-        basePath: '/',
         db,
         auth: authConfig,
         entities: [
@@ -193,7 +192,6 @@ describe('Feature: Unified request handler (requestHandler)', () => {
   describe('Given a createServer call without auth (plain AppBuilder)', () => {
     it('Then the return type does not include requestHandler', () => {
       const app = createServer({
-        basePath: '/',
         entities: [],
       });
       // @ts-expect-error — requestHandler does not exist on AppBuilder
@@ -205,7 +203,6 @@ describe('Feature: Unified request handler (requestHandler)', () => {
     it('Then creates server successfully with custom prefix (#2131)', () => {
       const db = createMockDatabaseClient();
       const app = createServer({
-        basePath: '/',
         apiPrefix: '/v1',
         db,
         auth: authConfig,

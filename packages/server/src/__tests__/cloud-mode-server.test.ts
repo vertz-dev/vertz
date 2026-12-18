@@ -34,7 +34,6 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('createServer (cloud mode)', () 
     entities?: unknown[];
   }): ServerInstance {
     return createServer({
-      basePath: '/',
       ...overrides,
       cloud: { projectId: 'proj_testcloud123' },
       entities: (overrides?.entities ?? [
@@ -202,7 +201,6 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('createServer (cloud mode)', () 
 
   it('accepts custom apiPrefix with cloud config (#2131)', () => {
     const app = createServer({
-      basePath: '/',
       apiPrefix: '/custom',
       cloud: { projectId: 'proj_test123' },
     });
@@ -214,7 +212,6 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('createServer (cloud mode)', () 
   it('throws when cloud projectId has invalid format', () => {
     expect(() =>
       createServer({
-        basePath: '/',
         cloud: { projectId: 'invalid-id' },
       }),
     ).toThrow(/Invalid projectId/);

@@ -54,3 +54,13 @@ describe('createServer db parameter type', () => {
     });
   });
 });
+
+describe('createServer config', () => {
+  it('rejects basePath (use apiPrefix to change the route prefix)', () => {
+    createServer({
+      entities: [],
+      // @ts-expect-error -- basePath was never read; apiPrefix sets the route prefix
+      basePath: '/api',
+    });
+  });
+});

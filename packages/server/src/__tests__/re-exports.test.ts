@@ -35,7 +35,7 @@ describe('@vertz/server re-exports', () => {
       warnMessage = msg;
     };
     try {
-      core.createApp({ basePath: '/' });
+      core.createApp({});
       expect(warnCalled).toBe(true);
       expect(warnMessage).toContain('deprecated');
     } finally {

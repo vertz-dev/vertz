@@ -160,6 +160,10 @@ describe('Feature: API-only starter templates', () => {
       expect(result).toContain('db,');
     });
 
+    it('does not set basePath (not a createServer option; routes live under /api)', () => {
+      expect(serverTemplate()).not.toContain('basePath');
+    });
+
     it('does not listen (the host decides how to serve it)', () => {
       const result = serverTemplate();
       expect(result).not.toContain('listen(');
@@ -264,6 +268,10 @@ describe('Feature: API-only starter templates', () => {
   });
 
   describe('apiDevelopmentRuleTemplate', () => {
+    it('does not show basePath in the createServer example', () => {
+      expect(apiDevelopmentRuleTemplate()).not.toContain('basePath');
+    });
+
     it('documents entity, table and model definitions', () => {
       const result = apiDevelopmentRuleTemplate();
       expect(result).toContain('entity(');

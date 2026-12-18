@@ -174,7 +174,6 @@ import { db } from './db';
 import { posts } from './entities/posts.entity';
 
 export default createServer({
-  basePath: '/api',
   entities: [posts],
   db,
 });
@@ -387,7 +386,6 @@ import { db } from './db';
 import { tasks } from './entities/tasks.entity';
 
 export default createServer({
-  basePath: '/api',
   entities: [tasks],
   db,
 });

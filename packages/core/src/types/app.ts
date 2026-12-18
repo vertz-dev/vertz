@@ -46,7 +46,6 @@ export interface EntityRouteEntry {
 }
 
 export interface AppConfig {
-  basePath?: string;
   version?: string;
   cors?: CorsConfig;
   /** Entity definitions for auto-CRUD route generation */

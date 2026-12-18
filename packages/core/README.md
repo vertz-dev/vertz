@@ -305,7 +305,7 @@ Creates a new application builder.
 **Parameters:**
 
 - `config: AppConfig` — App configuration
-  - `basePath?: string` — Base path prefix for all routes (e.g., `/api`)
+  - `apiPrefix?: string` — Prefix for entity, service and agent routes (default `/api`)
   - `cors?: CorsConfig` — CORS configuration
     - `origins?: boolean | string[]` — Allow all origins (`true`) or specific origins
     - `methods?: string[]` — Allowed HTTP methods
@@ -318,7 +318,6 @@ Creates a new application builder.
 
 ```typescript
 const app = createApp({
-  basePath: '/api',
   cors: {
     origins: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
@@ -571,7 +570,7 @@ interface HandlerCtx {
 
 ```typescript
 interface AppConfig {
-  basePath?: string; // Global path prefix (e.g., "/api")
+  apiPrefix?: string; // Prefix for entity, service and agent routes (default "/api")
   cors?: CorsConfig; // CORS settings
 }
 ```
