@@ -52,7 +52,6 @@
     "@astrojs/markdown-remark": "7.2.0",
     "@vitest/mocker": "^4.0.18",
     "esbuild": "0.27.3",
-    "happy-dom": "20.8.9",
     "rollup": "^4.59.0",
     "sharp": "0.34.5",
     "vite": "^7.3.1"
