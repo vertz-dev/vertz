@@ -94,7 +94,7 @@ export default pipe({
 
   workspace: {
     packages: ['packages/*', 'sites/landing'],
-    native: { root: 'native', members: ['vtz', 'vertz-compiler', 'vertz-compiler-core'] },
+    native: { root: 'native', members: ['vtz', 'vertz-compiler-core'] },
   },
 
   cache: {
