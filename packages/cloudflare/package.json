@@ -14,10 +14,6 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./image": {
-      "types": "./dist/image-optimizer.d.ts",
-      "import": "./dist/image-optimizer.js"
     }
   },
   "scripts": {
