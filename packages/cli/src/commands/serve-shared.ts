@@ -7,7 +7,12 @@
  * (no signal handlers, no console logging, no process.exit).
  */
 
-import { createServer, type Server } from 'node:http';
+import {
+  createServer,
+  type IncomingHttpHeaders,
+  type OutgoingHttpHeaders,
+  type Server,
+} from 'node:http';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { err, ok, type Result } from '@vertz/errors';
@@ -38,9 +43,132 @@ export function validateBuildOutputs(projectRoot: string): Result<void, Error> {
   return ok(undefined);
 }
 
+/** The parts of a node `IncomingMessage` the adapter reads. */
+export interface NodeRequestLike extends AsyncIterable<Uint8Array | string> {
+  url?: string;
+  method?: string;
+  headers: IncomingHttpHeaders;
+}
+
+/** The parts of a node `ServerResponse` the adapter writes. */
+export interface NodeResponseLike {
+  readonly headersSent: boolean;
+  writeHead(status: number, headers: OutgoingHttpHeaders): unknown;
+  write(chunk: Uint8Array): unknown;
+  end(chunk?: string): unknown;
+  destroy(error?: Error): unknown;
+}
+
+const VALID_HOST = /^[A-Za-z0-9.\-_~]+(?::\d{1,5})?$|^\[[0-9A-Fa-f:.]+\](?::\d{1,5})?$/;
+
+function firstHeaderValue(value: string | string[] | undefined): string | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return raw?.split(',')[0]?.trim() || undefined;
+}
+
+/**
+ * The public URL of a node request: host from the `Host` header (the bind address
+ * `fallbackHost` only when it is missing or malformed), scheme from the first
+ * `x-forwarded-proto` value (http otherwise). Auth's CSRF Origin check compares
+ * against this origin, so it must be the one the client sees.
+ */
+export function requestUrl(nodeReq: NodeRequestLike, fallbackHost: string): string {
+  const hostHeader = firstHeaderValue(nodeReq.headers.host);
+  const host = hostHeader && VALID_HOST.test(hostHeader) ? hostHeader : fallbackHost;
+  const forwardedProto = firstHeaderValue(nodeReq.headers['x-forwarded-proto'])?.toLowerCase();
+  const scheme = forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : 'http';
+  return `${scheme}://${host}${nodeReq.url ?? '/'}`;
+}
+
+/** Convert a node request into a web-standard Request. */
+export async function toWebRequest(
+  nodeReq: NodeRequestLike,
+  fallbackHost: string,
+): Promise<Request> {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(nodeReq.headers)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const v of value) headers.append(key, v);
+    } else {
+      headers.set(key, value);
+    }
+  }
+
+  const method = nodeReq.method ?? 'GET';
+  const hasBody = method !== 'GET' && method !== 'HEAD';
+  let body: ArrayBuffer | undefined;
+  if (hasBody) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of nodeReq) {
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : Buffer.from(chunk));
+    }
+    const buf = Buffer.concat(chunks);
+    body = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  }
+
+  return new Request(requestUrl(nodeReq, fallbackHost), { method, headers, body });
+}
+
+/**
+ * Convert web Headers into node outgoing headers. Every `Set-Cookie` is kept
+ * (as an array) instead of collapsing into the last one.
+ */
+export function toNodeHeaders(headers: Headers): OutgoingHttpHeaders {
+  const out: OutgoingHttpHeaders = {};
+  for (const [key, value] of headers) {
+    if (key === 'set-cookie') continue;
+    out[key] = value;
+  }
+  const cookies = headers.getSetCookie();
+  if (cookies.length > 0) out['set-cookie'] = cookies;
+  return out;
+}
+
+/** Write a web Response to a node response, streaming the body. */
+export async function writeWebResponse(
+  response: Response,
+  nodeRes: NodeResponseLike,
+): Promise<void> {
+  nodeRes.writeHead(response.status, toNodeHeaders(response.headers));
+  if (response.body) {
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      nodeRes.write(value);
+    }
+  }
+  nodeRes.end();
+}
+
+/**
+ * Build a node `request` listener that serves a web-standard fetch handler.
+ * `fallbackHost` returns `<bind address>:<listening port>` for requests without a Host.
+ */
+export function createNodeListener(
+  handler: FetchHandler,
+  fallbackHost: () => string,
+): (nodeReq: NodeRequestLike, nodeRes: NodeResponseLike) => Promise<void> {
+  return async (nodeReq, nodeRes) => {
+    try {
+      const request = await toWebRequest(nodeReq, fallbackHost());
+      await writeWebResponse(await handler(request), nodeRes);
+    } catch (error) {
+      console.error('[vertz] Failed to serve request:', error);
+      if (nodeRes.headersSent) {
+        // The status line is out; a 500 body would be appended to a partial response.
+        nodeRes.destroy(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+      nodeRes.writeHead(500, { 'Content-Type': 'text/plain' });
+      nodeRes.end('Internal Server Error');
+    }
+  };
+}
+
 /**
  * Create an HTTP server from a web-standard fetch handler.
- * Converts between node:http IncomingMessage/ServerResponse and Request/Response.
  */
 function startWebServer(
   port: number,
@@ -48,56 +176,17 @@ function startWebServer(
   handler: FetchHandler,
 ): Promise<{ port: number; stop(): void }> {
   return new Promise((resolvePromise) => {
-    const server: Server = createServer(async (nodeReq, nodeRes) => {
-      try {
-        const url = `http://${hostname}:${port}${nodeReq.url ?? '/'}`;
-        const headers = new Headers();
-        for (const [key, value] of Object.entries(nodeReq.headers)) {
-          if (value) {
-            if (Array.isArray(value)) {
-              for (const v of value) headers.append(key, v);
-            } else {
-              headers.set(key, value);
-            }
-          }
-        }
-
-        const method = nodeReq.method ?? 'GET';
-        const hasBody = method !== 'GET' && method !== 'HEAD';
-        let bodyArrayBuffer: ArrayBuffer | undefined;
-        if (hasBody) {
-          const chunks: Buffer[] = [];
-          for await (const chunk of nodeReq) {
-            chunks.push(chunk as Buffer);
-          }
-          const buf = Buffer.concat(chunks);
-          bodyArrayBuffer = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-        }
-
-        const request = new Request(url, {
-          method,
-          headers,
-          body: hasBody ? bodyArrayBuffer : undefined,
-        });
-
-        const response = await handler(request);
-
-        nodeRes.writeHead(response.status, Object.fromEntries(response.headers));
-        const respBody = await response.arrayBuffer();
-        nodeRes.end(Buffer.from(respBody));
-      } catch (error) {
-        console.error('[vertz] Failed to serve request:', error);
-        if (!nodeRes.headersSent) nodeRes.writeHead(500, { 'Content-Type': 'text/plain' });
-        nodeRes.end('Internal Server Error');
-      }
-    });
+    let listeningPort = port;
+    const server: Server = createServer(
+      createNodeListener(handler, () => `${hostname}:${listeningPort}`),
+    );
 
     server.listen(port, hostname, () => {
       const addr = server.address();
-      const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+      listeningPort = typeof addr === 'object' && addr ? addr.port : port;
 
       resolvePromise({
-        port: actualPort,
+        port: listeningPort,
         stop() {
           server.close();
         },
@@ -143,6 +232,22 @@ export function resolveApiHandler(mod: { default?: unknown }): Result<FetchHandl
 }
 
 /**
+ * Run the app's one-time setup (`createServer({ auth })` exposes `initialize()`, which
+ * creates the auth tables) before it serves its first request.
+ */
+export async function initializeApp(mod: { default?: unknown }): Promise<Result<void, Error>> {
+  const app = mod.default as { initialize?: unknown } | undefined;
+  if (typeof app?.initialize !== 'function') return ok(undefined);
+  try {
+    await (app.initialize as () => Promise<void>).call(app);
+    return ok(undefined);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return err(new Error(`Failed to initialize the app: ${message}`, { cause: error }));
+  }
+}
+
+/**
  * Serve an API-only app. Returns server instance — caller handles logging and signals.
  */
 export async function serveApiOnly(options: ServeOptions): Promise<Result<ServeResult, Error>> {
@@ -163,6 +268,9 @@ export async function serveApiOnly(options: ServeOptions): Promise<Result<ServeR
 
   const handler = resolveApiHandler(mod);
   if (!handler.ok) return handler;
+
+  const initialized = await initializeApp(mod);
+  if (!initialized.ok) return initialized;
 
   const server = await startWebServer(port, host, withErrorLogging(handler.data));
 
