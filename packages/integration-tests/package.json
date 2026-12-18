@@ -10,6 +10,7 @@
   "type": "module",
   "scripts": {
     "test": "vtz test --timeout 120000",
+    "test:integration": "VERTZ_TEST_INTEGRATION=1 vtz test src/__tests__/e2e-listen.local.ts",
     "test:bun": "RUNTIME=bun vtz test",
     "test:node": "RUNTIME=node vtz test",
     "test:deno": "RUNTIME=deno vtz test",
