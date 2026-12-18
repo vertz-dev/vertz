@@ -38,7 +38,14 @@ const CI_PACKAGES = [
 // Packages excluded from tests (but still build + typecheck)
 const TEST_EXCLUDED = ['@vertz/ui-primitives'];
 
-const TEST_PACKAGES = CI_PACKAGES.filter((p) => !TEST_EXCLUDED.includes(p));
+// Packages that only run tests: they have no build script (create-vertz ships its bin
+// as plain JS; integration-tests is private and test-only).
+const TEST_ONLY_PACKAGES = ['create-vertz', '@vertz/integration-tests'];
+
+const TEST_PACKAGES = [
+  ...CI_PACKAGES.filter((p) => !TEST_EXCLUDED.includes(p)),
+  ...TEST_ONLY_PACKAGES,
+];
 
 export default pipe({
   tasks: {
@@ -66,7 +73,15 @@ export default pipe({
       env: { DATABASE_TEST_URL: process.env.DATABASE_TEST_URL ?? '' },
       timeout: 120_000,
       cache: {
-        inputs: ['src/**', '__tests__/**', 'tests/**', 'package.json', 'tsconfig.json', 'bunfig.toml'],
+        inputs: [
+          'src/**',
+          'bin/**',
+          '__tests__/**',
+          'tests/**',
+          'package.json',
+          'tsconfig.json',
+          'bunfig.toml',
+        ],
         outputs: [],
       },
     },
@@ -79,7 +94,7 @@ export default pipe({
       filter: CI_PACKAGES,
     },
 
-    // Test only (excludes ui-primitives which hangs)
+    // Test only (excludes ui-primitives which hangs; adds test-only packages)
     test: {
       run: ['test'],
       filter: TEST_PACKAGES,

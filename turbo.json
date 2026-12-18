@@ -15,6 +15,7 @@
       "env": ["DATABASE_TEST_URL"],
       "inputs": [
         "src/**",
+        "bin/**",
         "__tests__/**",
         "tests/**",
         "package.json",
