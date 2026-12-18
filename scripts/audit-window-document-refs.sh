@@ -31,74 +31,15 @@
 set -euo pipefail
 
 PACKAGES=(
-  "packages/ui/src"
   "packages/server/src"
   "packages/agents/src"
   "packages/codegen/src"
-  "packages/ui-server/src"
 )
 
-# Allowlist — files that currently reference DOM globals in non-comment code.
-# Each entry is a file that renders safely either because it gates access with
-# `typeof window !== 'undefined'` or because it only runs in a browser context
-# (mount paths, hydration entrypoints, dev/test utilities).
-ALLOWLIST=(
-  # Server-side (SSR / access bootstrap — set up DOM globals during SSR)
-  "packages/ui-server/src/build-plugin/state-inspector.ts"
-  "packages/ui-server/src/dom-shim/index.ts"
-  "packages/ui-server/src/node-handler.ts"
-  "packages/ui-server/src/ssr-access-set.ts"
-  "packages/ui-server/src/ssr-handler.ts"
-  "packages/ui-server/src/ssr-html.ts"
-  "packages/ui-server/src/ssr-progressive-response.ts"
-  "packages/ui-server/src/ssr-session.ts"
-  "packages/ui-server/src/ssr-single-pass.ts"
-  "packages/ui-server/src/ssr-streaming-runtime.ts"
-  "packages/ui-server/src/template-chunk.ts"
-  "packages/ui-server/src/template-inject.ts"
-
-  # @vertz/ui — auth/session/access (typeof-guarded or client-only)
-  "packages/ui/src/auth/access-event-client.ts"
-  "packages/ui/src/auth/auth-context.ts"
-  "packages/ui/src/auth/create-access-provider.ts"
-  "packages/ui/src/auth/token-refresh.ts"
-
-  # @vertz/ui — component / rendering (client-only execution paths)
-  "packages/ui/src/component/children.ts"
-  "packages/ui/src/component/context.ts"
-  "packages/ui/src/component/default-error-fallback.ts"
-  "packages/ui/src/component/presence.ts"
-  "packages/ui/src/css/css.ts"
-  "packages/ui/src/dialog/dialog-stack.ts"
-  "packages/ui/src/dom/dom-adapter.ts"
-  "packages/ui/src/dom/element.ts"
-  "packages/ui/src/dom/list-value.ts"
-  "packages/ui/src/format/relative-time-component.ts"
-  "packages/ui/src/hydrate/hydrate.ts"
-  "packages/ui/src/hydrate/hydration-context.ts"
-  "packages/ui/src/hydrate/island-hydrate.ts"
-  "packages/ui/src/image/image.ts"
-  "packages/ui/src/island/island.ts"
-  "packages/ui/src/jsx-runtime.ts"
-  "packages/ui/src/jsx-runtime/index.ts"
-  "packages/ui/src/mount.ts"
-  "packages/ui/src/ssr/ssr-render-context.ts"
-
-  # @vertz/ui — query / router (typeof-guarded)
-  "packages/ui/src/query/query.ts"
-  "packages/ui/src/query/ssr-hydration.ts"
-  "packages/ui/src/router/link.ts"
-  "packages/ui/src/router/navigate.ts"
-  "packages/ui/src/router/reactive-search-params.ts"
-  "packages/ui/src/router/server-nav.ts"
-  "packages/ui/src/router/view-transitions.ts"
-
-  # @vertz/ui — test utilities (never imported by server handlers)
-  "packages/ui/src/test/interactions.ts"
-  "packages/ui/src/test/queries.ts"
-  "packages/ui/src/test/render-test.ts"
-  "packages/ui/src/test/test-router.ts"
-)
+# Allowlist — files that reference DOM globals in non-comment code. Each entry
+# must gate access with `typeof window !== 'undefined'` or only run in a
+# browser context. Empty since the UI packages were removed.
+ALLOWLIST=()
 
 # Matches:
 #   - Dotted access:  foo.window.bar, document.body, !location, history.back()

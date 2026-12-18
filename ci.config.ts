@@ -13,7 +13,6 @@ const CI_PACKAGES = [
   '@vertz/core',
   '@vertz/create-vertz-app',
   '@vertz/db',
-  '@vertz/desktop',
   '@vertz/errors',
   '@vertz/fetch',
   '@vertz/openapi',
@@ -22,8 +21,6 @@ const CI_PACKAGES = [
   '@vertz/sqlite',
   '@vertz/test',
   '@vertz/testing',
-  '@vertz/ui',
-  '@vertz/ui-server',
   'vertz',
   // sites/landing — the vertz.dev Astro site (fast, no secrets; built so it can't rot)
   '@vertz/landing-astro',

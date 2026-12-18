@@ -64,34 +64,9 @@ const PACKAGES: { name: string; singleImport: string; distEntry: string }[] = [
     distEntry: 'packages/core/dist/index.js',
   },
   {
-    name: '@vertz/ui-primitives',
-    singleImport: `import { Button } from '@vertz/ui-primitives'; console.log(Button);`,
-    distEntry: 'packages/ui-primitives/dist/index.js',
-  },
-  {
     name: '@vertz/fetch',
     singleImport: `import { FetchError } from '@vertz/fetch'; console.log(FetchError);`,
     distEntry: 'packages/fetch/dist/index.js',
-  },
-  {
-    name: '@vertz/ui',
-    singleImport: `import { ref } from '@vertz/ui'; console.log(ref);`,
-    distEntry: 'packages/ui/dist/index.js',
-  },
-  {
-    name: '@vertz/icons',
-    singleImport: `import { MoonIcon } from '@vertz/icons'; console.log(MoonIcon);`,
-    distEntry: 'packages/icons/dist/index.js',
-  },
-  {
-    name: '@vertz/theme-shadcn',
-    singleImport: `import { configureThemeBase } from '@vertz/theme-shadcn/base'; console.log(configureThemeBase);`,
-    distEntry: 'packages/theme-shadcn/dist/index.js',
-  },
-  {
-    name: '@vertz/ui/components',
-    singleImport: `import { Button } from '@vertz/ui/components'; console.log(Button);`,
-    distEntry: 'packages/ui/dist/components/index.js',
   },
 ];
 
@@ -101,13 +76,10 @@ const PACKAGES: { name: string; singleImport: string; distEntry: string }[] = [
  */
 const MAX_RATIO = 0.5;
 
-/** Subpath aliases for packages that use conditional exports (e.g. @vertz/ui/internals). */
+/** Subpath aliases for packages that use conditional exports (e.g. @vertz/core/internals). */
 const SUBPATH_ALIASES: Record<string, string> = {
-  '@vertz/ui/internals': 'packages/ui/dist/internals.js',
   '@vertz/core/internals': 'packages/core/dist/internals.js',
   '@vertz/db/sql': 'packages/db/dist/sql/index.js',
-  '@vertz/theme-shadcn/base': 'packages/theme-shadcn/dist/base.js',
-  '@vertz/ui/components': 'packages/ui/dist/components/index.js',
 };
 
 const aliases: Record<string, string> = {
@@ -180,20 +152,4 @@ describe('tree-shaking', () => {
       ).toBeLessThan(MAX_RATIO);
     });
   }
-});
-
-describe('tree-shaking warnings', () => {
-  it('@vertz/ui-primitives — single import builds without ignored-bare-import warnings', async () => {
-    const pkg = PACKAGES.find((p) => p.name === '@vertz/ui-primitives');
-    if (!pkg) throw new Error('missing @vertz/ui-primitives in PACKAGES');
-    const safeName = pkg.name.replace(/[/@]/g, '_');
-    const { warnings } = await bundleWithWarnings(pkg.singleImport, `warn-${safeName}`);
-
-    const bareImportWarnings = warnings.filter((w) => w.id === 'ignored-bare-import');
-
-    expect(
-      bareImportWarnings,
-      `Expected no ignored-bare-import warnings but got ${bareImportWarnings.length}`,
-    ).toHaveLength(0);
-  });
 });

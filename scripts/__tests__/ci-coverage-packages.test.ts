@@ -26,7 +26,6 @@ function missingPackageDirs(packageNames: string[]): string[] {
  * Every entry needs a reason; anything else with tests must run in CI.
  */
 const CI_TEST_EXCLUSIONS: Record<string, string> = {
-  '@vertz/og': 'docs-only package (OG image generation for the docs site)',
   '@vertz/build': 'two DTS tests fail on main; built by a dedicated CI step',
 };
 
