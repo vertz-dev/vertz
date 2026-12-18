@@ -137,11 +137,6 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('createServer (cloud mode)', () 
     );
   });
 
-  it('resolveSessionForSSR is defined', () => {
-    const app = createCloudServer();
-    expect(app.auth.resolveSessionForSSR).toBeTypeOf('function');
-  });
-
   describe('Cloud requestHandler routing', () => {
     it('routes non-auth requests to entity handler', async () => {
       const app = createCloudServer();

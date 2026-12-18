@@ -88,7 +88,6 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('createServer — cloud mode bra
       expect(server).toBeDefined();
       expect(server.auth).toBeDefined();
       expect(typeof server.auth.handler).toBe('function');
-      expect(typeof server.auth.resolveSessionForSSR).toBe('function');
       expect(typeof server.requestHandler).toBe('function');
     });
 
@@ -130,52 +129,6 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('createServer — cloud mode bra
       const cookies = res.headers.getSetCookie();
       const sidCookie = cookies.find((c) => c.startsWith('vertz.sid='));
       expect(sidCookie).toBeTruthy();
-    });
-
-    it('then resolveSessionForSSR verifies JWT via cloud JWKS', async () => {
-      process.env.VERTZ_CLOUD_TOKEN = 'vtk_ci_token';
-
-      const server = createServer({
-        cloud: { projectId: 'proj_cstest', cloudBaseUrl },
-      });
-
-      // Sign a JWT as if the cloud issued it
-      const jwt = await new jose.SignJWT({
-        sub: 'user_ssr',
-        email: 'ssr@example.com',
-        role: 'admin',
-        jti: 'jwt_ssr',
-        sid: 'sess_ssr',
-      })
-        .setProtectedHeader({ alg: 'RS256', kid })
-        .setIssuedAt()
-        .setExpirationTime('1h')
-        .setIssuer(cloudBaseUrl)
-        .setAudience('proj_cstest')
-        .sign(privateKey);
-
-      const req = new Request('http://localhost/page', {
-        headers: { Cookie: `vertz.sid=${jwt}` },
-      });
-
-      const result = await server.auth.resolveSessionForSSR(req);
-      expect(result).not.toBeNull();
-      expect(result!.session.user.id).toBe('user_ssr');
-      expect(result!.session.user.email).toBe('ssr@example.com');
-      expect(result!.session.user.role).toBe('admin');
-      expect(result!.session.expiresAt).toBeGreaterThan(Date.now());
-    });
-
-    it('then resolveSessionForSSR returns null for missing cookie', async () => {
-      process.env.VERTZ_CLOUD_TOKEN = 'vtk_ci_token';
-
-      const server = createServer({
-        cloud: { projectId: 'proj_cstest', cloudBaseUrl },
-      });
-
-      const req = new Request('http://localhost/page');
-      const result = await server.auth.resolveSessionForSSR(req);
-      expect(result).toBeNull();
     });
 
     it('then does NOT require clientId/clientSecret on providers', () => {

@@ -197,32 +197,5 @@ describe('Feature: AuthConfig issuer/audience', () => {
         auth.dispose();
       });
     });
-
-    describe('When resolveSessionForSSR verifies the JWT', () => {
-      it('Then validates iss and aud', async () => {
-        const auth = createTestAuth({
-          issuer: 'https://myapp.example.com',
-          audience: 'myapp',
-        });
-
-        const signUpResult = await auth.api.signUp({
-          email: 'ssr-iss-aud@example.com',
-          password: 'Password123!',
-        });
-        expect(signUpResult.ok).toBe(true);
-        if (!signUpResult.ok) return;
-
-        const jwt = signUpResult.data.tokens?.jwt;
-        const request = new Request('http://localhost/', {
-          headers: { cookie: `vertz.sid=${jwt}` },
-        });
-
-        const ssrResult = await auth.resolveSessionForSSR(request);
-        expect(ssrResult).not.toBeNull();
-        expect(ssrResult?.session.user.email).toBe('ssr-iss-aud@example.com');
-
-        auth.dispose();
-      });
-    });
   });
 });

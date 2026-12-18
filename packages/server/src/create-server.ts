@@ -10,7 +10,6 @@ import {
   type ModelEntry,
 } from '@vertz/db';
 import { initializeAuthTables, validateAuthModels } from './auth/auth-tables';
-import { createCloudJWTVerifier } from './auth/cloud-jwt-verifier';
 import { createAuthProxy } from './auth/cloud-proxy';
 import { resolveCloudAuthContext, validateProjectId } from './auth/cloud-startup';
 import { DbClosureStore } from './auth/db-closure-store';
@@ -20,8 +19,6 @@ import { DbSessionStore } from './auth/db-session-store';
 import type { AuthDbClient } from './auth/db-types';
 import { DbUserStore } from './auth/db-user-store';
 import { createAuth } from './auth/index';
-import { createJWKSClient } from './auth/jwks-client';
-import { resolveSessionForSSR as createSSRResolver } from './auth/resolve-session-for-ssr';
 import { createAuthSessionMiddleware } from './auth/session-middleware';
 import type { AuthConfig, AuthInstance } from './auth/types';
 import type { DomainDefinition } from './domain/types';
@@ -712,20 +709,7 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
     const authContext = resolveCloudAuthContext({ projectId });
     console.info(`[vertz] Cloud auth resolved: source=${authContext.source}, project=${projectId}`);
 
-    // 3. Create JWKS client
-    const jwksClient = createJWKSClient({
-      url: `${cloudBaseUrl}/auth/${projectId}/.well-known/jwks.json`,
-    });
-
-    // 4. Create cloud JWT verifier
-    // TODO(#1783): Forward algorithm from cloud config when Vertz Cloud migrates to ES256
-    const cloudVerifier = createCloudJWTVerifier({
-      jwksClient,
-      issuer: cloudBaseUrl,
-      audience: projectId,
-    });
-
-    // 5. Create auth proxy — wire authPrefix from resolved apiPrefix (#2131)
+    // 3. Create auth proxy — wire authPrefix from resolved apiPrefix (#2131)
     const cloudProxy = createAuthProxy({
       projectId,
       cloudBaseUrl,
@@ -733,7 +717,7 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
       authPrefix: `${apiPrefix}/auth`,
     });
 
-    // 6. Build cloud auth instance — bypasses createAuth() entirely
+    // 4. Build cloud auth instance — bypasses createAuth() entirely
     const cloudError = (method: string) =>
       new Error(
         `auth.api.${method}() is not available in cloud mode. ` +
@@ -771,18 +755,14 @@ export function createServer(config: ServerConfig): ServerApp | ServerInstance {
       middleware() {
         throw new Error(
           'auth.middleware() is not available in cloud mode. ' +
-            'Use auth.resolveSessionForSSR() for session resolution.',
+            `Sessions are handled by the cloud proxy via ${apiPrefix}/auth/* routes.`,
         );
       },
       initialize: async () => {},
       dispose: () => {},
-      resolveSessionForSSR: createSSRResolver({
-        cloudVerifier,
-        cookieName: 'vertz.sid',
-      }),
     };
 
-    // 7. Build ServerInstance
+    // 5. Build ServerInstance
     const authPrefix = `${apiPrefix}/auth`;
     const authPrefixSlash = `${authPrefix}/`;
 
