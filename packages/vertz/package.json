@@ -24,8 +24,7 @@
     "directory": "packages/vertz"
   },
   "files": [
-    "dist",
-    "client.d.ts"
+    "dist"
   ],
   "type": "module",
   "sideEffects": false,
