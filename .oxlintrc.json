@@ -8,7 +8,7 @@
     "nursery": "off",
     "restriction": "off"
   },
-  "plugins": ["typescript", "react", "jsx-a11y", "import", "unicorn"],
+  "plugins": ["typescript", "import", "unicorn"],
   "jsPlugins": ["./oxlint-plugins/vertz-rules.js"],
   "rules": {
     "typescript/no-explicit-any": "error",
@@ -20,10 +20,6 @@
         "ts-nocheck": false
       }
     ],
-    "react/react-in-jsx-scope": "off",
-    "react/jsx-key": "off",
-    "react/no-children-prop": "off",
-    "react/style-prop-object": "off",
     "eslint/no-unused-vars": "off",
     "eslint/no-unused-expressions": "off",
     "eslint/no-shadow": "off",
@@ -54,7 +50,7 @@
   },
   "overrides": [
     {
-      "files": ["**/__tests__/**/*.{ts,tsx}", "**/*.test.{ts,tsx}", "**/*.test-d.{ts,tsx}"],
+      "files": ["**/__tests__/**/*.ts", "**/*.test.ts", "**/*.test-d.ts"],
       "rules": {
         "typescript/no-explicit-any": "off"
       }
