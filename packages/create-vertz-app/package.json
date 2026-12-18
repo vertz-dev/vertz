@@ -9,7 +9,7 @@
     "directory": "packages/create-vertz-app"
   },
   "bin": {
-    "create-vertz-app": "./bin/create-vertz-app.ts"
+    "create-vertz-app": "./bin/create-vertz-app.js"
   },
   "files": [
     "dist",
@@ -29,7 +29,7 @@
     "provenance": true
   },
   "scripts": {
-    "build": "tsc",
+    "build": "rm -rf dist && tsc",
     "typecheck": "tsgo --noEmit",
     "test": "vtz test"
   },

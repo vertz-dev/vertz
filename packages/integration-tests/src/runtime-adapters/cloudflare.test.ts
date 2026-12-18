@@ -14,16 +14,6 @@ describe('vertz/cloudflare meta-package smoke', () => {
     const metaPkg = await import('vertz/cloudflare');
     expect(typeof metaPkg.createHandler).toBe('function');
   });
-
-  it('vertz/cloudflare exports generateNonce as a function', async () => {
-    const metaPkg = await import('vertz/cloudflare');
-    expect(typeof metaPkg.generateNonce).toBe('function');
-  });
-
-  it('vertz/cloudflare exports generateHTMLTemplate as a function', async () => {
-    const metaPkg = await import('vertz/cloudflare');
-    expect(typeof metaPkg.generateHTMLTemplate).toBe('function');
-  });
 });
 
 describe('invalid RUNTIME rejection', () => {

@@ -8,22 +8,21 @@
     "packages/ui-server/e2e/fixture",
     "native/vertz-compiler",
     "examples/*",
-    "sites/*",
-    "benchmarks/vertz"
+    "sites/*"
   ],
   "scripts": {
-    "build": "turbo run build --filter='!@vertz-examples/*' --filter='!entity-todo-example' --filter='!@vertz/landing-nextjs' --filter='!@vertz/landing-nextjs-vercel' --filter='!@vertz-benchmarks/*'",
+    "build": "turbo run build",
     "changeset": "changeset",
     "changeset:publish": "vtz run build && bash scripts/publish.sh",
     "changeset:version": "changeset version",
-    "ci": "turbo run lint build typecheck test --filter='!@vertz-examples/*' --filter='!entity-todo-example' --filter='!@vertz/landing-nextjs' --filter='!@vertz/landing-nextjs-vercel' --filter='!@vertz/landing' --filter='!@vertz/component-docs' --filter='!@vertz/site' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!@vertz-benchmarks/*' --filter='!contacts-api-example' --filter='!create-vertz' --filter='!landing' --filter='!@vertz/dev-orchestrator'",
-    "ci:affected": "turbo run lint build typecheck test --filter=...[origin/main] --filter='!@vertz-examples/*' --filter='!entity-todo-example' --filter='!@vertz/landing-nextjs' --filter='!@vertz/landing-nextjs-vercel' --filter='!@vertz/landing' --filter='!@vertz/component-docs' --filter='!@vertz/site' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!@vertz-benchmarks/*' --filter='!contacts-api-example' --filter='!create-vertz' --filter='!landing' --filter='!@vertz/dev-orchestrator'",
-    "ci:build-typecheck": "turbo run build typecheck --filter='!@vertz-examples/*' --filter='!entity-todo-example' --filter='!@vertz/landing-nextjs' --filter='!@vertz/landing-nextjs-vercel' --filter='!@vertz/landing' --filter='!@vertz/component-docs' --filter='!@vertz/site' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!@vertz-benchmarks/*' --filter='!contacts-api-example' --filter='!create-vertz' --filter='!landing' --filter='!@vertz/integration-tests' --filter='!@vertz/dev-orchestrator'",
-    "ci:build-typecheck:affected": "turbo run build typecheck --filter=...[origin/main] --filter='!@vertz-examples/*' --filter='!entity-todo-example' --filter='!@vertz/landing-nextjs' --filter='!@vertz/landing-nextjs-vercel' --filter='!@vertz/landing' --filter='!@vertz/component-docs' --filter='!@vertz/site' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!@vertz-benchmarks/*' --filter='!contacts-api-example' --filter='!create-vertz' --filter='!landing' --filter='!@vertz/integration-tests' --filter='!@vertz/dev-orchestrator'",
-    "ci:core": "turbo run build typecheck test --filter='!@vertz-examples/*' --filter='!entity-todo-example' --filter='!@vertz/landing-nextjs' --filter='!@vertz/landing-nextjs-vercel' --filter='!@vertz/landing' --filter='!@vertz/component-docs' --filter='!@vertz/site' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!@vertz-benchmarks/*' --filter='!contacts-api-example' --filter='!create-vertz' --filter='!landing' --filter='!@vertz/dev-orchestrator'",
-    "ci:core:affected": "turbo run build typecheck test --filter=...[origin/main] --filter='!@vertz-examples/*' --filter='!entity-todo-example' --filter='!@vertz/landing-nextjs' --filter='!@vertz/landing-nextjs-vercel' --filter='!@vertz/landing' --filter='!@vertz/component-docs' --filter='!@vertz/site' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!@vertz-benchmarks/*' --filter='!contacts-api-example' --filter='!create-vertz' --filter='!landing' --filter='!@vertz/dev-orchestrator'",
-    "ci:test": "turbo run test --filter='!@vertz-examples/*' --filter='!entity-todo-example' --filter='!@vertz/landing-nextjs' --filter='!@vertz/landing-nextjs-vercel' --filter='!@vertz/landing' --filter='!@vertz/component-docs' --filter='!@vertz/site' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!@vertz-benchmarks/*' --filter='!contacts-api-example' --filter='!create-vertz' --filter='!landing' --filter='!@vertz/ui-primitives' --filter='!@vertz/dev-orchestrator'",
-    "ci:test:affected": "turbo run test --filter=...[origin/main] --filter='!@vertz-examples/*' --filter='!entity-todo-example' --filter='!@vertz/landing-nextjs' --filter='!@vertz/landing-nextjs-vercel' --filter='!@vertz/landing' --filter='!@vertz/component-docs' --filter='!@vertz/site' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!@vertz-benchmarks/*' --filter='!contacts-api-example' --filter='!create-vertz' --filter='!landing' --filter='!@vertz/ui-primitives' --filter='!@vertz/dev-orchestrator'",
+    "ci": "turbo run lint build typecheck test --filter='!@vertz/landing' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!contacts-api-example' --filter='!landing'",
+    "ci:affected": "turbo run lint build typecheck test --filter=...[origin/main] --filter='!@vertz/landing' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!contacts-api-example' --filter='!landing'",
+    "ci:build-typecheck": "turbo run build typecheck --filter='!@vertz/landing' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!contacts-api-example' --filter='!create-vertz' --filter='!landing' --filter='!@vertz/integration-tests'",
+    "ci:build-typecheck:affected": "turbo run build typecheck --filter=...[origin/main] --filter='!@vertz/landing' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!contacts-api-example' --filter='!create-vertz' --filter='!landing' --filter='!@vertz/integration-tests'",
+    "ci:core": "turbo run build typecheck test --filter='!@vertz/landing' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!contacts-api-example' --filter='!landing'",
+    "ci:core:affected": "turbo run build typecheck test --filter=...[origin/main] --filter='!@vertz/landing' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!contacts-api-example' --filter='!landing'",
+    "ci:test": "turbo run test --filter='!@vertz/landing' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!contacts-api-example' --filter='!landing' --filter='!@vertz/ui-primitives'",
+    "ci:test:affected": "turbo run test --filter=...[origin/main] --filter='!@vertz/landing' --filter='!@vertz/og' --filter='!@vertz/mint-docs' --filter='!contacts-api-example' --filter='!landing' --filter='!@vertz/ui-primitives'",
     "format": "oxfmt --check packages/",
     "format:fix": "oxfmt packages/",
     "lint": "oxlint packages/",
@@ -51,9 +50,13 @@
     "vitest": "^4.0.18"
   },
   "overrides": {
+    "@astrojs/internal-helpers": "0.10.0",
+    "@astrojs/markdown-remark": "7.2.0",
     "@vitest/mocker": "^4.0.18",
     "esbuild": "0.27.3",
+    "happy-dom": "20.8.9",
     "rollup": "^4.59.0",
+    "sharp": "0.34.5",
     "vite": "^7.3.1"
   }
 }

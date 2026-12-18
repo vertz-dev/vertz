@@ -1,8 +1,8 @@
 import { createInterface } from 'node:readline';
 import type { CliOptions, ScaffoldOptions, TemplateType } from './types.js';
 
-const VALID_TEMPLATES: TemplateType[] = ['hello-world', 'todo-app', 'landing-page'];
-const DEFAULT_TEMPLATE: TemplateType = 'todo-app';
+const VALID_TEMPLATES: TemplateType[] = ['api'];
+const DEFAULT_TEMPLATE: TemplateType = 'api';
 
 /**
  * Error thrown in CI mode when project name is required but not provided

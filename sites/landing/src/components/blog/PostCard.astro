@@ -1,0 +1,94 @@
+---
+import type { PostMeta } from '../../lib/blog';
+import { formatDate } from '../../lib/site';
+
+interface Props {
+  meta: PostMeta;
+}
+
+const { meta } = Astro.props;
+const initial = meta.title.trim().charAt(0).toUpperCase() || '✱';
+---
+
+<a href={`/blog/${meta.slug}`} class="card" data-tags={meta.tags.join(' ')}>
+  <div class="cover-wrap">
+    {
+      meta.cover ? (
+        <img src={meta.cover} alt={`${meta.title} — cover`} class="cover" loading="lazy" />
+      ) : (
+        <div class="cover-fallback" aria-hidden="true">
+          {initial}
+        </div>
+      )
+    }
+  </div>
+  {meta.tags[0] && <div class="tag">{meta.tags[0]}</div>}
+  <h2 class="title">{meta.title}</h2>
+  <div class="meta">
+    <time datetime={meta.date}>{formatDate(meta.date)}</time>
+    <span aria-hidden="true">·</span>
+    <span>{meta.readingTime} min read</span>
+  </div>
+</a>
+
+<style>
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .card:hover {
+    transform: translateY(-2px);
+  }
+  .card[hidden] {
+    display: none;
+  }
+  .cover-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 0.5rem;
+    overflow: hidden;
+    background-color: rgba(255, 255, 255, 0.04);
+  }
+  .cover {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .cover-fallback {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-size: 2rem;
+    color: #71717a;
+    background: linear-gradient(135deg, rgba(200, 69, 27, 0.12), rgba(30, 30, 28, 1));
+  }
+  .tag {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--orange);
+  }
+  .title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.35;
+    text-wrap: balance;
+    color: #e4e4e7;
+    transition: color 150ms ease;
+  }
+  .card:hover .title {
+    color: #f4f4f5;
+  }
+  .meta {
+    display: flex;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    color: #71717a;
+  }
+</style>

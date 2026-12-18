@@ -1,0 +1,28 @@
+# vertz.dev — Astro static site on Cloudflare Workers Static Assets.
+# Same Worker name, custom domain and Durable Object as packages/landing,
+# so deploying this replaces the old landing in place.
+
+name = "vertz-landing"
+main = "src/worker/index.ts"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# Assets are matched first. Paths with no asset fall through to the Worker
+# (presence socket, redirects, 404), so `not_found_handling` stays unset.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+
+[[durable_objects.bindings]]
+name = "PRESENCE_ROOM"
+class_name = "PresenceRoom"
+
+# Already applied to the deployed Worker. Do not rename or remove.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PresenceRoom"]
+
+[[routes]]
+pattern = "vertz.dev"
+custom_domain = true

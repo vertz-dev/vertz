@@ -59,9 +59,9 @@ describe('Pipeline Orchestrator', () => {
       expect(category).toBe('service');
     });
 
-    it('should categorize .tsx files as component', () => {
+    it('should categorize .tsx files as other', () => {
       const category = categorizeFileChange('src/components/Button.tsx');
-      expect(category).toBe('component');
+      expect(category).toBe('other');
     });
 
     it('should categorize .route.ts files as route', () => {
@@ -105,30 +105,24 @@ describe('Pipeline Orchestrator', () => {
       expect(dbSyncIdx).toBeLessThan(codegenIdx);
     });
 
-    it('should return build-ui only for component changes', () => {
-      const category = categorizeFileChange('src/components/Button.tsx');
-      const stages = getAffectedStages(category);
-      expect(stages).toContain('build-ui');
-      expect(stages).not.toContain('analyze');
-      expect(stages).not.toContain('codegen');
+    it('should return no stages for other files', () => {
+      const category = categorizeFileChange('src/utils/helpers.ts');
+      expect(getAffectedStages(category)).toEqual([]);
     });
 
-    it('should return all stages for config changes', () => {
+    it('should return analyze + codegen for config changes', () => {
       const category = categorizeFileChange('vertz.config.ts');
-      const stages = getAffectedStages(category);
-      expect(stages).toContain('analyze');
-      expect(stages).toContain('codegen');
-      expect(stages).toContain('build-ui');
+      expect(getAffectedStages(category)).toEqual(['analyze', 'codegen']);
     });
   });
 
   describe('dependency graph', () => {
-    it('should identify that schema changes trigger db-sync and codegen but not UI build', () => {
+    it('should identify that schema changes trigger db-sync and codegen but not analyze', () => {
       const category = categorizeFileChange('src/schemas/user.schema.ts');
       const stages = getAffectedStages(category);
 
       expect(stages).toEqual(expect.arrayContaining(['db-sync', 'codegen']));
-      expect(stages).not.toContain('build-ui');
+      expect(stages).not.toContain('analyze');
     });
 
     it('should identify that module changes trigger analyze and codegen', () => {
@@ -175,11 +169,8 @@ describe('Pipeline Orchestrator', () => {
           // The dev command should use getStagesForChanges from the pipeline watcher
           const stages = getStagesForChanges(changes);
 
-          // Should include analyze + codegen for module changes
-          expect(stages).toContain('analyze');
-          expect(stages).toContain('codegen');
-          // Should include build-ui for component changes
-          expect(stages).toContain('build-ui');
+          // Module changes need analyze + codegen; .tsx files add nothing
+          expect(stages).toEqual(['analyze', 'codegen', 'openapi']);
         });
 
         it('should handle multiple file changes correctly', () => {
@@ -194,10 +185,8 @@ describe('Pipeline Orchestrator', () => {
           // Module changes need analyze + codegen
           expect(stages).toContain('analyze');
           expect(stages).toContain('codegen');
-          // Schema changes need codegen (but analyze already added)
-          expect(stages).toContain('codegen');
-          // Component changes need build-ui
-          expect(stages).toContain('build-ui');
+          // Schema changes need db-sync (and codegen, already added)
+          expect(stages).toContain('db-sync');
         });
 
         it('should always include analyze before codegen', () => {
@@ -211,7 +200,7 @@ describe('Pipeline Orchestrator', () => {
         });
 
         it('should return stages in canonical execution order', () => {
-          // Mixed changes: schema + module + component triggers all stages
+          // Mixed changes: schema + module trigger all stages
           const changes: FileChange[] = [
             { type: 'change', path: 'src/schemas/user.schema.ts' },
             { type: 'change', path: 'src/modules/auth.module.ts' },
@@ -220,15 +209,8 @@ describe('Pipeline Orchestrator', () => {
 
           const stages = getStagesForChanges(changes);
 
-          // Canonical order: analyze, db-sync, codegen, openapi, build-ui
-          expect(stages[0]).toBe('analyze');
-          const dbSyncIdx = stages.indexOf('db-sync');
-          const codegenIdx = stages.indexOf('codegen');
-          const openapiIdx = stages.indexOf('openapi');
-          const buildUiIdx = stages.indexOf('build-ui');
-          expect(dbSyncIdx).toBeLessThan(codegenIdx);
-          expect(codegenIdx).toBeLessThan(openapiIdx);
-          expect(openapiIdx).toBeLessThan(buildUiIdx);
+          // Canonical order: analyze, db-sync, codegen, openapi
+          expect(stages).toEqual(['analyze', 'db-sync', 'codegen', 'openapi']);
         });
       });
     });

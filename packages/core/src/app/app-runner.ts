@@ -1,11 +1,12 @@
 import { buildCtx } from '../context/ctx-builder';
-import { BadRequestException } from '../exceptions';
+import { BadRequestException, VertzException } from '../exceptions';
 import type { NamedMiddlewareDef } from '../middleware/middleware-def';
 import { type ResolvedMiddleware, runMiddlewareChain } from '../middleware/middleware-runner';
 import { isOk, isResult } from '../result';
 import { Trie } from '../router/trie';
 import { applyCorsHeaders, handleCors } from '../server/cors';
 import { parseBody, parseRequest } from '../server/request-utils';
+import { logUnexpectedError } from '../server/log-unexpected-error';
 import { createErrorResponse, createJsonResponse } from '../server/response-utils';
 import type { AppConfig } from '../types/app';
 import type { HandlerCtx } from '../types/context';
@@ -292,6 +293,7 @@ export function buildHandler(
 
       return response;
     } catch (error) {
+      if (!(error instanceof VertzException)) logUnexpectedError(error);
       return createErrorResponse(error);
     }
   };

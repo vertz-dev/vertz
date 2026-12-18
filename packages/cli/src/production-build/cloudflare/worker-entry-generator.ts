@@ -9,17 +9,41 @@
  *    server with D1 database. Used when the build pipeline needs to swap sqlite for D1.
  *
  * The generated code:
- * - Uses createHandler() from @vertz/cloudflare (existing handler)
+ * - Uses createHandler() from `vertz/cloudflare` (or `@vertz/cloudflare`, see
+ *   `frameworkImports`)
  * - Caches the app per-isolate (lazy init on first request)
- * - Provides SSR fallback for API-only workers
  */
 
 import { relative } from 'node:path';
 import type { EntityIR } from '@vertz/compiler';
 
+/**
+ * Where the generated entry imports the framework from:
+ * - `'vertz'` — the meta-package (`vertz/cloudflare`, `vertz/server`, `vertz/db`)
+ * - `'@vertz'` — the scoped packages (`@vertz/cloudflare`, `@vertz/server`, `@vertz/db`)
+ */
+export type FrameworkImports = 'vertz' | '@vertz';
+
 export interface WorkerEntryConfig {
-  /** Path to the user's server entry file (e.g., 'src/api/server.ts') */
+  /** Path to the user's server entry file (e.g., 'src/server.ts') */
   serverEntry?: string;
+  /** @default 'vertz' */
+  frameworkImports?: FrameworkImports;
+}
+
+interface PackageJsonDeps {
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+}
+
+/**
+ * Pick the framework import style from the project's package.json: scoped `@vertz/*`
+ * only when the project depends on `@vertz/*` packages but not on the `vertz` meta-package.
+ */
+export function detectFrameworkImports(pkg: PackageJsonDeps): FrameworkImports {
+  const deps = { ...pkg.devDependencies, ...pkg.dependencies };
+  if ('vertz' in deps) return 'vertz';
+  return Object.keys(deps).some((name) => name.startsWith('@vertz/')) ? '@vertz' : 'vertz';
 }
 
 export class WorkerEntryGenerator {
@@ -34,6 +58,10 @@ export class WorkerEntryGenerator {
     this.outputDir = outputDir;
   }
 
+  private frameworkModule(name: 'cloudflare' | 'server' | 'db'): string {
+    return `${this.config.frameworkImports ?? 'vertz'}/${name}`;
+  }
+
   generate(): string {
     if (this.config.serverEntry) {
       return this.generateServerEntryWrapper();
@@ -43,15 +71,16 @@ export class WorkerEntryGenerator {
 
   /**
    * Server entry wrapper: imports the user's server module and wraps with createHandler.
-   * The server module exports a default app with .handler — we just wrap it.
+   * Uses the config form so the default security headers apply and only paths under the
+   * app's apiPrefix reach the app (everything else answers 404).
    */
   private generateServerEntryWrapper(): string {
     const serverImportPath = this.resolveImportPath(this.config.serverEntry!);
 
-    return `import { createHandler } from '@vertz/cloudflare';
+    return `import { createHandler } from '${this.frameworkModule('cloudflare')}';
 import app from '${serverImportPath}';
 
-export default createHandler(app);
+export default createHandler({ app: () => app });
 `;
   }
 
@@ -82,7 +111,6 @@ export default createHandler({
     }
     return cachedApp;
   },
-  ssr: () => Promise.resolve(new Response('Not Found', { status: 404 })),
 });
 `;
   }
@@ -90,9 +118,9 @@ export default createHandler({
   private generateStandaloneImports(): string {
     const lines: string[] = [];
 
-    lines.push("import { createHandler } from '@vertz/cloudflare';");
-    lines.push("import { createServer } from '@vertz/server';");
-    lines.push("import { createDb } from '@vertz/db';");
+    lines.push(`import { createHandler } from '${this.frameworkModule('cloudflare')}';`);
+    lines.push(`import { createServer } from '${this.frameworkModule('server')}';`);
+    lines.push(`import { createDb } from '${this.frameworkModule('db')}';`);
 
     // Import models by their variable names from their source files
     const modelImports = new Map<string, Set<string>>();

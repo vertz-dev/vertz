@@ -44,7 +44,7 @@ describe('deprecation warnings', () => {
   it('createApp logs a deprecation warning', () => {
     const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      createApp({ basePath: '/' });
+      createApp({});
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('createApp'));
     } finally {
       warnSpy.mockRestore();

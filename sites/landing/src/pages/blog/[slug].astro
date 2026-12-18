@@ -1,0 +1,299 @@
+---
+import { render } from 'astro:content';
+import Badge from '../../components/mdx/Badge.astro';
+import Callout from '../../components/mdx/Callout.astro';
+import Figure from '../../components/mdx/Figure.astro';
+import Keyboard from '../../components/mdx/Keyboard.astro';
+import Terminal from '../../components/mdx/Terminal.astro';
+import Base from '../../layouts/Base.astro';
+import { buildToc } from '../../lib/blog';
+import { buildBlogPostingLd, serializeJsonLd } from '../../lib/json-ld';
+import { getAuthor, getPosts, type Post } from '../../lib/posts';
+import { SITE_URL, formatDate } from '../../lib/site';
+import '../../styles/prose.css';
+
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return posts.map((post) => ({ params: { slug: post.meta.slug }, props: { post } }));
+}
+
+interface Props {
+  post: Post;
+}
+
+const { meta, entry } = Astro.props.post;
+const { Content, headings } = await render(entry);
+const author = await getAuthor(meta.author);
+const authorName = author?.name ?? meta.author;
+const toc = buildToc(headings);
+const jsonLd = serializeJsonLd(buildBlogPostingLd({ meta, author, siteUrl: SITE_URL }));
+---
+
+<Base
+  title={`${meta.title} — Vertz Blog`}
+  description={meta.description}
+  image={meta.cover}
+  imageAlt={`${meta.title} — cover`}
+  type="article"
+  publishedTime={meta.date}
+>
+  <script type="application/ld+json" slot="head" set:html={jsonLd}></script>
+
+  <div class="progress" role="progressbar" aria-label="Reading progress" data-reading-progress>
+  </div>
+
+  <div class="breadcrumb">
+    <a href="/blog">← Blog</a>
+  </div>
+
+  <div class="layout">
+    <div class="gutter" aria-hidden="true"></div>
+    <main class="body">
+      <header class="post-header">
+        {
+          meta.tags.length > 0 && (
+            <div class="tags">
+              {meta.tags.map((tag) => (
+                <span>{tag}</span>
+              ))}
+            </div>
+          )
+        }
+        <h1>{meta.title}</h1>
+        <p class="description">{meta.description}</p>
+        <div class="byline">
+          {author?.avatar && <img src={author.avatar} alt={authorName} class="avatar" />}
+          <span class="author">{authorName}</span>
+          <span aria-hidden="true">·</span>
+          <time datetime={meta.date}>{formatDate(meta.date)}</time>
+          <span aria-hidden="true">·</span>
+          <span>{meta.readingTime} min read</span>
+        </div>
+        {meta.cover && <img src={meta.cover} alt={`${meta.title} — cover`} class="cover" />}
+      </header>
+      <article class="prose" data-post-body>
+        <Content components={{ Badge, Callout, Figure, Keyboard, Terminal }} />
+      </article>
+    </main>
+    <aside class="toc-column">
+      {
+        toc.length > 0 && (
+          <nav class="toc" aria-label="On this page">
+            <div class="toc-heading">On this page</div>
+            <ul>
+              {toc.map((item) => (
+                <li class={item.level === 3 ? 'nested' : undefined}>
+                  <a href={`#${item.id}`} data-toc-link={item.id}>
+                    {item.text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )
+      }
+    </aside>
+  </div>
+</Base>
+
+<script>
+  import { computeProgress } from '../../lib/reading-progress';
+
+  const body = document.querySelector<HTMLElement>('[data-post-body]');
+  const bar = document.querySelector<HTMLElement>('[data-reading-progress]');
+
+  if (body && bar) {
+    let pending = false;
+    const update = () => {
+      pending = false;
+      const rect = body.getBoundingClientRect();
+      const progress = computeProgress({
+        bodyTop: rect.top,
+        bodyHeight: rect.height,
+        viewportHeight: window.innerHeight,
+      });
+      bar.style.width = `${(progress * 100).toFixed(2)}%`;
+    };
+    const schedule = () => {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+  }
+
+  // Highlight the TOC entry of the section being read.
+  if (body && 'IntersectionObserver' in window) {
+    const links = new Map<string, HTMLElement>();
+    for (const a of document.querySelectorAll<HTMLElement>('[data-toc-link]')) {
+      links.set(a.dataset.tocLink ?? '', a);
+    }
+    const observer = new IntersectionObserver(
+      (records) => {
+        for (const record of records) {
+          const link = links.get(record.target.id);
+          if (!link) continue;
+          if (record.isIntersecting) link.dataset.active = 'true';
+          else delete link.dataset.active;
+        }
+      },
+      { rootMargin: '-80px 0px -60% 0px' },
+    );
+    for (const id of links.keys()) {
+      const heading = document.getElementById(id);
+      if (heading) observer.observe(heading);
+    }
+  }
+</script>
+
+<style>
+  .progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 2px;
+    width: 0;
+    background-color: var(--orange);
+    z-index: 60;
+    transition: width 80ms linear;
+    pointer-events: none;
+  }
+  .breadcrumb {
+    max-width: 1100px;
+    margin-inline: auto;
+    padding: 6rem 1rem 1rem;
+  }
+  .breadcrumb a {
+    color: #a1a1aa;
+    font-size: 0.875rem;
+  }
+  .layout {
+    max-width: 1100px;
+    margin-inline: auto;
+    padding: 0 1rem 6rem;
+  }
+  @media (min-width: 1024px) {
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 640px 200px;
+      gap: 2rem;
+    }
+  }
+  .gutter,
+  .toc-column {
+    display: none;
+  }
+  @media (min-width: 1024px) {
+    .gutter,
+    .toc-column {
+      display: block;
+    }
+  }
+  .body {
+    max-width: 640px;
+    margin-inline: auto;
+    min-width: 0;
+  }
+  @media (min-width: 1024px) {
+    .body {
+      max-width: 100%;
+    }
+  }
+  .post-header {
+    margin-bottom: 2.5rem;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--orange);
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: 2.75rem;
+    line-height: 1.1;
+    text-wrap: balance;
+    color: #f4f4f5;
+    margin-bottom: 1rem;
+  }
+  .description {
+    font-size: 17px;
+    line-height: 1.6;
+    color: #a1a1aa;
+    margin-bottom: 1.5rem;
+    text-wrap: pretty;
+  }
+  .byline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 0.875rem;
+    color: #a1a1aa;
+    margin-bottom: 2rem;
+  }
+  .avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  .author {
+    color: #d4d4d8;
+  }
+  .cover {
+    width: 100%;
+    max-width: 800px;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 0.5rem;
+    margin-top: 1rem;
+  }
+  .toc {
+    position: sticky;
+    top: 120px;
+    padding-top: 0.5rem;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #71717a;
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+  }
+  .toc-heading {
+    font-weight: 600;
+    color: #a1a1aa;
+    margin-bottom: 0.75rem;
+  }
+  .toc ul {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .toc .nested {
+    padding-left: 1rem;
+  }
+  .toc a {
+    display: block;
+    color: #71717a;
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 0.875rem;
+    line-height: 1.4;
+    transition: color 150ms ease;
+  }
+  .toc a:hover {
+    color: #d4d4d8;
+  }
+  .toc a[data-active] {
+    color: #f4f4f5;
+  }
+</style>

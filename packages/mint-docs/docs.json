@@ -101,8 +101,7 @@
               "guides/server/oauth",
               "guides/server/services",
               "guides/server/environment",
-              "guides/env",
-              "guides/hmr-types"
+              "guides/env"
             ]
           },
           {
@@ -139,13 +138,7 @@
           },
           {
             "group": "Deployment",
-            "pages": [
-              "guides/deploy/cloudflare",
-              "guides/deploy/node",
-              "guides/deploy/static-sites",
-              "guides/deploy/ssg",
-              "guides/deploy/og-images"
-            ]
+            "pages": ["guides/deploy/cloudflare", "guides/deploy/node", "guides/deploy/og-images"]
           },
           {
             "group": "Testing",
@@ -186,19 +179,22 @@
           }
         ],
         "tab": "API Reference"
-      },
-      {
-        "groups": [
-          {
-            "group": "Examples",
-            "pages": ["examples/task-manager"]
-          }
-        ],
-        "tab": "Examples"
       }
     ]
   },
   "redirects": [
+    {
+      "destination": "/guides/env",
+      "source": "/guides/hmr-types"
+    },
+    {
+      "destination": "/guides/deploy/cloudflare",
+      "source": "/guides/deploy/ssg"
+    },
+    {
+      "destination": "/guides/deploy/cloudflare",
+      "source": "/guides/deploy/static-sites"
+    },
     {
       "destination": "/quickstart",
       "source": "/guides/getting-started"

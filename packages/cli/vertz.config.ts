@@ -7,8 +7,6 @@ export default {
       '**/db/dist/**',
       '**/errors/dist/**',
       '**/schema/dist/**',
-      '**/tui/dist/**',
-      '**/ui/dist/**',
       '**/server/dist/**',
       '**/__tests__/**',
     ],

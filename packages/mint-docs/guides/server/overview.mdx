@@ -127,11 +127,6 @@ createServer({
 
 Routes mount at the root: `GET /tasks`, `POST /tasks`, etc.
 
-<Warning>
-  Empty `apiPrefix` is only allowed in API-only mode. Full-stack apps (with SSR) require a non-empty
-  prefix so the server can distinguish API requests from page navigations.
-</Warning>
-
 ### Auth routes
 
 Auth routes automatically follow the prefix. If `apiPrefix` is `'/v1'`, auth routes are served at `/v1/auth/*` and session cookies are scoped to `Path=/v1/auth/...`.
@@ -143,7 +138,6 @@ When deploying to Cloudflare, `createHandler` reads `apiPrefix` from your server
 ```ts
 createHandler({
   app: (env) => createServer({ apiPrefix: '/v1' }),
-  ssr: { module: app },
   // apiPrefix is auto-read from app — no need to repeat it
 });
 ```

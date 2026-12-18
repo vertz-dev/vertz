@@ -7,7 +7,7 @@ describe('EntitySchemaGenerator', () => {
 
   function createBasicIR(entities: CodegenEntityModule[]): CodegenIR {
     return {
-      basePath: '/api',
+      apiPrefix: '/api',
       modules: [],
       schemas: [],
       entities,

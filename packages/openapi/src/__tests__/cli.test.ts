@@ -241,4 +241,13 @@ describe('CLI', () => {
       expect(result.message).toContain('Usage');
     });
   });
+
+  describe('help flag', () => {
+    it.each(['--help', '-h', 'help'])('prints usage and exits 0 for %s', async (flag) => {
+      const result = await runCLI([flag]);
+
+      expect(result.exitCode).toBe(0);
+      expect(result.message).toContain('Usage: @vertz/openapi <generate|validate> [options]');
+    });
+  });
 });

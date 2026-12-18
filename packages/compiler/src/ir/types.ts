@@ -65,7 +65,8 @@ export type AccessWhereCondition =
 // ── App ────────────────────────────────────────────────────────────
 
 export interface AppDefinition extends SourceLocation {
-  basePath: string;
+  /** Prefix every route is served under (createServer `apiPrefix`, default `/api`). */
+  apiPrefix: string;
   version?: string;
   globalMiddleware: MiddlewareRef[];
   moduleRegistrations: ModuleRegistration[];

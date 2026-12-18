@@ -42,7 +42,29 @@ describe('createAction', () => {
     process.chdir(originalCwd);
   });
 
-  it('creates a new full-stack Vertz project', async () => {
+  it('prints next steps that run through the package scripts', async () => {
+    const originalCwd = process.cwd();
+    process.chdir(testDir);
+
+    const logSpy = spyOn(console, 'log').mockImplementation(() => {}) as MockFunction<
+      (...args: unknown[]) => unknown
+    >;
+
+    try {
+      await createAction({ projectName: 'next-steps-app', version: '0.0.0' });
+
+      const lines = logSpy.mock.calls.map((call) => String(call[0]));
+      // @vertz/cli is a devDependency, so a bare `vertz` is not on PATH
+      expect(lines).toContain('  npm install');
+      expect(lines).toContain('  npm run dev');
+      expect(lines).not.toContain('  vertz dev');
+    } finally {
+      logSpy.mockRestore();
+      process.chdir(originalCwd);
+    }
+  });
+
+  it('creates a new API Vertz project', async () => {
     const originalCwd = process.cwd();
 
     process.chdir(testDir);
@@ -51,7 +73,6 @@ describe('createAction', () => {
 
     expect(result.ok).toBe(true);
 
-    // Verify project was created with full-stack structure
     const projectPath = path.join(testDir, 'my-test-app');
     const files = await fs.readdir(projectPath);
 
@@ -60,17 +81,11 @@ describe('createAction', () => {
     expect(files).toContain('vertz.config.ts');
     expect(files).toContain('src');
 
-    // Verify api/ convention (server-only files)
-    const apiFiles = await fs.readdir(path.join(projectPath, 'src', 'api'));
-    expect(apiFiles).toContain('server.ts');
-    expect(apiFiles).toContain('schema.ts');
-    expect(apiFiles).toContain('db.ts');
-
-    // Verify UI files (client.ts is a UI concern, lives in src/)
     const srcFiles = await fs.readdir(path.join(projectPath, 'src'));
-    expect(srcFiles).toContain('client.ts');
-    expect(srcFiles).toContain('app.tsx');
-    expect(srcFiles).toContain('entry-client.ts');
+    expect(srcFiles).toContain('server.ts');
+    expect(srcFiles).toContain('schema.ts');
+    expect(srcFiles).toContain('db.ts');
+    expect(srcFiles).not.toContain('app.tsx');
 
     process.chdir(originalCwd);
   });

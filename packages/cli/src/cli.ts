@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import path, { resolve } from 'node:path';
 import type { CodegenConfig, CodegenIR } from '@vertz/codegen';
-import { Command } from 'commander';
+import type { TemplateType } from '@vertz/create-vertz-app';
+import { Command, Option } from 'commander';
 import { createJiti } from 'jiti';
 import { buildAction } from './commands/build';
 import { codegenAction } from './commands/codegen';
@@ -17,17 +18,13 @@ import {
   dbStatusAction,
 } from './commands/db';
 import { devAction } from './commands/dev';
-import {
-  docsBuildCommand,
-  docsCheckCommand,
-  docsDevCommand,
-  docsInitCommand,
-} from './commands/docs';
 import { generateAction } from './commands/generate';
 import { loadDbContext, loadIntrospectContext } from './commands/load-db-context';
 import { previewAction } from './commands/preview';
 import type { PreviewDeps } from './commands/preview';
 import { startAction } from './commands/start';
+
+const CREATE_TEMPLATES: TemplateType[] = ['api'];
 
 const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf-8'));
 
@@ -43,7 +40,7 @@ export function createCLI(): Command {
   program
     .command('create <name>')
     .description('Scaffold a new Vertz project')
-    .option('--template <type>', 'Template type (hello-world, todo-app, landing-page)')
+    .addOption(new Option('--template <type>', 'Template type').choices(CREATE_TEMPLATES))
     .action(async (name: string, opts: { template?: string }) => {
       const result = await createAction({
         projectName: name,
@@ -146,13 +143,8 @@ export function createCLI(): Command {
       const { detectAppType } = await import('./dev-server/app-detector');
       const { isBuildFresh } = await import('./commands/freshness');
       const { buildAction: buildActionFn } = await import('./commands/build');
-      const {
-        validateBuildOutputs,
-        serveApiOnly,
-        serveUIOnly,
-        serveFullStack,
-        setupGracefulShutdown,
-      } = await import('./commands/serve-shared');
+      const { validateBuildOutputs, serveApiOnly, setupGracefulShutdown } =
+        await import('./commands/serve-shared');
 
       const deps: PreviewDeps = {
         cwd: process.cwd(),
@@ -161,16 +153,7 @@ export function createCLI(): Command {
         isBuildFresh,
         buildAction: () => buildActionFn({}),
         validateBuildOutputs,
-        serve: (appType, serveOpts) => {
-          switch (appType) {
-            case 'api-only':
-              return serveApiOnly(serveOpts);
-            case 'ui-only':
-              return serveUIOnly(serveOpts);
-            case 'full-stack':
-              return serveFullStack(serveOpts);
-          }
-        },
+        serve: serveApiOnly,
         setupGracefulShutdown,
         openBrowser: (url) => {
           const { exec } = require('node:child_process');
@@ -537,68 +520,6 @@ export function createCLI(): Command {
           // Connection cleanup failed — not actionable
         }
       }
-    });
-
-  // Documentation commands
-  const docsCommand = program.command('docs').description('Documentation site commands');
-
-  docsCommand
-    .command('init')
-    .description('Scaffold a new docs project')
-    .option('-d, --dir <dir>', 'Target directory', '.')
-    .action(async (opts) => {
-      const result = await docsInitCommand({ dir: opts.dir });
-      if (!result.ok) {
-        console.error(result.error.message);
-        process.exit(1);
-      }
-      process.exit(0);
-    });
-
-  docsCommand
-    .command('build')
-    .description('Build docs for production')
-    .option('-o, --output <dir>', 'Output directory', 'dist')
-    .option('--base-url <url>', 'Base URL for LLM output links')
-    .action(async (opts) => {
-      const result = await docsBuildCommand({
-        output: opts.output,
-        baseUrl: opts.baseUrl,
-      });
-      if (!result.ok) {
-        console.error(result.error.message);
-        process.exit(1);
-      }
-      process.exit(0);
-    });
-
-  docsCommand
-    .command('dev')
-    .description('Start docs development server')
-    .option('-p, --port <port>', 'Server port', '3001')
-    .option('--host <host>', 'Server host', 'localhost')
-    .action(async (opts) => {
-      const result = await docsDevCommand({
-        port: parseInt(opts.port, 10),
-        host: opts.host,
-      });
-      if (!result.ok) {
-        console.error(result.error.message);
-        process.exit(1);
-      }
-    });
-
-  docsCommand
-    .command('check')
-    .description('Validate docs site configuration and content integrity')
-    .option('-d, --dir <dir>', 'Docs project directory', '.')
-    .action(async (opts) => {
-      const result = await docsCheckCommand({ dir: opts.dir });
-      if (!result.ok) {
-        console.error(result.error.message);
-        process.exit(1);
-      }
-      process.exit(0);
     });
 
   return program;

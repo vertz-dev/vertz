@@ -1,7 +1,7 @@
 /**
  * Available scaffold template types
  */
-export type TemplateType = 'hello-world' | 'todo-app' | 'landing-page';
+export type TemplateType = 'api';
 
 /**
  * Options for the scaffold function
@@ -9,7 +9,7 @@ export type TemplateType = 'hello-world' | 'todo-app' | 'landing-page';
 export interface ScaffoldOptions {
   /** Name of the project to create */
   projectName: string;
-  /** Template to scaffold (default: 'todo-app') */
+  /** Template to scaffold (only 'api') */
   template: TemplateType;
 }
 

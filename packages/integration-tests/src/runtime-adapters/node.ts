@@ -4,9 +4,7 @@ import type { RuntimeAdapter } from './types';
 /**
  * Inline bridge from Node HTTP to web-standard Request/Response.
  *
- * This is a test-only utility. In production, use `createNodeHandler`
- * from `@vertz/ui-server/node` which writes directly to ServerResponse
- * without this bridge overhead.
+ * This is a test-only utility.
  */
 function createRequestListener(
   handler: (req: Request) => Promise<Response>,

@@ -43,7 +43,13 @@ function createMockCompiler(routers: RouterIR[] = []): Compiler {
   })) as ModuleIR[];
 
   const ir = {
-    app: { basePath: '/api', globalMiddleware: [], sourceFile: '', sourceLine: 0, sourceColumn: 0 },
+    app: {
+      apiPrefix: '/api',
+      globalMiddleware: [],
+      sourceFile: '',
+      sourceLine: 0,
+      sourceColumn: 0,
+    },
     modules,
     middleware: [],
     schemas: [],

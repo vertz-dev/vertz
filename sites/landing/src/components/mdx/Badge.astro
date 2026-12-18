@@ -1,0 +1,35 @@
+---
+// <Badge intent="experimental">v0.2-beta</Badge>. Unknown intents render as "experimental".
+interface Props {
+  intent?: string;
+}
+
+const INTENTS = {
+  experimental: { bg: 'rgba(251,146,60,0.12)', color: '#fb923c', decoration: 'none' },
+  stable: { bg: 'rgba(52,211,153,0.12)', color: '#34d399', decoration: 'none' },
+  deprecated: { bg: 'rgba(113,113,122,0.18)', color: '#a1a1aa', decoration: 'line-through' },
+} as const;
+
+const intent =
+  Astro.props.intent === 'stable' || Astro.props.intent === 'deprecated'
+    ? Astro.props.intent
+    : 'experimental';
+const style = INTENTS[intent];
+---
+
+<span
+  data-badge={intent}
+  class="badge"
+  style={{ background: style.bg, color: style.color, textDecoration: style.decoration }}
+><slot /></span>
+
+<style>
+  .badge {
+    display: inline-block;
+    font-size: 0.8em;
+    padding: 1px 8px;
+    border-radius: 9999px;
+    font-family: var(--font-mono);
+    line-height: 1.4;
+  }
+</style>

@@ -192,7 +192,7 @@ Satori doesn't support woff2 fonts. When loading from Google Fonts, use the Goog
 
 ## Adding OG meta tags
 
-Reference the generated image in your HTML `<head>`. In a [static site build script](/guides/deploy/static-sites), inject these after the `<title>`:
+Reference the generated image in your HTML `<head>`. In a static site build script, inject these after the `<title>`:
 
 ```html
 <!-- Open Graph -->
@@ -246,9 +246,6 @@ const png = await generateOGImage(
 This would auto-load fonts from your theme config, provide pre-built templates matching `@vertz/theme-shadcn`, and integrate with `vertz build` to generate images automatically. See the [tracking issue](https://github.com/vertz-dev/vertz/issues) for progress.
 
 <CardGroup cols={2}>
-  <Card title="Static Sites" icon="rocket" href="/guides/deploy/static-sites">
-    Full guide on deploying static Vertz sites
-  </Card>
   <Card title="Styling" icon="paintbrush" href="/guides/ui/styling">
     Theme tokens and the css() API
   </Card>

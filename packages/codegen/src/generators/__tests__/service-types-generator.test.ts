@@ -4,7 +4,7 @@ import { ServiceTypesGenerator } from '../service-types-generator';
 
 function createIR(services: CodegenServiceModule[]): CodegenIR {
   return {
-    basePath: '/api',
+    apiPrefix: '/api',
     modules: [],
     schemas: [],
     entities: [],

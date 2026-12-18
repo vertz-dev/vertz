@@ -2,45 +2,20 @@
  * Shared Serving Functions
  *
  * Pure serving functions used by both `vertz start` and `vertz preview`.
+ * Both serve the API build (`.vertz/build/index.js`, `default.handler`).
  * These functions return server instances without side effects
  * (no signal handlers, no console logging, no process.exit).
  */
 
-import { createServer, type Server } from 'node:http';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { extname, join, resolve } from 'node:path';
+import {
+  createServer,
+  type IncomingHttpHeaders,
+  type OutgoingHttpHeaders,
+  type Server,
+} from 'node:http';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { err, ok, type Result } from '@vertz/errors';
-import type { AppType } from '../dev-server/app-detector';
-
-/** Simple MIME type lookup for static file serving. */
-const MIME_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css',
-  '.js': 'application/javascript',
-  '.mjs': 'application/javascript',
-  '.json': 'application/json',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf',
-  '.txt': 'text/plain',
-  '.xml': 'application/xml',
-  '.webp': 'image/webp',
-  '.avif': 'image/avif',
-  '.mp4': 'video/mp4',
-  '.webm': 'video/webm',
-  '.wasm': 'application/wasm',
-  '.map': 'application/json',
-};
-
-function getMimeType(filePath: string): string {
-  return MIME_TYPES[extname(filePath)] ?? 'application/octet-stream';
-}
 
 export interface ServeOptions {
   projectRoot: string;
@@ -52,206 +27,173 @@ export interface ServeOptions {
 export interface ServeResult {
   server: { port: number; stop(): void };
   url: string;
-  aotRouteCount: number;
 }
 
-/**
- * Discover the SSR module entry in dist/server/.
- * Prefers app.js, falls back to the first .js file found.
- */
-export function discoverSSRModule(projectRoot: string): string | undefined {
-  const serverDir = join(projectRoot, 'dist', 'server');
-  if (!existsSync(serverDir)) return undefined;
-
-  const files = readdirSync(serverDir).filter((f) => f.endsWith('.js'));
-  if (files.length === 0) return undefined;
-
-  // Prefer app.js
-  if (files.includes('app.js')) {
-    return join(serverDir, 'app.js');
-  }
-
-  const first = files[0];
-  return first ? join(serverDir, first) : undefined;
-}
+type FetchHandler = (req: Request) => Response | Promise<Response>;
 
 /**
- * Validate that required build outputs exist for the given app type.
+ * Validate that the API build output exists.
  */
-export function validateBuildOutputs(projectRoot: string, appType: AppType): Result<void, Error> {
-  const missing: string[] = [];
-
-  if (appType === 'api-only' || appType === 'full-stack') {
-    const apiBuild = join(projectRoot, '.vertz', 'build', 'index.js');
-    if (!existsSync(apiBuild)) {
-      missing.push('.vertz/build/index.js');
-    }
-  }
-
-  if (appType === 'ui-only' || appType === 'full-stack') {
-    // Check for _shell.html (new) or index.html (legacy) as SSR template
-    const shellHtml = join(projectRoot, 'dist', 'client', '_shell.html');
-    const clientHtml = join(projectRoot, 'dist', 'client', 'index.html');
-    if (!existsSync(shellHtml) && !existsSync(clientHtml)) {
-      missing.push('dist/client/_shell.html');
-    }
-
-    const ssrModule = discoverSSRModule(projectRoot);
-    if (!ssrModule) {
-      missing.push('dist/server/ (no SSR module found)');
-    }
-  }
-
-  if (missing.length > 0) {
+export function validateBuildOutputs(projectRoot: string): Result<void, Error> {
+  if (!existsSync(join(projectRoot, '.vertz', 'build', 'index.js'))) {
     return err(
-      new Error(
-        `Missing build outputs:\n  - ${missing.join('\n  - ')}\n\nRun "vertz build" first.`,
-      ),
+      new Error('Missing build outputs:\n  - .vertz/build/index.js\n\nRun "vertz build" first.'),
     );
   }
-
   return ok(undefined);
 }
 
+/** The parts of a node `IncomingMessage` the adapter reads. */
+export interface NodeRequestLike extends AsyncIterable<Uint8Array | string> {
+  url?: string;
+  method?: string;
+  headers: IncomingHttpHeaders;
+}
+
+/** The parts of a node `ServerResponse` the adapter writes. */
+export interface NodeResponseLike {
+  readonly headersSent: boolean;
+  writeHead(status: number, headers: OutgoingHttpHeaders): unknown;
+  write(chunk: Uint8Array): unknown;
+  end(chunk?: string): unknown;
+  destroy(error?: Error): unknown;
+}
+
+const VALID_HOST = /^[A-Za-z0-9.\-_~]+(?::\d{1,5})?$|^\[[0-9A-Fa-f:.]+\](?::\d{1,5})?$/;
+
+function firstHeaderValue(value: string | string[] | undefined): string | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return raw?.split(',')[0]?.trim() || undefined;
+}
+
+function validHost(value: string | undefined): string | undefined {
+  return value && VALID_HOST.test(value) ? value : undefined;
+}
+
 /**
- * Discover CSS files to inline from the client build.
+ * The public URL of a node request: host from the first `x-forwarded-host` value, else
+ * the `Host` header (the bind address `fallbackHost` only when neither is a valid host),
+ * scheme from the first `x-forwarded-proto` value (http otherwise). Auth's CSRF Origin
+ * check compares against this origin, so it must be the one the client sees — also
+ * behind a reverse proxy that rewrites `Host`.
  */
-export function discoverInlineCSS(projectRoot: string): Record<string, string> | undefined {
-  const cssDir = resolve(projectRoot, 'dist', 'client', 'assets');
-  if (!existsSync(cssDir)) return undefined;
+export function requestUrl(nodeReq: NodeRequestLike, fallbackHost: string): string {
+  const host =
+    validHost(firstHeaderValue(nodeReq.headers['x-forwarded-host'])) ??
+    validHost(firstHeaderValue(nodeReq.headers.host)) ??
+    fallbackHost;
+  const forwardedProto = firstHeaderValue(nodeReq.headers['x-forwarded-proto'])?.toLowerCase();
+  const scheme = forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : 'http';
+  return `${scheme}://${host}${nodeReq.url ?? '/'}`;
+}
 
-  const cssFiles = readdirSync(cssDir).filter((f) => f.endsWith('.css'));
-  if (cssFiles.length === 0) return undefined;
-
-  const result: Record<string, string> = {};
-  for (const file of cssFiles) {
-    const content = readFileSync(join(cssDir, file), 'utf-8');
-    result[`/assets/${file}`] = content;
+/** Convert a node request into a web-standard Request. */
+export async function toWebRequest(
+  nodeReq: NodeRequestLike,
+  fallbackHost: string,
+): Promise<Request> {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(nodeReq.headers)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const v of value) headers.append(key, v);
+    } else {
+      headers.set(key, value);
+    }
   }
-  return result;
+
+  const method = nodeReq.method ?? 'GET';
+  const hasBody = method !== 'GET' && method !== 'HEAD';
+  let body: ArrayBuffer | undefined;
+  if (hasBody) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of nodeReq) {
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : Buffer.from(chunk));
+    }
+    const buf = Buffer.concat(chunks);
+    body = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  }
+
+  return new Request(requestUrl(nodeReq, fallbackHost), { method, headers, body });
 }
 
 /**
- * Serve pre-rendered HTML for a route.
- * Checks for dist/client/<pathname>/index.html or dist/client/index.html for /.
- * Returns null if no pre-rendered file exists.
+ * Convert web Headers into node outgoing headers. Every `Set-Cookie` is kept
+ * (as an array) instead of collapsing into the last one.
  */
-export function servePrerenderHTML(clientDir: string, pathname: string): Response | null {
-  const htmlPath =
-    pathname === '/'
-      ? resolve(clientDir, 'index.html')
-      : resolve(clientDir, `${pathname.replace(/^\//, '')}/index.html`);
+export function toNodeHeaders(headers: Headers): OutgoingHttpHeaders {
+  const out: OutgoingHttpHeaders = {};
+  for (const [key, value] of headers) {
+    if (key === 'set-cookie') continue;
+    out[key] = value;
+  }
+  const cookies = headers.getSetCookie();
+  if (cookies.length > 0) out['set-cookie'] = cookies;
+  return out;
+}
 
-  // Path traversal guard
-  if (!htmlPath.startsWith(clientDir)) return null;
-
-  // Skip _shell.html — that's the SSR template, not a pre-rendered page
-  if (htmlPath.endsWith('/_shell.html')) return null;
-
-  if (!existsSync(htmlPath) || !statSync(htmlPath).isFile()) return null;
-  const fileSize = statSync(htmlPath).size;
-  if (!fileSize) return null;
-
-  return new Response(readFileSync(htmlPath), {
-    headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'public, max-age=0, must-revalidate',
-    },
-  });
+/** Write a web Response to a node response, streaming the body. */
+export async function writeWebResponse(
+  response: Response,
+  nodeRes: NodeResponseLike,
+): Promise<void> {
+  nodeRes.writeHead(response.status, toNodeHeaders(response.headers));
+  if (response.body) {
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      nodeRes.write(value);
+    }
+  }
+  nodeRes.end();
 }
 
 /**
- * Serve a static file from the client directory.
- * Returns null if the file doesn't exist or the path is outside the directory.
+ * Build a node `request` listener that serves a web-standard fetch handler.
+ * `fallbackHost` returns `<bind address>:<listening port>` for requests without a Host.
  */
-export function serveStaticFile(clientDir: string, pathname: string): Response | null {
-  // Skip root and html requests — let SSR handle those
-  if (pathname === '/' || pathname === '/index.html') return null;
-
-  const filePath = resolve(clientDir, `.${pathname}`);
-
-  // Path traversal guard
-  if (!filePath.startsWith(clientDir)) return null;
-
-  // Guard: skip directories and non-existent files
-  if (!existsSync(filePath) || !statSync(filePath).isFile()) return null;
-
-  const fileSize = statSync(filePath).size;
-  if (!fileSize) return null;
-
-  // Cache headers
-  const isHashedAsset = pathname.startsWith('/assets/');
-  const cacheControl = isHashedAsset
-    ? 'public, max-age=31536000, immutable'
-    : 'public, max-age=3600';
-
-  return new Response(readFileSync(filePath), {
-    headers: {
-      'Cache-Control': cacheControl,
-      'Content-Type': getMimeType(filePath),
-    },
-  });
+export function createNodeListener(
+  handler: FetchHandler,
+  fallbackHost: () => string,
+): (nodeReq: NodeRequestLike, nodeRes: NodeResponseLike) => Promise<void> {
+  return async (nodeReq, nodeRes) => {
+    try {
+      const request = await toWebRequest(nodeReq, fallbackHost());
+      await writeWebResponse(await handler(request), nodeRes);
+    } catch (error) {
+      console.error('[vertz] Failed to serve request:', error);
+      if (nodeRes.headersSent) {
+        // The status line is out; a 500 body would be appended to a partial response.
+        nodeRes.destroy(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+      nodeRes.writeHead(500, { 'Content-Type': 'text/plain' });
+      nodeRes.end('Internal Server Error');
+    }
+  };
 }
 
 /**
  * Create an HTTP server from a web-standard fetch handler.
- * Converts between node:http IncomingMessage/ServerResponse and Request/Response.
  */
 function startWebServer(
   port: number,
   hostname: string,
-  handler: (req: Request) => Response | Promise<Response>,
+  handler: FetchHandler,
 ): Promise<{ port: number; stop(): void }> {
   return new Promise((resolvePromise) => {
-    const server: Server = createServer(async (nodeReq, nodeRes) => {
-      try {
-        const url = `http://${hostname}:${port}${nodeReq.url ?? '/'}`;
-        const headers = new Headers();
-        for (const [key, value] of Object.entries(nodeReq.headers)) {
-          if (value) {
-            if (Array.isArray(value)) {
-              for (const v of value) headers.append(key, v);
-            } else {
-              headers.set(key, value);
-            }
-          }
-        }
-
-        const method = nodeReq.method ?? 'GET';
-        const hasBody = method !== 'GET' && method !== 'HEAD';
-        let bodyArrayBuffer: ArrayBuffer | undefined;
-        if (hasBody) {
-          const chunks: Buffer[] = [];
-          for await (const chunk of nodeReq) {
-            chunks.push(chunk as Buffer);
-          }
-          const buf = Buffer.concat(chunks);
-          bodyArrayBuffer = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-        }
-
-        const request = new Request(url, {
-          method,
-          headers,
-          body: hasBody ? bodyArrayBuffer : undefined,
-        });
-
-        const response = await handler(request);
-
-        nodeRes.writeHead(response.status, Object.fromEntries(response.headers));
-        const respBody = await response.arrayBuffer();
-        nodeRes.end(Buffer.from(respBody));
-      } catch (error) {
-        nodeRes.writeHead(500, { 'Content-Type': 'text/plain' });
-        nodeRes.end(error instanceof Error ? error.message : 'Internal Server Error');
-      }
-    });
+    let listeningPort = port;
+    const server: Server = createServer(
+      createNodeListener(handler, () => `${hostname}:${listeningPort}`),
+    );
 
     server.listen(port, hostname, () => {
       const addr = server.address();
-      const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+      listeningPort = typeof addr === 'object' && addr ? addr.port : port;
 
       resolvePromise({
-        port: actualPort,
+        port: listeningPort,
         stop() {
           server.close();
         },
@@ -261,75 +203,55 @@ function startWebServer(
 }
 
 /**
- * Serve a UI-only app. Returns server instance — caller handles logging and signals.
+ * Wrap a fetch handler so a thrown value (Error or not) is logged with its real cause
+ * and answered with a generic 500 that never leaks internals.
  */
-export async function serveUIOnly(options: ServeOptions): Promise<Result<ServeResult, Error>> {
-  const { projectRoot, port, host } = options;
-
-  const ssrModulePath = discoverSSRModule(projectRoot);
-  if (!ssrModulePath) {
-    return err(new Error('No SSR module found in dist/server/. Run "vertz build" first.'));
-  }
-
-  // Prefer _shell.html (new), fall back to index.html (legacy)
-  const shellPath = resolve(projectRoot, 'dist', 'client', '_shell.html');
-  const legacyPath = resolve(projectRoot, 'dist', 'client', 'index.html');
-  const templatePath = existsSync(shellPath) ? shellPath : legacyPath;
-  const template = readFileSync(templatePath, 'utf-8');
-
-  let ssrModule: import('@vertz/ui-server/ssr').SSRModule;
-  try {
-    ssrModule = await import(ssrModulePath);
-  } catch (error) {
-    return err(
-      new Error(
-        `Failed to import SSR module: ${error instanceof Error ? error.message : String(error)}`,
-      ),
-    );
-  }
-
-  // Inline CSS to prevent FOUC
-  const inlineCSS = discoverInlineCSS(projectRoot);
-
-  const { createSSRHandler, loadAotManifest } = await import('@vertz/ui-server/ssr');
-
-  // Load AOT manifest if available (optional — graceful degradation)
-  const serverDir = join(projectRoot, 'dist', 'server');
-  const aotManifest = await loadAotManifest(serverDir).catch(() => null);
-  const aotRouteCount = aotManifest ? Object.keys(aotManifest.routes).length : 0;
-
-  const ssrHandler = createSSRHandler({
-    module: ssrModule,
-    template,
-    inlineCSS,
-    aotManifest: aotManifest ?? undefined,
-  });
-
-  const clientDir = resolve(projectRoot, 'dist', 'client');
-
-  const server = await startWebServer(port, host, async (req) => {
-    const url = new URL(req.url);
-    const pathname = url.pathname;
-
-    // Nav pre-fetch always goes through SSR (for query discovery)
-    if (req.headers.get('x-vertz-nav') === '1') {
-      return ssrHandler(req);
+export function withErrorLogging(handler: FetchHandler): FetchHandler {
+  return async (request) => {
+    try {
+      return await handler(request);
+    } catch (error) {
+      console.error('[vertz] Unhandled error in request handler:', error);
+      return new Response('Internal Server Error', {
+        status: 500,
+        headers: { 'Content-Type': 'text/plain' },
+      });
     }
+  };
+}
 
-    // Serve static assets (JS, CSS, images)
-    const staticResponse = serveStaticFile(clientDir, pathname);
-    if (staticResponse) return staticResponse;
+/**
+ * Pick the fetch handler of the built API module.
+ *
+ * `createServer({ auth })` exposes `requestHandler`, which serves `/api/auth/*` as well
+ * as the entity routes; `handler` alone answers 404 for auth routes. Plain apps only
+ * expose `handler`.
+ */
+export function resolveApiHandler(mod: { default?: unknown }): Result<FetchHandler, Error> {
+  const app = mod.default as { handler?: unknown; requestHandler?: unknown } | undefined;
+  if (typeof app?.requestHandler === 'function') {
+    return ok(app.requestHandler as FetchHandler);
+  }
+  if (typeof app?.handler === 'function') {
+    return ok(app.handler as FetchHandler);
+  }
+  return err(new Error('API module must export default with a .handler function.'));
+}
 
-    // Check for pre-rendered HTML
-    const prerenderResponse = servePrerenderHTML(clientDir, pathname);
-    if (prerenderResponse) return prerenderResponse;
-
-    // Fallback: runtime SSR
-    return ssrHandler(req);
-  });
-
-  const displayHost = host === '0.0.0.0' ? 'localhost' : host;
-  return ok({ server, url: `http://${displayHost}:${server.port}`, aotRouteCount });
+/**
+ * Run the app's one-time setup (`createServer({ auth })` exposes `initialize()`, which
+ * creates the auth tables) before it serves its first request.
+ */
+export async function initializeApp(mod: { default?: unknown }): Promise<Result<void, Error>> {
+  const app = mod.default as { initialize?: unknown } | undefined;
+  if (typeof app?.initialize !== 'function') return ok(undefined);
+  try {
+    await (app.initialize as () => Promise<void>).call(app);
+    return ok(undefined);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return err(new Error(`Failed to initialize the app: ${message}`, { cause: error }));
+  }
 }
 
 /**
@@ -340,7 +262,7 @@ export async function serveApiOnly(options: ServeOptions): Promise<Result<ServeR
 
   const entryPath = resolve(projectRoot, '.vertz', 'build', 'index.js');
 
-  let mod: { default?: { handler?: (req: Request) => Response | Promise<Response> } };
+  let mod: { default?: unknown };
   try {
     mod = await import(entryPath);
   } catch (error) {
@@ -351,111 +273,16 @@ export async function serveApiOnly(options: ServeOptions): Promise<Result<ServeR
     );
   }
 
-  const handler = mod.default?.handler;
-  if (typeof handler !== 'function') {
-    return err(new Error('API module must export default with a .handler function.'));
-  }
+  const handler = resolveApiHandler(mod);
+  if (!handler.ok) return handler;
 
-  const server = await startWebServer(port, host, handler);
+  const initialized = await initializeApp(mod);
+  if (!initialized.ok) return initialized;
 
-  const displayHost = host === '0.0.0.0' ? 'localhost' : host;
-  return ok({ server, url: `http://${displayHost}:${server.port}`, aotRouteCount: 0 });
-}
-
-/**
- * Serve a full-stack app (API + SSR + static files).
- * Returns server instance — caller handles logging and signals.
- */
-export async function serveFullStack(options: ServeOptions): Promise<Result<ServeResult, Error>> {
-  const { projectRoot, port, host } = options;
-
-  // Load API handler
-  const apiEntryPath = resolve(projectRoot, '.vertz', 'build', 'index.js');
-  let apiMod: { default?: { handler?: (req: Request) => Response | Promise<Response> } };
-  try {
-    apiMod = await import(apiEntryPath);
-  } catch (error) {
-    return err(
-      new Error(
-        `Failed to import API module: ${error instanceof Error ? error.message : String(error)}`,
-      ),
-    );
-  }
-
-  const apiHandler = apiMod.default?.handler;
-  if (typeof apiHandler !== 'function') {
-    return err(new Error('API module must export default with a .handler function.'));
-  }
-
-  // Load SSR module
-  const ssrModulePath = discoverSSRModule(projectRoot);
-  if (!ssrModulePath) {
-    return err(new Error('No SSR module found in dist/server/. Run "vertz build" first.'));
-  }
-
-  // Prefer _shell.html (new), fall back to index.html (legacy)
-  const shellPath = resolve(projectRoot, 'dist', 'client', '_shell.html');
-  const legacyPath = resolve(projectRoot, 'dist', 'client', 'index.html');
-  const templatePath = existsSync(shellPath) ? shellPath : legacyPath;
-  const template = readFileSync(templatePath, 'utf-8');
-
-  let ssrModule: import('@vertz/ui-server/ssr').SSRModule;
-  try {
-    ssrModule = await import(ssrModulePath);
-  } catch (error) {
-    return err(
-      new Error(
-        `Failed to import SSR module: ${error instanceof Error ? error.message : String(error)}`,
-      ),
-    );
-  }
-
-  const inlineCSS = discoverInlineCSS(projectRoot);
-
-  const { createSSRHandler, loadAotManifest } = await import('@vertz/ui-server/ssr');
-
-  // Load AOT manifest if available (optional — graceful degradation)
-  const serverDir = join(projectRoot, 'dist', 'server');
-  const aotManifest = await loadAotManifest(serverDir).catch(() => null);
-  const aotRouteCount = aotManifest ? Object.keys(aotManifest.routes).length : 0;
-
-  const ssrHandler = createSSRHandler({
-    module: ssrModule,
-    template,
-    inlineCSS,
-    aotManifest: aotManifest ?? undefined,
-  });
-
-  const clientDir = resolve(projectRoot, 'dist', 'client');
-
-  const server = await startWebServer(port, host, async (req) => {
-    const url = new URL(req.url);
-    const pathname = url.pathname;
-
-    // API routes
-    if (pathname.startsWith('/api')) {
-      return apiHandler(req);
-    }
-
-    // Nav pre-fetch always goes through SSR (for query discovery)
-    if (req.headers.get('x-vertz-nav') === '1') {
-      return ssrHandler(req);
-    }
-
-    // Static assets
-    const staticResponse = serveStaticFile(clientDir, pathname);
-    if (staticResponse) return staticResponse;
-
-    // Pre-rendered HTML
-    const prerenderResponse = servePrerenderHTML(clientDir, pathname);
-    if (prerenderResponse) return prerenderResponse;
-
-    // Runtime SSR fallback
-    return ssrHandler(req);
-  });
+  const server = await startWebServer(port, host, withErrorLogging(handler.data));
 
   const displayHost = host === '0.0.0.0' ? 'localhost' : host;
-  return ok({ server, url: `http://${displayHost}:${server.port}`, aotRouteCount });
+  return ok({ server, url: `http://${displayHost}:${server.port}` });
 }
 
 /**

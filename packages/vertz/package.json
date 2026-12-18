@@ -1,26 +1,21 @@
 {
   "name": "vertz",
   "version": "0.2.80",
-  "description": "Full-stack TypeScript framework — database ORM, API server, compiled UI, and custom runtime. One schema drives every layer.",
+  "description": "Backend TypeScript framework — one schema drives the database, typed API, OpenAPI and client SDK.",
   "keywords": [
     "ai",
     "api",
     "cloudflare",
     "database",
     "framework",
-    "full-stack",
-    "jsx",
     "llm",
     "openapi",
     "orm",
     "postgresql",
     "rest",
     "server",
-    "signals",
     "sqlite",
-    "ssr",
-    "typescript",
-    "ui"
+    "typescript"
   ],
   "license": "MIT",
   "repository": {
@@ -29,8 +24,7 @@
     "directory": "packages/vertz"
   },
   "files": [
-    "dist",
-    "client.d.ts"
+    "dist"
   ],
   "type": "module",
   "sideEffects": false,
@@ -51,14 +45,6 @@
       "import": "./dist/testing.js",
       "types": "./dist/testing.d.ts"
     },
-    "./ui": {
-      "import": "./dist/ui.js",
-      "types": "./dist/ui.d.ts"
-    },
-    "./ui-compiler": {
-      "import": "./dist/ui-compiler.js",
-      "types": "./dist/ui-compiler.d.ts"
-    },
     "./fetch": {
       "import": "./dist/fetch.js",
       "types": "./dist/fetch.d.ts"
@@ -70,33 +56,6 @@
     "./cloudflare": {
       "import": "./dist/cloudflare.js",
       "types": "./dist/cloudflare.d.ts"
-    },
-    "./tui": {
-      "import": "./dist/tui.js",
-      "types": "./dist/tui.d.ts"
-    },
-    "./ui-primitives": {
-      "import": "./dist/ui-primitives.js",
-      "types": "./dist/ui-primitives.d.ts"
-    },
-    "./ui-server": {
-      "import": "./dist/ui-server.js",
-      "types": "./dist/ui-server.d.ts"
-    },
-    "./ui/components": {
-      "import": "./dist/ui-components.js",
-      "types": "./dist/ui-components.d.ts"
-    },
-    "./ui-server/build-plugin": {
-      "import": "./dist/ui-server-build-plugin.js",
-      "types": "./dist/ui-server-build-plugin.d.ts"
-    },
-    "./ui-auth": {
-      "import": "./dist/ui-auth.js",
-      "types": "./dist/ui-auth.d.ts"
-    },
-    "./client": {
-      "types": "./client.d.ts"
     }
   },
   "publishConfig": {
@@ -104,7 +63,7 @@
     "provenance": true
   },
   "scripts": {
-    "build": "tsc && node scripts/inject-client-reference.mjs",
+    "build": "rm -rf dist && tsc",
     "typecheck": "tsgo --noEmit -p tsconfig.typecheck.json",
     "test": "vtz test"
   },
@@ -116,12 +75,7 @@
     "@vertz/fetch": "workspace:^",
     "@vertz/schema": "workspace:^",
     "@vertz/server": "workspace:^",
-    "@vertz/testing": "workspace:^",
-    "@vertz/tui": "workspace:^",
-    "@vertz/ui": "workspace:^",
-    "@vertz/ui-auth": "workspace:^",
-    "@vertz/ui-primitives": "workspace:^",
-    "@vertz/ui-server": "workspace:^"
+    "@vertz/testing": "workspace:^"
   },
   "devDependencies": {
     "@vertz/test": "workspace:*",

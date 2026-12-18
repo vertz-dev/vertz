@@ -9,6 +9,8 @@ export interface CLIResult {
   message: string;
 }
 
+const USAGE = 'Usage: @vertz/openapi <generate|validate> [options]';
+
 function parseArgs(args: string[]): { command: string; flags: Record<string, string | boolean> } {
   const command = args[0] ?? '';
   const flags: Record<string, string | boolean> = {};
@@ -131,10 +133,11 @@ export async function runCLI(args: string[], cwd?: string): Promise<CLIResult> {
   const { command, flags } = parseArgs(args);
 
   if (!command) {
-    return {
-      exitCode: 1,
-      message: 'Usage: @vertz/openapi <generate|validate> [options]',
-    };
+    return { exitCode: 1, message: USAGE };
+  }
+
+  if (command === '--help' || command === '-h' || command === 'help') {
+    return { exitCode: 0, message: USAGE };
   }
 
   if (command === 'generate') {

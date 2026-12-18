@@ -56,11 +56,6 @@ export function categorizeFileChange(path: string): FileCategory {
     return 'entity';
   }
 
-  // Component files (.tsx)
-  if (normalizedPath.endsWith('.tsx') || normalizedPath.endsWith('.jsx')) {
-    return 'component';
-  }
-
   // Config files
   if (
     normalizedPath === 'vertz.config.ts' ||
@@ -71,7 +66,6 @@ export function categorizeFileChange(path: string): FileCategory {
     return 'config';
   }
 
-  // Default to other (may trigger UI rebuild)
   return 'other';
 }
 
@@ -91,18 +85,14 @@ export function getAffectedStages(category: FileCategory): PipelineStage[] {
       // Schema changes trigger DB sync first, then codegen (types, DB client)
       return ['db-sync', 'codegen', 'openapi'];
 
-    case 'component':
-      // Component changes only affect UI build
-      return ['build-ui'];
-
     case 'config':
       // Config changes require full rebuild
-      return ['analyze', 'codegen', 'build-ui'];
+      return ['analyze', 'codegen'];
 
     case 'other':
     default:
-      // Other files might affect UI - rebuild UI only
-      return ['build-ui'];
+      // Other files don't affect the generated artifacts
+      return [];
   }
 }
 
@@ -110,7 +100,7 @@ export function getAffectedStages(category: FileCategory): PipelineStage[] {
  * Canonical stage execution order. Stages run in this order regardless of
  * insertion order from getAffectedStages.
  */
-const STAGE_ORDER: PipelineStage[] = ['analyze', 'db-sync', 'codegen', 'openapi', 'build-ui'];
+const STAGE_ORDER: PipelineStage[] = ['analyze', 'db-sync', 'codegen', 'openapi'];
 
 /**
  * Determine which pipeline stages are affected by a set of file changes

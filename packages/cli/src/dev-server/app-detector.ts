@@ -1,24 +1,27 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
-export type AppType = 'api-only' | 'full-stack' | 'ui-only';
+/** Vertz builds and serves APIs only. */
+export type AppType = 'api-only';
 
 export interface DetectedApp {
   type: AppType;
-  /** Absolute path to src/server.{ts,tsx,js} if found */
-  serverEntry?: string;
-  /** Absolute path to src/app.{tsx,ts} if found */
-  uiEntry?: string;
-  /** Absolute path to src/entry-server.ts if found (backward compat) */
-  ssrEntry?: string;
-  /** Absolute path to src/entry-client.ts if found */
-  clientEntry?: string;
+  /** Absolute path to the server entry (src/server.ts or src/api/server.ts) */
+  serverEntry: string;
   /** The project root directory */
   projectRoot: string;
 }
 
-const SERVER_EXTENSIONS = ['.ts', '.tsx', '.js'] as const;
-const APP_EXTENSIONS = ['.tsx', '.ts'] as const;
+const SERVER_EXTENSIONS = ['.ts', '.js'] as const;
+
+/** Entry files of the removed UI framework. Their presence is reported as an error. */
+const UI_ENTRIES = [
+  'app.tsx',
+  'entry-server.ts',
+  'entry-server.tsx',
+  'entry-client.ts',
+  'entry-client.tsx',
+] as const;
 
 function findFile(dir: string, base: string, extensions: readonly string[]): string | undefined {
   for (const ext of extensions) {
@@ -29,38 +32,36 @@ function findFile(dir: string, base: string, extensions: readonly string[]): str
 }
 
 /**
- * Detect the app type by inspecting conventional file locations in src/.
+ * Detect the app entry by inspecting conventional file locations in src/.
+ *
+ * Throws when no server entry exists or when the project still has UI entries.
  */
 export function detectAppType(projectRoot: string): DetectedApp {
   const srcDir = join(projectRoot, 'src');
 
+  const uiEntry = UI_ENTRIES.map((file) => join(srcDir, file)).find((path) => existsSync(path));
+  if (uiEntry) {
+    throw new Error(
+      `UI apps are no longer supported (found ${relative(projectRoot, uiEntry)}).\n` +
+        'Vertz builds and serves APIs only. Remove the UI entry files to build the API.',
+    );
+  }
+
   const serverEntry =
     findFile(srcDir, 'server', SERVER_EXTENSIONS) ??
     findFile(join(srcDir, 'api'), 'server', SERVER_EXTENSIONS);
-  const uiEntry = findFile(srcDir, 'app', APP_EXTENSIONS);
-  const ssrEntry = existsSync(join(srcDir, 'entry-server.ts'))
-    ? join(srcDir, 'entry-server.ts')
-    : undefined;
-  const clientEntry = existsSync(join(srcDir, 'entry-client.ts'))
-    ? join(srcDir, 'entry-client.ts')
-    : undefined;
 
-  const hasServer = serverEntry !== undefined;
-  const hasUI = uiEntry !== undefined || ssrEntry !== undefined;
-
-  if (hasServer && hasUI) {
-    return { type: 'full-stack', serverEntry, uiEntry, ssrEntry, clientEntry, projectRoot };
+  if (!serverEntry) {
+    // src/app.* is not a server entry: the vtz dev server (`vertz dev`) still treats it as a
+    // UI entry until the runtime is removed (AX pivot Phase 4).
+    const appEntry = findFile(srcDir, 'app', SERVER_EXTENSIONS);
+    const hint = appEntry ? `\nRename ${relative(projectRoot, appEntry)} to src/server.ts.` : '';
+    throw new Error(
+      `No app entry found in ${srcDir}.\n` +
+        'Expected src/server.ts (default-exports createServer()) or src/api/server.ts.' +
+        hint,
+    );
   }
 
-  if (hasServer) {
-    return { type: 'api-only', serverEntry, clientEntry, projectRoot };
-  }
-
-  if (hasUI) {
-    return { type: 'ui-only', uiEntry, ssrEntry, clientEntry, projectRoot };
-  }
-
-  throw new Error(
-    `No app entry found in ${srcDir}.\nExpected one of:\n  - src/server.ts (API server)\n  - src/app.tsx (UI application)\n  - src/entry-server.ts (custom SSR entry)`,
-  );
+  return { type: 'api-only', serverEntry, projectRoot };
 }

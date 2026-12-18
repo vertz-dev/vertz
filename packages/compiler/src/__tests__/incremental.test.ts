@@ -43,7 +43,7 @@ function stubDependencies(calls: string[]): CompilerDependencies {
           calls.push('analyze:app');
           return {
             app: {
-              basePath: '',
+              apiPrefix: '',
               globalMiddleware: [],
               moduleRegistrations: [],
               sourceFile: '',

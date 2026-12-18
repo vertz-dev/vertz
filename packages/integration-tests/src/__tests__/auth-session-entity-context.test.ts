@@ -170,6 +170,23 @@ describe('Feature: Auth session auto-wiring into entity context', () => {
       return { app, auth };
     }
 
+    async function switchTenant(
+      auth: AuthInstance,
+      jwt: string,
+      tenantId: string,
+    ): Promise<string> {
+      const res = await auth.handler(
+        new Request('http://localhost/api/auth/switch-tenant', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: `vertz.sid=${jwt}` },
+          body: JSON.stringify({ tenantId }),
+        }),
+      );
+      const tenantJwt = parseCookies(res)['vertz.sid'];
+      if (!tenantJwt) throw new Error(`switch-tenant returned ${res.status} without a session`);
+      return tenantJwt;
+    }
+
     async function signUpAndGetJwt(auth: AuthInstance, email: string): Promise<string> {
       const res = await auth.handler(
         new Request('http://localhost/api/auth/signup', {
@@ -187,14 +204,15 @@ describe('Feature: Auth session auto-wiring into entity context', () => {
       it('Then the entity handler receives correct ctx.userId from session', async () => {
         const { app, auth } = createApp();
         const jwt = await signUpAndGetJwt(auth, 'cookie@test.com');
+        const tenantJwt = await switchTenant(auth, jwt, 'tenant-a');
 
-        // Create a task — should succeed because user is authenticated
+        // Create a task — should succeed because user is authenticated in a tenant
         const createRes = await app.handler(
           new Request('http://localhost/api/tasks', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              Cookie: `vertz.sid=${jwt}`,
+              Cookie: `vertz.sid=${tenantJwt}`,
             },
             body: JSON.stringify({ title: 'My Task', createdBy: 'cookie-user' }),
           }),
@@ -203,6 +221,7 @@ describe('Feature: Auth session auto-wiring into entity context', () => {
         expect(createRes.status).toBe(201);
         const task = await createRes.json();
         expect(task.title).toBe('My Task');
+        expect(task.tenantId).toBe('tenant-a');
       });
 
       it('Then tenant-scoped queries filter by ctx.tenantId', async () => {
@@ -255,13 +274,14 @@ describe('Feature: Auth session auto-wiring into entity context', () => {
       it('Then the entity handler receives correct ctx.userId from Bearer JWT', async () => {
         const { app, auth } = createApp();
         const jwt = await signUpAndGetJwt(auth, 'bearer@test.com');
+        const tenantJwt = await switchTenant(auth, jwt, 'tenant-x');
 
         const createRes = await app.handler(
           new Request('http://localhost/api/tasks', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              Authorization: `Bearer ${jwt}`,
+              Authorization: `Bearer ${tenantJwt}`,
             },
             body: JSON.stringify({ title: 'Bearer Task', createdBy: 'bearer-user' }),
           }),
@@ -270,6 +290,7 @@ describe('Feature: Auth session auto-wiring into entity context', () => {
         expect(createRes.status).toBe(201);
         const task = await createRes.json();
         expect(task.title).toBe('Bearer Task');
+        expect(task.tenantId).toBe('tenant-x');
       });
 
       it('Then tenant-scoped queries filter by ctx.tenantId (Bearer)', async () => {

@@ -1,0 +1,585 @@
+---
+// Homepage. Copy is a DRAFT for owner approval (AX pivot, Phase 2).
+import { Code } from 'astro:components';
+import AgentPrompt from '../components/home/AgentPrompt.astro';
+import Base from '../layouts/Base.astro';
+import { DISCORD_URL, DOCS_URL, GITHUB_URL } from '../lib/site';
+import { splitInlineCode } from '../lib/html';
+
+const example = `import { createDb, d } from '@vertz/db';
+import { createServer, entity, rules } from '@vertz/server';
+import { access } from './access'; // defineAccess(...)
+import { auth } from './auth'; // defineAuth(...)
+
+const projects = d.model(
+  d.table('projects', {
+    id: d.uuid().primary({ generate: 'uuid' }),
+    tenantId: d.uuid(),
+    ownerId: d.uuid(),
+    name: d.text(),
+  }),
+);
+
+const projectsEntity = entity('projects', {
+  model: projects,
+  access: {
+    list: rules.authenticated(),
+    get: rules.authenticated(),
+    create: rules.entitlement('project:create'),
+    update: rules.all(
+      rules.entitlement('project:update'),
+      rules.where({ ownerId: rules.user.id }),
+    ),
+    delete: rules.entitlement('project:delete'),
+  },
+});
+
+export default createServer({
+  db: createDb({
+    url: process.env.DATABASE_URL,
+    models: { projects },
+  }),
+  auth: { ...auth, access: { definition: access } },
+  entities: [projectsEntity],
+});`;
+
+const outputs = [
+  'GET /api/projects',
+  'GET /api/projects/:id',
+  'POST /api/projects',
+  'POST /api/projects/query',
+  'PATCH /api/projects/:id',
+  'DELETE /api/projects/:id',
+  'GET /api/openapi.json',
+  '/api/auth/*',
+];
+
+const interfaces = [
+  {
+    title: 'REST endpoints',
+    body: '`list`, `get`, `create`, `update`, `delete` and custom actions under `/api/`, with input validated against your schema.',
+  },
+  {
+    title: 'OpenAPI spec',
+    body: 'Generated from the same definitions, never written by hand. Any client generator, gateway or API tool can read it.',
+  },
+  {
+    title: 'Typed TypeScript SDK',
+    body: 'Generated from the spec. Calls return errors as values, so the compiler makes you handle them. Use it from any UI, script or agent.',
+  },
+  {
+    title: 'MCP tools',
+    badge: 'Coming',
+    body: 'Every operation as a tool agents can call, checked by the same access rules as REST.',
+  },
+];
+
+const ruleFacts = [
+  {
+    title: 'No rule, no endpoint.',
+    body: 'Every operation declares who may run it. An operation without a rule is not exposed.',
+  },
+  {
+    title: 'Row rules run in the query.',
+    body: '`rules.where()`, alone or inside `rules.all()`, becomes part of the SQL, so rows the caller may not see are never fetched. Inside `rules.any()`, it is checked after the fetch.',
+  },
+  {
+    title: 'Tenant-scoped by default.',
+    body: 'Tables with a `tenantId` only return the caller’s tenant. Opting out is an explicit flag that shows up in review.',
+  },
+  {
+    title: 'Rules are data.',
+    body: 'Access rules are declarative `rules.*` descriptors, so Vertz can inspect, serialize and enforce them the same way for every caller.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Is it production-ready?',
+    a: 'Not yet. Vertz is pre-v1 and moving fast. We change APIs on purpose to find the best design, and every release ships as a patch.',
+  },
+  {
+    q: 'Which frontend can I use?',
+    a: 'Any. The SDK is plain TypeScript generated from the OpenAPI spec, so React, Vue, Svelte, a mobile app or a script can call your API. Not on TypeScript? Point any OpenAPI client generator at the spec.',
+  },
+  {
+    q: 'When is MCP coming?',
+    a: 'It is in development. Each operation becomes an MCP tool, guarded by the same access rules and tenant scoping as REST. Follow along on GitHub and Discord.',
+  },
+  {
+    q: 'Which databases are supported?',
+    a: 'PostgreSQL, SQLite and Cloudflare D1, with typed queries and migrations from the same `d.table()` definitions.',
+  },
+];
+
+const founders = [
+  {
+    name: 'Vinicius Dacal',
+    photo: '/viniciusdacal.jpg',
+    bio: '15+ years building at scale. Senior Engineer at Scrunch. Previously Staff Engineer at Voiceflow. Led Angular-to-React migrations, built GraphQL servers, shipped NestJS backends — and got tired of fighting the frameworks.',
+    handle: '@vinicius_dacal',
+    url: 'https://x.com/vinicius_dacal',
+  },
+  {
+    name: 'Matheus Poleza',
+    photo: '/matheuspoleza.jpg',
+    bio: '10+ years full-stack. Seed to Series C startups. Microservices, AI integration, performance at scale — now channeling it all into one stack that does it right.',
+    handle: '@matheeuspoleza',
+    url: 'https://x.com/matheeuspoleza',
+  },
+];
+---
+
+<Base>
+  <div class="glow" aria-hidden="true"></div>
+  <div class="glow glow-small" aria-hidden="true"></div>
+  <div class="flash" data-hero-flash aria-hidden="true"></div>
+  <div class="flash flash-peer" data-hero-flash-peer aria-hidden="true"></div>
+
+  <main class="main">
+    <section class="hero">
+      <div class="hero-grid">
+        <div class="hero-text">
+          <div class="badge">
+            <span class="badge-dot" aria-hidden="true"></span>
+            <span>Pre-v1 · Canary</span>
+          </div>
+          <h1>
+            <span>One schema. Access rules.</span>
+            <span class="faded">An API agents can use.</span>
+          </h1>
+          <p class="lead">
+            Vertz is a TypeScript backend framework. Define your tables with <code
+              class="inline-code">d.table()</code
+            > and who can do what with <code class="inline-code">rules.*</code>. Vertz serves the
+            REST endpoints, writes the OpenAPI spec and generates a typed SDK.
+            <strong>Agents and any UI call the same API, under the same rules.</strong>
+          </p>
+          <div class="ctas">
+            <a href={DOCS_URL} class="btn btn-primary">Read the docs →</a>
+            <a href={GITHUB_URL} target="_blank" rel="noopener" class="btn btn-ghost">GitHub</a>
+            <a href={DISCORD_URL} target="_blank" rel="noopener" class="btn btn-ghost">Discord</a>
+          </div>
+          <AgentPrompt prompt="Build a REST API for a task tracker with Vertz, using docs.vertz.dev" />
+        </div>
+
+        <div class="hero-code">
+          <div class="code-panel">
+            <div class="code-panel-title">src/server.ts</div>
+            <Code code={example} lang="ts" theme="vitesse-dark" />
+          </div>
+          <div class="outputs" aria-label="What this serves">
+            {outputs.map((o) => <code>{o}</code>)}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section class="section" id="interfaces">
+      <div class="container">
+        <p class="eyebrow">One definition, every interface</p>
+        <h2 class="section-title">Write the table and the rules. Get the API.</h2>
+        <p class="section-lead">
+          Everything below comes from the definition on the right of the hero. Change a column and
+          the endpoints, the spec and the SDK types change with it.
+        </p>
+        <div class="grid-4">
+          {
+            interfaces.map((item) => (
+              <div class="card">
+                <h3 class="card-title">
+                  {item.title}
+                  {item.badge && <span class="soon">{item.badge}</span>}
+                </h3>
+                <p class="card-body">
+                  {splitInlineCode(item.body).map((part, i) =>
+                    i % 2 === 1 ? <code class="inline-code">{part}</code> : part,
+                  )}
+                </p>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section class="section" id="access-rules">
+      <div class="container">
+        <p class="eyebrow">Access rules</p>
+        <h2 class="section-title">Authorization is part of the definition.</h2>
+        <p class="section-lead">
+          The rules sit next to the schema, so a human reviewer, an agent writing the code and an
+          agent calling the API all see the same contract.
+        </p>
+        <div class="grid-2">
+          {
+            ruleFacts.map((fact) => (
+              <div class="fact">
+                <h3>{fact.title}</h3>
+                <p>
+                  {splitInlineCode(fact.body).map((part, i) =>
+                    i % 2 === 1 ? <code class="inline-code">{part}</code> : part,
+                  )}
+                </p>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section class="section" id="agents">
+      <div class="container">
+        <p class="eyebrow">Built for agents</p>
+        <h2 class="section-title">For the agents that use it and the ones that write it.</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3 class="card-title">Agents use it</h3>
+            <p class="card-body">
+              Every operation has a typed input, a place in the OpenAPI spec and, soon, an MCP tool.
+              Errors come back with codes an agent can act on. Whoever calls, the access rules and
+              tenant scope are the same.
+            </p>
+          </div>
+          <div class="card">
+            <h3 class="card-title">Agents write it</h3>
+            <p class="card-body">
+              There is one way to define an entity and one way to protect it. Types flow from the
+              table to the SDK, so a wrong field name fails at compile time instead of on the first
+              request.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="container narrow">
+        <p class="eyebrow">What about...</p>
+        <div class="faq">
+          {
+            faqs.map((item) => (
+              <div class="faq-item">
+                <h3>{item.q}</h3>
+                <p>
+                  {splitInlineCode(item.a).map((part, i) =>
+                    i % 2 === 1 ? <code class="inline-code">{part}</code> : part,
+                  )}
+                </p>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section class="section founders" id="founders">
+      <div class="container">
+        <p class="founders-intro">
+          We spent years stitching together ORMs, API frameworks, validation libraries and auth — and
+          watching them drift apart. We built Vertz so the next team doesn't have to.
+        </p>
+        <div class="grid-2">
+          {
+            founders.map((f) => (
+              <div class="founder">
+                <img src={f.photo} alt={f.name} width="80" height="80" loading="lazy" />
+                <p class="founder-name">{f.name}</p>
+                <p class="founder-role">Co-founder</p>
+                <p class="founder-bio">{f.bio}</p>
+                <a href={f.url} target="_blank" rel="noopener" class="founder-link">
+                  {f.handle}
+                </a>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="section community" id="community">
+      <div class="container narrow center">
+        <h2 class="section-title">Build this with us.</h2>
+        <p class="section-lead center">
+          Join the Discord. Talk to the founders, preview breaking changes and help shape the APIs
+          before v1.
+        </p>
+        <a href={DISCORD_URL} target="_blank" rel="noopener" class="btn btn-primary">
+          Join Discord →
+        </a>
+      </div>
+    </section>
+  </main>
+</Base>
+
+<style>
+  .main {
+    position: relative;
+    z-index: 2;
+    overflow-x: hidden;
+  }
+  .glow,
+  .flash {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+  }
+  .glow {
+    width: 700px;
+    height: 500px;
+    background: radial-gradient(ellipse, rgba(200, 69, 27, 0.06) 0%, transparent 70%);
+    filter: blur(60px);
+  }
+  .glow-small {
+    width: 350px;
+    height: 350px;
+    transform: translate(-50%, -60%);
+    background: radial-gradient(ellipse, rgba(200, 69, 27, 0.03) 0%, transparent 70%);
+    filter: blur(40px);
+  }
+  .flash {
+    width: 900px;
+    height: 600px;
+    opacity: 0;
+    filter: blur(50px);
+    background: radial-gradient(ellipse, rgba(200, 69, 27, 0.55) 0%, transparent 70%);
+  }
+  .flash-peer {
+    background: radial-gradient(ellipse, rgba(50, 160, 220, 0.65) 0%, transparent 70%);
+  }
+
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    padding: 7rem 1.5rem 4rem;
+  }
+  .hero-grid {
+    width: 100%;
+    max-width: 72rem;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 3rem;
+  }
+  @media (min-width: 1024px) {
+    .hero {
+      padding-inline: 3rem;
+    }
+    .hero-grid {
+      flex-direction: row;
+      align-items: center;
+      gap: 4rem;
+    }
+    .hero-text,
+    .hero-code {
+      flex: 1 1 0%;
+      min-width: 0;
+    }
+  }
+  .badge {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
+  .badge-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #f59e0b;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(2rem, 4vw, 3.5rem);
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+  }
+  h1 span {
+    display: block;
+  }
+  h1 .faded {
+    color: var(--text-dim);
+  }
+  .lead {
+    margin-top: 1.5rem;
+    max-width: 36rem;
+    line-height: 1.7;
+    color: var(--text-secondary);
+  }
+  .lead strong {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .ctas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 2.5rem 0 2rem;
+  }
+  .outputs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+  .outputs code {
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 0.2rem 0.5rem;
+    background: rgba(17, 17, 16, 0.8);
+  }
+
+  .grid-4,
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    margin-top: 3rem;
+  }
+  @media (min-width: 768px) {
+    .grid-4,
+    .grid-2 {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  @media (min-width: 1024px) {
+    .grid-4 {
+      grid-template-columns: repeat(4, 1fr);
+    }
+  }
+  .card-title {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: 1.25rem;
+    margin-bottom: 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .card-body {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    line-height: 1.65;
+  }
+  .soon {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #fb923c;
+    background: rgba(251, 146, 60, 0.12);
+    border-radius: 9999px;
+    padding: 0.1rem 0.5rem;
+  }
+  .fact {
+    border-left: 2px solid var(--accent);
+    padding: 0.25rem 0 0.25rem 1.25rem;
+  }
+  .fact h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+  }
+  .fact p {
+    color: var(--text-secondary);
+    line-height: 1.65;
+    font-size: 0.95rem;
+  }
+
+  .narrow {
+    max-width: 42rem;
+  }
+  .faq-item {
+    border-bottom: 1px solid #1e1e22;
+    padding-block: 1.5rem;
+  }
+  .faq-item h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+  }
+  .faq-item p {
+    color: var(--text-secondary);
+    line-height: 1.65;
+  }
+
+  .founders {
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+  }
+  .founders-intro {
+    max-width: 40rem;
+    margin-inline: auto;
+    text-align: center;
+    font-size: 1.125rem;
+    line-height: 1.7;
+    color: var(--text-secondary);
+  }
+  .founder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .founder img {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    object-fit: cover;
+    margin-bottom: 1rem;
+  }
+  .founder-name {
+    font-weight: 600;
+  }
+  .founder-role {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin: 0.25rem 0 0.75rem;
+  }
+  .founder-bio {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    line-height: 1.65;
+    max-width: 26rem;
+    margin-bottom: 0.75rem;
+  }
+  .founder-link {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--text-dim);
+  }
+  .founder-link:hover {
+    color: var(--text);
+  }
+
+  .center {
+    text-align: center;
+  }
+  .section-lead.center {
+    margin: 0 auto 2rem;
+  }
+</style>

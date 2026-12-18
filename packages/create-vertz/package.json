@@ -9,7 +9,7 @@
     "directory": "packages/create-vertz"
   },
   "bin": {
-    "create-vertz": "./bin/create-vertz.ts"
+    "create-vertz": "./bin/create-vertz.js"
   },
   "files": [
     "bin"
@@ -19,7 +19,16 @@
     "access": "public",
     "provenance": true
   },
+  "scripts": {
+    "test": "vtz test"
+  },
   "dependencies": {
     "@vertz/create-vertz-app": "workspace:^"
+  },
+  "devDependencies": {
+    "@vertz/test": "workspace:*"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

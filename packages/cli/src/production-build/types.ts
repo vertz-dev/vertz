@@ -93,5 +93,5 @@ export const defaultBuildConfig: BuildConfig = {
   minify: true,
   sourcemap: false,
   target: 'node',
-  entryPoint: 'src/app.ts',
+  entryPoint: 'src/server.ts',
 };

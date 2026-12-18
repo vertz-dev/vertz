@@ -1,4 +1,5 @@
 import { ValidationException, VertzException } from '@vertz/core';
+import { logUnexpectedError } from '@vertz/core/internals';
 import { EntityError, isEntityValidationError } from '@vertz/errors';
 
 // ---------------------------------------------------------------------------
@@ -109,6 +110,9 @@ export function entityErrorHandler(
     };
   }
 
+  // Unknown error: log the real cause — the response below never leaks it outside devMode.
+  logUnexpectedError(error);
+
   if (options?.devMode && error instanceof Error) {
     return {
       status: 500,
@@ -128,7 +132,7 @@ export function entityErrorHandler(
       body: {
         error: {
           code: 'InternalError',
-          message: 'An unexpected error occurred (non-Error value thrown)',
+          message: messageOf(error) ?? 'An unexpected error occurred (non-Error value thrown)',
         },
       },
     };
@@ -140,4 +144,13 @@ export function entityErrorHandler(
       error: { code: 'InternalError', message: 'An unexpected error occurred' },
     },
   };
+}
+
+/** Message of a non-Error value shaped like `{ message: string }` (e.g. a DbError result). */
+function messageOf(value: unknown): string | undefined {
+  if (typeof value === 'object' && value !== null && 'message' in value) {
+    const { message } = value as { message: unknown };
+    if (typeof message === 'string') return message;
+  }
+  return undefined;
 }

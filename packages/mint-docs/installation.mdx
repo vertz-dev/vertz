@@ -1,6 +1,6 @@
 ---
 title: Installation
-description: 'Install Vertz and configure the compiler'
+description: 'Install Vertz and create an API project'
 ---
 
 ## Install the runtime
@@ -24,83 +24,65 @@ vtz --version
 The fastest way to get started:
 
 ```bash
-vtz create vertz my-app
-cd my-app
+vtz create vertz my-api
+cd my-api
 vtz install
 vtz dev
 ```
 
-This scaffolds a project with the compiler, dev server, SSR, and a starter template — everything configured and ready to go.
+This scaffolds an API project with a schema, a SQLite database, a `tasks` entity, and a default-exported server — everything configured and ready to go. See the [Quickstart](/quickstart) for a walkthrough.
 
-Available templates: `todo-app` (default), `hello-world` (minimal counter), `landing-page` (multi-page marketing site). Pass `--template <name>` to choose:
-
-```bash
-vtz create vertz my-app --template landing-page
-```
-
-<Note>
-  Alternatively, you can use npx: `npx @vertz/create-vertz-app my-app --template landing-page`
-</Note>
+<Note>Alternatively, you can use npx: `npx @vertz/create-vertz-app my-api`</Note>
 
 ## Manual setup
 
 <Info>
-  **AI coding agents:** Use `vtz create vertz my-app` above instead. The manual setup below is for
-  adding Vertz to an existing project that already has its own build pipeline.
+  **AI coding agents:** Use `vtz create vertz my-api` above instead. The manual setup below is for
+  adding Vertz to an existing project.
 </Info>
-
-Add Vertz to an existing project.
 
 ### 1. Install packages
 
 ```bash
-vtz add @vertz/ui @vertz/theme-shadcn
+vtz add vertz @vertz/fetch @vertz/schema
+vtz add -D @vertz/cli
 ```
 
-`@vertz/ui` is the UI runtime (JSX, signals, router, forms). Add `@vertz/server`, `@vertz/db`, `@vertz/schema`, `@vertz/fetch`, etc. as you need them. `@vertz/theme-shadcn` provides design tokens for the `css()` utility (optional but recommended).
-
-<Note>
-  A convenience meta package named `vertz` re-exports everything under subpaths (`vertz/ui`,
-  `vertz/server`, ...). It works, but we recommend the granular `@vertz/*` packages — smaller
-  installs, clearer dependencies, and LLM coding assistants pick the right imports more reliably.
-</Note>
+The `vertz` meta-package exposes every backend package under a subpath: `vertz/server`, `vertz/db`, `vertz/schema`, `vertz/errors`, `vertz/fetch`, `vertz/cloudflare`, and `vertz/testing`. You can also install the granular `@vertz/*` packages directly. The generated SDK (`.vertz/generated`) imports `@vertz/fetch` and `@vertz/schema` directly — so API consumers can use it without `vertz` — which is why they are listed as dependencies too.
 
 ### 2. Configure TypeScript
-
-Update your `tsconfig.json` to use the Vertz JSX runtime:
 
 ```json
 {
   "compilerOptions": {
     "strict": true,
-    "jsx": "react-jsx",
-    "jsxImportSource": "@vertz/ui",
     "moduleResolution": "bundler",
-    "target": "ESNext",
-    "module": "ESNext"
-  }
+    "target": "ES2022",
+    "module": "ESNext",
+    "skipLibCheck": true
+  },
+  "include": ["src"]
 }
 ```
 
-The key settings are `jsx: "react-jsx"` and `jsxImportSource: "@vertz/ui"` — this tells TypeScript to use the Vertz JSX factory instead of React's.
+### 3. Create the server entry
 
-### 3. Create the entry point
+Create `src/server.ts` and default-export the server:
 
-Create `src/app.tsx`:
+```ts
+import { createServer } from 'vertz/server';
+import { db } from './db';
+import { tasks } from './entities/tasks.entity';
 
-```tsx
-import { mount } from '@vertz/ui';
-
-function App() {
-  return <h1>Hello, Vertz!</h1>;
-}
-
-mount(App);
+export default createServer({
+  entities: [tasks],
+  db,
+});
 ```
+
+See [Entities](/guides/server/entities) for defining `tasks` and [Database](/guides/db/overview) for `db`.
 
 ### 4. Start the dev server
-
-The Vertz CLI provides a dev server with SSR and HMR:
 
 ```bash
 vtz dev
@@ -113,34 +95,25 @@ Or add it to your `package.json` scripts:
   "scripts": {
     "dev": "vertz dev",
     "build": "vertz build",
-    "start": "vertz start"
+    "start": "vertz start",
+    "codegen": "vertz codegen"
   }
 }
 ```
 
-The dev server:
-
-- Compiles `.tsx` files through the Vertz compiler plugin
-- Server-side renders on first load
-- Hot-reloads with state preservation (HMR)
-- Extracts and injects scoped CSS
-
-<Note>
-  The Vertz runtime (`vtz`) starts in ~5ms with built-in SSR, HMR, and test runner. See
-  [Runtime](/runtime) for installation and available commands.
-</Note>
+The dev server serves `/api/*` from `src/server.ts`, runs codegen, and applies migrations when files change.
 
 ## Project structure
 
-See [Project Structure](/project-structure) for a complete guide to file conventions, including server entry points, app type detection, and how `vertz dev` decides what to run.
+See [Project Structure](/project-structure) for file conventions and how `vertz dev` finds your server entry.
 
 ## Next steps
 
 <CardGroup cols={2}>
-  <Card title="Components" icon="puzzle-piece" href="/guides/ui/components">
-    Write your first component with props and children.
+  <Card title="Server Overview" icon="server" href="/guides/server/overview">
+    Entity-driven backend with auto-generated CRUD and access control.
   </Card>
-  <Card title="Styling" icon="paintbrush" href="/guides/ui/styling">
-    Scoped CSS with `css()` and parameterized styles with `variants()`.
+  <Card title="Code Generation" icon="wand-magic-sparkles" href="/guides/server/codegen">
+    Generate typed client SDKs from your server.
   </Card>
 </CardGroup>

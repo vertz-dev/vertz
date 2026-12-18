@@ -1,0 +1,240 @@
+---
+// Ported verbatim from packages/landing. The text is rewritten with
+// MANIFESTO.md in Phase 2 once the owner approves the new version.
+import Base from '../layouts/Base.astro';
+---
+
+<Base
+  title="The Vertz Manifesto"
+  description="Designed by humans. Built by LLMs, for LLMs. What we believe and the tradeoffs we accept."
+>
+  <article class="article">
+    <h1>The Vertz Manifesto</h1>
+    <p class="subtitle">Designed by humans. Built by LLMs, for LLMs.</p>
+
+    <section>
+      <h2>Not Just for Humans Anymore</h2>
+      <p>We built Vertz because the way we write software has changed.</p>
+      <p>
+        While building our own products, we saw firsthand how much time teams waste fighting their
+        tools instead of building what matters. We decided to do something about it.
+      </p>
+      <p>
+        LLMs now write code alongside us. They're fast, capable, and getting better every day. But
+        they have a problem: they can't run your code. They can't see that runtime error. They can't
+        know that the DI container will fail to resolve a dependency until you tell them — and by
+        then, you've wasted tokens, time, and patience.
+      </p>
+      <p>
+        We spent countless hours watching LLMs get NestJS conventions wrong. Decorators in the wrong
+        order. OpenAPI specs that didn't match the actual types. DTOs that looked right but broke at
+        runtime. And every mistake meant more tokens, more iterations, more "actually, that's not
+        quite right."
+      </p>
+      <p>
+        So we asked: <strong>What if the framework caught these mistakes at build time?</strong>
+      </p>
+      <p>
+        What if types flowed naturally, so the compiler — not runtime — told you something was
+        wrong? What if conventions were so clear and predictable that an LLM could nail it on the
+        first try?
+      </p>
+      <p><span class="highlight">That's Vertz.</span></p>
+    </section>
+
+    <div class="rule"></div>
+
+    <section>
+      <h2>What We Believe</h2>
+
+      <h3>Type Safety Wins</h3>
+      <p>
+        Decorators look elegant. We liked reading them too. But they're a dead end for type safety —
+        types can't flow through decorator chains, and TypeScript can't help you when metadata is
+        resolved at runtime.
+      </p>
+      <p>
+        We chose compile-time guarantees over runtime magic. <span class="highlight"
+          >If your code builds, it runs.</span
+        >
+      </p>
+
+      <h3>One Way to Do Things</h3>
+      <p>
+        Ambiguity is the enemy of LLMs — and of teams. When there are three ways to do something,
+        you'll find all three in your codebase, and your LLM will guess wrong.
+      </p>
+      <p>
+        Vertz has opinions. Strong ones. Not because we think we're always right, but because <span
+          class="highlight">predictability matters more than flexibility.</span
+        >
+      </p>
+
+      <h3>Production-Ready by Default</h3>
+      <p>
+        OpenAPI generation isn't a plugin — it's built in. Environment validation isn't an
+        afterthought — it's required. Type-safe dependency injection isn't optional — it's the only
+        way.
+      </p>
+      <p>
+        We designed Vertz knowing that "production-ready" features would be needed from day one, not
+        bolted on later.
+      </p>
+
+      <h3>The Backend Is Just the First Step</h3>
+      <p>
+        We're building for a world where software is consumed by LLMs as much as by humans. Where
+        types flow seamlessly from backend to frontend. Where your services aren't just endpoints —
+        they're contracts that the entire stack can trust.
+      </p>
+      <p>
+        Vertz is designed so that every layer — from database to API to consumer — <span
+          class="highlight">speaks the same type-safe language.</span
+        >
+      </p>
+    </section>
+
+    <div class="rule"></div>
+
+    <section>
+      <h2>The Tradeoffs We Accept</h2>
+      <ul>
+        <li><strong>Explicit over implicit.</strong> More visible code, fewer surprises.</li>
+        <li>
+          <strong>Convention over configuration.</strong> One clear path, not infinite options.
+        </li>
+        <li>
+          <strong>Compile-time over runtime.</strong> Errors surface when you build, not when you deploy.
+        </li>
+        <li>
+          <strong>Predictability over convenience.</strong> If a shortcut creates ambiguity, we skip it.
+        </li>
+      </ul>
+    </section>
+
+    <div class="rule"></div>
+
+    <section>
+      <h2>Who Vertz Is For</h2>
+      <ul>
+        <li>Developers who want to move fast without sacrificing safety or clean, simple code</li>
+        <li>Teams who need guardrails, consistency, and modular architecture as they scale</li>
+        <li>Anyone building with LLMs who's tired of the iteration tax</li>
+        <li>People who believe types should flow from backend to frontend</li>
+        <li>Those who think "it works on my machine" isn't good enough</li>
+      </ul>
+    </section>
+
+    <div class="rule"></div>
+
+    <section class="center">
+      <h2>The North Star</h2>
+      <p>When a developer finishes their first Vertz project, we want them to say:</p>
+      <p class="quote">"My LLM nailed it on the first try."</p>
+      <p>That's the bar. That's what we're building toward.</p>
+    </section>
+
+    <div class="rule"></div>
+
+    <section>
+      <h2>Vertz Is NOT</h2>
+      <ul>
+        <li>A framework that hides complexity behind magic</li>
+        <li>Another decorator-heavy clone with different syntax</li>
+        <li>
+          Complex to read for humans — it's clean enough for people, performant enough for agents
+        </li>
+        <li>Just for humans anymore</li>
+      </ul>
+    </section>
+
+    <div class="rule"></div>
+
+    <p class="closing"><em>Vertz: Type-safe. LLM-native. Built for what's next.</em></p>
+  </article>
+</Base>
+
+<style>
+  .article {
+    max-width: 48rem;
+    margin-inline: auto;
+    padding: 8rem 1.5rem 6rem;
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(2.5rem, 6vw, 4rem);
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+    margin-bottom: 1.5rem;
+  }
+  .subtitle {
+    font-size: 1.25rem;
+    font-style: italic;
+    color: #a1a1aa;
+    margin-bottom: 4rem;
+  }
+  section {
+    margin-bottom: 4rem;
+  }
+  h2 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: 1.5rem;
+    color: #f4f4f5;
+    margin-bottom: 1.5rem;
+  }
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: 1.25rem;
+    color: #e4e4e7;
+    margin-top: 2rem;
+    margin-bottom: 0.75rem;
+  }
+  h2 + h3 {
+    margin-top: 0;
+  }
+  p,
+  li {
+    font-size: 1.125rem;
+    line-height: 1.625;
+    color: #a1a1aa;
+  }
+  p {
+    margin-bottom: 1.5rem;
+  }
+  ul {
+    list-style: none;
+    margin-bottom: 1.5rem;
+  }
+  li {
+    margin-bottom: 0.75rem;
+  }
+  strong {
+    font-weight: 600;
+    color: #f4f4f5;
+  }
+  .highlight {
+    color: #e4e4e7;
+    font-weight: 500;
+  }
+  .rule {
+    height: 1px;
+    margin-block: 4rem;
+    background: linear-gradient(to right, transparent, #1e1e22, transparent);
+  }
+  .center,
+  .center p {
+    text-align: center;
+  }
+  .quote {
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    color: #f4f4f5;
+    margin-block: 2rem;
+  }
+  .closing {
+    text-align: center;
+  }
+</style>

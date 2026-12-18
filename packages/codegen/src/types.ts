@@ -5,7 +5,7 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH' | 'HEAD' | 
 export type JsonSchema = Record<string, unknown>;
 
 export interface CodegenIR {
-  basePath: string;
+  apiPrefix: string;
   version?: string;
   modules: CodegenModule[];
   schemas: CodegenSchema[];
@@ -88,7 +88,7 @@ export interface CodegenAuthOperation {
   operationId: string;
   /** HTTP method */
   method: 'GET' | 'POST';
-  /** URL path relative to auth basePath, e.g., '/signin' */
+  /** URL path relative to auth apiPrefix, e.g., '/signin' */
   path: string;
   /** Whether this operation accepts a request body (form-compatible via SdkMethodWithMeta) */
   hasBody: boolean;

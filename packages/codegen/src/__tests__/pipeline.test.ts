@@ -4,7 +4,7 @@ import type { CodegenIR } from '../types';
 
 function makeIR(overrides: Partial<CodegenIR> = {}): CodegenIR {
   return {
-    basePath: '/api/v1',
+    apiPrefix: '/api/v1',
     modules: [],
     schemas: [],
     entities: [

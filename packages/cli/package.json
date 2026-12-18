@@ -30,7 +30,7 @@
   "scripts": {
     "build": "vtzx vertz-build && chmod +x dist/vertz.js",
     "test": "vtz test",
-    "test:integration": "bun test 'src/commands/__tests__/docs.local.ts' 'src/commands/__tests__/start.local.ts'",
+    "test:integration": "bun test 'src/commands/__tests__/start.local.ts'",
     "test:watch": "vtz test --watch",
     "typecheck": "tsgo --noEmit -p tsconfig.typecheck.json"
   },
@@ -39,11 +39,8 @@
     "@vertz/compiler": "workspace:^",
     "@vertz/create-vertz-app": "workspace:^",
     "@vertz/db": "workspace:^",
-    "@vertz/docs": "workspace:^",
     "@vertz/errors": "workspace:^",
     "@vertz/sqlite": "workspace:*",
-    "@vertz/tui": "workspace:^",
-    "@vertz/ui-server": "workspace:^",
     "commander": "^14.0.0",
     "esbuild": "^0.27.3",
     "jiti": "^2.4.2"
@@ -52,6 +49,7 @@
     "@electric-sql/pglite": "^0.3.14",
     "@types/node": "^25.3.1",
     "@vertz/build": "workspace:^",
+    "@vertz/server": "workspace:^",
     "@vertz/test": "workspace:*",
     "bun-types": "^1.3.10",
     "typescript": "^5.9.3"

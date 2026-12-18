@@ -308,7 +308,6 @@ function createTestServer() {
   if (commentsChain) tenantChainsMap.set('comments', commentsChain);
 
   const app = createServer({
-    basePath: '/',
     entities: [projectsDef, tasksDef, commentsDef, flagsDef],
     _entityDbFactory: (entityDef) => adapters[entityDef.name]!,
     _queryParentIds: queryParentIds,
@@ -645,7 +644,6 @@ describe('Feature: Edge cases', () => {
       if (commentsChain) edgeTenantChains.set('comments', commentsChain);
 
       const app = createServer({
-        basePath: '/',
         entities: [commentsDef],
         _entityDbFactory: () => createInMemoryAdapter(store.comments),
         _queryParentIds: queryParentIds,

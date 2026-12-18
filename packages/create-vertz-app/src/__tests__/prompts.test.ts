@@ -79,36 +79,23 @@ describe('prompts', () => {
   });
 
   describe('template handling', () => {
-    it('defaults to todo-app when no template is provided', async () => {
+    it('defaults to the api template when no template is provided', async () => {
       const result = await resolveOptions({ projectName: 'my-app' });
-      expect(result.template).toBe('todo-app');
+      expect(result.template).toBe('api');
     });
 
-    it('accepts hello-world template', async () => {
-      const result = await resolveOptions({ projectName: 'my-app', template: 'hello-world' });
-      expect(result.template).toBe('hello-world');
+    it('accepts the api template', async () => {
+      const result = await resolveOptions({ projectName: 'my-app', template: 'api' });
+      expect(result.template).toBe('api');
     });
 
-    it('accepts todo-app template', async () => {
-      const result = await resolveOptions({ projectName: 'my-app', template: 'todo-app' });
-      expect(result.template).toBe('todo-app');
-    });
-
-    it('accepts landing-page template', async () => {
-      const result = await resolveOptions({ projectName: 'my-app', template: 'landing-page' });
-      expect(result.template).toBe('landing-page');
-    });
-
-    it('throws InvalidTemplateError for unknown template', async () => {
-      await expect(
-        resolveOptions({ projectName: 'my-app', template: 'nonexistent' }),
-      ).rejects.toThrow('Invalid template "nonexistent"');
-    });
-
-    it('InvalidTemplateError lists landing-page as available', async () => {
-      await expect(
-        resolveOptions({ projectName: 'my-app', template: 'nonexistent' }),
-      ).rejects.toThrow('landing-page');
-    });
+    it.each(['todo-app', 'hello-world', 'landing-page'])(
+      'rejects the removed %s UI template',
+      async (template) => {
+        await expect(resolveOptions({ projectName: 'my-app', template })).rejects.toThrow(
+          `Invalid template "${template}". Available templates: api`,
+        );
+      },
+    );
   });
 });

@@ -12,14 +12,6 @@ export interface DeploymentManifest {
   entities: EntityManifestEntry[];
   routes: RouteManifestEntry[];
   bindings: BindingManifestEntry[];
-  assets: {
-    hasClient: boolean;
-    clientDir?: string;
-  };
-  ssr: {
-    enabled: boolean;
-    module?: string;
-  };
 }
 
 export interface EntityManifestEntry {

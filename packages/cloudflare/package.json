@@ -14,18 +14,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./image": {
-      "types": "./dist/image-optimizer.d.ts",
-      "import": "./dist/image-optimizer.js"
-    },
-    "./tpr": {
-      "types": "./dist/tpr.d.ts",
-      "import": "./dist/tpr.js"
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "rm -rf dist && tsc",
     "typecheck": "tsgo --noEmit",
     "test": "vtz test"
   },
@@ -35,15 +27,6 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260305.0",
     "@vertz/test": "workspace:*",
-    "@vertz/ui-server": "workspace:^",
     "typescript": "^5.7.3"
-  },
-  "peerDependencies": {
-    "@vertz/ui-server": "workspace:^"
-  },
-  "peerDependenciesMeta": {
-    "@vertz/ui-server": {
-      "optional": true
-    }
   }
 }

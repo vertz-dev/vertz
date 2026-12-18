@@ -12,7 +12,7 @@ describe('createApp', () => {
   });
 
   it('returns a builder with middlewares and handler', () => {
-    const app = createApp({ basePath: '/api' });
+    const app = createApp({});
 
     expect(app.middlewares).toBeTypeOf('function');
     expect(app).toHaveProperty('handler');
@@ -250,9 +250,8 @@ describe('createApp', () => {
     expect(body.error.message).toBe('Invalid token');
   });
 
-  it('prepends basePath to all routes', async () => {
+  it('serves entity routes at their full path', async () => {
     const app = createApp({
-      basePath: '/api',
       _entityRoutes: [
         {
           method: 'GET',

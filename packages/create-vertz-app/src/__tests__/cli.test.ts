@@ -1,55 +1,90 @@
-import { describe, expect, it } from '@vertz/test';
+import { afterEach, describe, expect, it } from '@vertz/test';
+import { execFile } from 'node:child_process';
 import { existsSync, promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const CLI_PATH = path.resolve(import.meta.dir, '../../bin/create-vertz-app.ts');
-const PKG_PATH = path.resolve(import.meta.dir, '../../package.json');
-const DIST_PATH = path.resolve(import.meta.dir, '../../dist/index.js');
+const PKG_ROOT = path.resolve(import.meta.dirname, '../..');
+const CLI_PATH = path.join(PKG_ROOT, 'bin/create-vertz-app.js');
+const PKG_PATH = path.join(PKG_ROOT, 'package.json');
+const DIST_PATH = path.join(PKG_ROOT, 'dist/index.js');
 
-// Bun.spawn is not available in the vtz runtime — skip the entire suite.
-// Note: vtz shims Bun.spawn as a function that throws, so typeof check is insufficient.
-// Use the __vtz_runtime marker set by the vtz JS runtime instead.
-const isVtzRuntime = !!(globalThis as Record<string, unknown>).__vtz_runtime;
-const hasBunSpawn =
-  !isVtzRuntime &&
-  typeof globalThis.Bun !== 'undefined' &&
-  typeof globalThis.Bun.spawn === 'function';
+// Explicit callback wrapper: util.promisify(execFile) is not uniform across runtimes.
+function runCli(args: string[], cwd = PKG_ROOT): Promise<{ stdout: string }> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'node',
+      [CLI_PATH, ...args],
+      { cwd, env: { ...process.env, CI: 'true' }, timeout: 10_000 },
+      (error, stdout) => (error ? reject(error) : resolve({ stdout: String(stdout) })),
+    );
+  });
+}
 
-describe.skipIf(!hasBunSpawn)('create-vertz-app CLI', () => {
-  describe('--version', () => {
-    it('outputs the version from package.json (not hardcoded)', async () => {
+describe('Feature: create-vertz-app bin runs on Node', () => {
+  const tempDirs: string[] = [];
+
+  afterEach(async () => {
+    for (const dir of tempDirs) await fs.rm(dir, { recursive: true, force: true });
+    tempDirs.length = 0;
+  });
+
+  describe('Given package.json', () => {
+    it('then the bin points to a plain .js file', async () => {
       const pkg = JSON.parse(await fs.readFile(PKG_PATH, 'utf-8'));
-      const proc = Bun.spawn(['bun', CLI_PATH, '--version'], {
-        stdout: 'pipe',
-        stderr: 'pipe',
-      });
-      const stdout = await new Response(proc.stdout).text();
-      await proc.exited;
+      expect(pkg.bin['create-vertz-app']).toBe('./bin/create-vertz-app.js');
+    });
 
+    it('then the bin uses a node shebang', async () => {
+      const source = await fs.readFile(CLI_PATH, 'utf-8');
+      expect(source.startsWith('#!/usr/bin/env node\n')).toBe(true);
+      expect(source).not.toContain('import.meta.dir,');
+    });
+  });
+
+  describe('Given `node bin/create-vertz-app.js --help`', () => {
+    it('then exits 0 and prints usage', async () => {
+      const { stdout } = await runCli(['--help']);
+      expect(stdout).toContain('Usage: create-vertz-app');
+    });
+  });
+
+  describe('Given `node bin/create-vertz-app.js --version`', () => {
+    it('then prints the version from package.json', async () => {
+      const pkg = JSON.parse(await fs.readFile(PKG_PATH, 'utf-8'));
+      const { stdout } = await runCli(['--version']);
       expect(stdout.trim()).toBe(pkg.version);
     });
   });
 
-  describe('scaffold output', () => {
-    const hasDist = existsSync(DIST_PATH);
+  describe('Given `node bin/create-vertz-app.js test-app`', () => {
+    it.skipIf(!existsSync(DIST_PATH))(
+      'then scaffolds the API starter and prints the version',
+      async () => {
+        const pkg = JSON.parse(await fs.readFile(PKG_PATH, 'utf-8'));
+        const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'vertz-cli-'));
+        tempDirs.push(tempDir);
 
-    it.skipIf(!hasDist)('includes the package version in the creating message', async () => {
-      const pkg = JSON.parse(await fs.readFile(PKG_PATH, 'utf-8'));
-      const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'vertz-cli-'));
+        const { stdout } = await runCli(['test-app'], tempDir);
 
-      const proc = Bun.spawn(['bun', CLI_PATH, 'test-app'], {
-        stdout: 'pipe',
-        stderr: 'pipe',
-        cwd: tempDir,
-      });
-      const stdout = await new Response(proc.stdout).text();
-      await proc.exited;
+        expect(stdout).toContain(`(v${pkg.version})`);
+        expect(existsSync(path.join(tempDir, 'test-app', 'src', 'server.ts'))).toBe(true);
+      },
+    );
 
-      expect(stdout).toContain(`(v${pkg.version})`);
+    it.skipIf(!existsSync(DIST_PATH))(
+      'then prints next steps that run through the package scripts',
+      async () => {
+        const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'vertz-cli-'));
+        tempDirs.push(tempDir);
 
-      // Cleanup
-      await fs.rm(tempDir, { recursive: true, force: true });
-    });
+        const { stdout } = await runCli(['test-app'], tempDir);
+
+        // @vertz/cli is a devDependency, so a bare `vertz` is not on PATH
+        expect(stdout).toContain('  npm install\n');
+        expect(stdout).toContain('  npm run dev\n');
+        expect(stdout).not.toContain('  vertz dev');
+      },
+    );
   });
 });

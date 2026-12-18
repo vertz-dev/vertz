@@ -5,7 +5,7 @@ import { RlsPolicyGenerator } from '../rls-policy-generator';
 function createEmptyIR(): CodegenIR {
   return {
     auth: { schemes: [], operations: [] },
-    basePath: '/api',
+    apiPrefix: '/api',
     entities: [],
     modules: [],
     schemas: [],

@@ -1,5 +1,11 @@
 import type { Diagnostic } from '@vertz/compiler';
-import { symbols } from '@vertz/tui';
+
+const symbols = {
+  success: '\u2713',
+  error: '\u2717',
+  warning: '\u26A0',
+  info: '\u2139',
+} as const;
 
 export function formatDiagnostic(diagnostic: Diagnostic): string {
   const icon = diagnostic.severity === 'error' ? symbols.error : symbols.warning;

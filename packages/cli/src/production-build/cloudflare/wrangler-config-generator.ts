@@ -3,9 +3,8 @@
  *
  * Reads the deployment manifest and generates a wrangler.toml with:
  * - Worker name and entry point
- * - Compatibility date and flags (nodejs_compat_v2)
+ * - Compatibility date and flags (nodejs_compat: the bundle keeps Node built-ins external)
  * - D1 database bindings
- * - Static assets configuration (if full-stack)
  */
 
 import type { DeploymentManifest } from './types';
@@ -31,10 +30,6 @@ export class WranglerConfigGenerator {
     sections.push(this.generateHeader());
     sections.push(this.generateD1Bindings());
 
-    if (this.manifest.assets.hasClient) {
-      sections.push(this.generateAssets());
-    }
-
     return sections.filter(Boolean).join('\n');
   }
 
@@ -46,7 +41,7 @@ export class WranglerConfigGenerator {
       `name = "${this.safeWorkerName}"`,
       'main = "index.js"',
       `compatibility_date = "${this.getCompatibilityDate()}"`,
-      'compatibility_flags = ["nodejs_compat_v2"]',
+      'compatibility_flags = ["nodejs_compat"]',
       '',
     ];
     return lines.join('\n');
@@ -66,12 +61,6 @@ export class WranglerConfigGenerator {
       );
       lines.push('');
     }
-    return lines.join('\n');
-  }
-
-  private generateAssets(): string {
-    const dir = this.manifest.assets.clientDir ?? 'dist/client';
-    const lines: string[] = ['[assets]', `directory = "${dir}"`, ''];
     return lines.join('\n');
   }
 

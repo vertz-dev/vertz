@@ -15,7 +15,7 @@ import type {
 
 function stubDependencies(calls: string[]): CompilerDependencies {
   const emptyApp: AppDefinition = {
-    basePath: '',
+    apiPrefix: '',
     globalMiddleware: [],
     moduleRegistrations: [],
     sourceFile: '',
@@ -109,7 +109,7 @@ function stubDependencies(calls: string[]): CompilerDependencies {
 
 function typedDependencies(): CompilerDependencies {
   const app: AppDefinition = {
-    basePath: '/api',
+    apiPrefix: '/api',
     version: '1.0.0',
     globalMiddleware: [],
     moduleRegistrations: [],
@@ -389,7 +389,7 @@ describe('Compiler', () => {
 
   it('analyze enriches schemas with moduleName from route references', async () => {
     const app: AppDefinition = {
-      basePath: '/api',
+      apiPrefix: '/api',
       globalMiddleware: [],
       moduleRegistrations: [],
       sourceFile: 'src/app.ts',
@@ -478,7 +478,7 @@ describe('Compiler', () => {
     const compiler = new Compiler(resolveConfig(), deps);
     const ir = await compiler.analyze();
 
-    expect(ir.app.basePath).toBe('/api');
+    expect(ir.app.apiPrefix).toBe('/api');
     expect(ir.app.version).toBe('1.0.0');
     expect(ir.modules).toHaveLength(1);
     expect(ir.modules[0].name).toBe('user');

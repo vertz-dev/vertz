@@ -31,7 +31,7 @@ import { vertz } from '@vertz/core'
 ```typescript
 const app = vertz
   .app({
-    basePath: '/api',
+    apiPrefix: '/api', // default; every route is served under it
     cors: { origins: true },
   })
   .register(myModule)

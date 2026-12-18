@@ -1,0 +1,63 @@
+---
+import { DISCORD_URL, DOCS_URL, GITHUB_URL } from '../lib/site';
+import Logo from './Logo.astro';
+---
+
+<nav class="nav">
+  <a href="/" class="logo-link" aria-label="Vertz home"><Logo class="logo" /></a>
+  <div class="links">
+    <a href="/blog" class="link">Blog</a>
+    <a href="/manifesto" class="link">Manifesto</a>
+    <a href={GITHUB_URL} target="_blank" rel="noopener" class="link mono">GitHub</a>
+    <a href={DISCORD_URL} target="_blank" rel="noopener" class="link mono hide-sm">Discord</a>
+    <a href={DOCS_URL} class="link mono">Docs</a>
+  </div>
+</nav>
+
+<style>
+  .nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 50;
+    height: var(--nav-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: 1.5rem;
+    background: rgba(17, 17, 16, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(42, 40, 38, 0.6);
+  }
+  .logo-link :global(.logo) {
+    height: 1.75rem;
+    width: auto;
+  }
+  .links {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+  }
+  .link {
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    transition: color 150ms ease;
+  }
+  .link:hover {
+    color: var(--text);
+  }
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+  }
+  @media (max-width: 480px) {
+    .hide-sm {
+      display: none;
+    }
+    .links {
+      gap: 0.9rem;
+    }
+  }
+</style>

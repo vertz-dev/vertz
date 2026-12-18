@@ -38,8 +38,6 @@ export class ManifestBuilder {
       entities: entityEntries,
       routes,
       bindings,
-      assets: { hasClient: false },
-      ssr: { enabled: false },
     };
   }
 

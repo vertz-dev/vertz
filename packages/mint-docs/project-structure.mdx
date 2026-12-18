@@ -1,49 +1,38 @@
 ---
 title: Project Structure
-description: 'How Vertz discovers entry points and organizes your project'
+description: 'How Vertz discovers your server entry and organizes your project'
 ---
 
-Vertz uses **file conventions** to detect what kind of app you're building and how to run it. No configuration needed — just place files in the right locations.
+Vertz uses **file conventions** to find your API server. No configuration needed — just place files in the right locations.
 
-## App type detection
+## Server detection
 
-When you run `vertz dev`, the CLI inspects your `src/` directory and determines the app type:
+`vertz dev`, `vertz build`, `vertz start` and `vertz preview` look for the server entry in `src/`:
 
-| Files present                   | App type       | What `vertz dev` does                         |
-| ------------------------------- | -------------- | --------------------------------------------- |
-| `src/app.tsx` only              | **UI-only**    | Dev server with SSR + HMR, no API             |
-| `src/server.ts` only            | **API-only**   | API server with watch mode, no UI compilation |
-| `src/app.tsx` + `src/server.ts` | **Full-stack** | API server + UI dev server with SSR + HMR     |
-| Neither                         | **Error**      | Throws: "No app entry found in src/"          |
+| Files present                            | What the CLI does                                    |
+| ---------------------------------------- | ---------------------------------------------------- |
+| `src/server.ts` (or `src/api/server.ts`) | Serves `/api/*` with watch mode, codegen, migrations |
+| Neither                                  | **Error**: "No app entry found in src/"              |
 
-<Note>
-  `src/entry-server.ts` also triggers UI detection. A project with only `src/entry-server.ts` (no
-  `src/app.tsx`) enters UI-only mode. This is a backward-compatibility path — new projects should
-  use `src/app.tsx`.
-</Note>
+<Warning>
+  Don't name your API module `src/app.ts` or `src/app.tsx`. `vertz dev` reserves those paths for UI
+  entries, and the other commands don't treat them as a server entry. Use `src/server.ts`.
+</Warning>
 
-This detection is automatic. You don't need to configure your app type anywhere.
+## Project layout
 
-## Full-stack project layout
-
-A full-stack Vertz project typically looks like this:
+A Vertz API project created with `vtz create vertz` looks like this:
 
 ```bash
-my-app/
+my-api/
   src/
-    server.ts              # API server entry (auto-detected)
-    app.tsx                # UI application entry (auto-detected)
-    client.ts              # Typed API client
-    entry-client.ts        # Client-side mount + HMR (optional)
-    api/
-      schema.ts            # Table + model definitions
-      db.ts                # Database instance
-      entities/
-        tasks.entity.ts    # CRUD + access control
-    pages/
-      home.tsx
-    styles/
-      theme.ts
+    server.ts              # The app: default-exports createServer() (auto-detected)
+    main.ts                # Custom host: imports the app and calls listen()
+    env.ts                 # Validated environment variables
+    schema.ts              # Table + model definitions
+    db.ts                  # Database instance
+    entities/
+      tasks.entity.ts      # CRUD + access control
   vertz.config.ts          # Compiler + codegen config
   tsconfig.json
   package.json
@@ -51,18 +40,15 @@ my-app/
 
 ## Server entry (`src/server.ts`)
 
-The API server entry is auto-detected by file convention. The canonical path is:
+The API server entry is auto-detected by file convention. The canonical path is **`src/server.ts`**.
 
-- **`src/server.ts`** (preferred)
-- **`src/server.tsx`** (also supported)
-
-This file should export the result of `createServer()`:
+This file should default-export the result of `createServer()` and must not call `listen()` — the host serves it:
 
 ```ts
 // src/server.ts
-import { createServer } from '@vertz/server';
-import { db } from './api/db';
-import { tasks } from './api/entities/tasks.entity';
+import { createServer } from 'vertz/server';
+import { db } from './db';
+import { tasks } from './entities/tasks.entity';
 
 export default createServer({
   entities: [tasks],
@@ -70,42 +56,23 @@ export default createServer({
 });
 ```
 
-When `src/server.ts` is present, `vertz dev` creates a persistent isolate that handles `/api/*` requests through your server's handler.
+When `src/server.ts` is present, `vertz dev` creates a persistent isolate that handles `/api/*` requests through your server's handler. `vertz build` and the Cloudflare worker entry import the same default export.
 
 <Note>
-  Use `src/server.ts` or `src/server.tsx` for best compatibility. The runtime also scans
-  `src/api/server.ts` and `.js` extensions as alternative paths.
+  Use `src/server.ts`. The CLI also accepts `src/api/server.ts` and `.js` extensions as alternative
+  paths.
 </Note>
 
-### What if `src/server.ts` is absent?
+## Custom host (`src/main.ts`)
 
-If no server entry is found but `src/app.tsx` exists, the app runs in **UI-only** mode — the dev server handles SSR and HMR but doesn't mount any API routes.
+To run the app outside `vertz dev`, import the default export and call `listen()`:
 
-## UI entry (`src/app.tsx`)
+```ts
+// src/main.ts
+import app from './server';
+import { env } from './env';
 
-The UI application entry is auto-detected at:
-
-- **`src/app.tsx`** (preferred)
-- **`src/app.ts`** (also supported)
-
-This file defines your app shell — typically the router, theme setup, and top-level layout:
-
-```tsx
-// src/app.tsx
-import { RouterView, defineRoutes, registerTheme } from '@vertz/ui';
-import { configureTheme } from '@vertz/theme-shadcn';
-import { HomePage } from './pages/home';
-
-const routes = defineRoutes({
-  '/': { component: () => HomePage() },
-});
-
-const { theme, globals } = configureTheme({ palette: 'zinc', radius: 'md' });
-registerTheme({ theme, globals });
-
-export default function App() {
-  return RouterView({ router: routes });
-}
+app.listen(env.PORT);
 ```
 
 ## Convention over configuration
@@ -135,7 +102,7 @@ export { default } from './backend/api-server';
     Generate typed client SDKs from your server configuration.
   </Card>
   <Card title="Quickstart" icon="rocket" href="/quickstart">
-    Scaffold a full-stack app in under 5 minutes.
+    Scaffold an API in under 5 minutes.
   </Card>
   <Card title="Installation" icon="download" href="/installation">
     Add Vertz to an existing project manually.

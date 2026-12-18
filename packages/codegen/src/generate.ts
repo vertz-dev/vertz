@@ -13,7 +13,6 @@ import { EntityTypesGenerator } from './generators/entity-types-generator';
 import { RlsPolicyGenerator } from './generators/rls-policy-generator';
 import { ServiceSdkGenerator } from './generators/service-sdk-generator';
 import { ServiceTypesGenerator } from './generators/service-types-generator';
-import { RouterAugmentationGenerator } from './generators/router-augmentation-generator';
 import type { IncrementalResult } from './incremental';
 import { writeIncremental } from './incremental';
 import { adaptIR } from './ir-adapter';
@@ -64,9 +63,6 @@ function runTypescriptGenerator(ir: CodegenIR, _config: ResolvedCodegenConfig): 
   // Client entry point (client.ts, package.json, README.md)
   const clientGen = new ClientGenerator();
   files.push(...clientGen.generate(ir, generatorConfig));
-
-  const routerAugmentationGen = new RouterAugmentationGenerator();
-  files.push(...routerAugmentationGen.generate(ir, generatorConfig));
 
   // Access types augmentation (access.d.ts)
   const accessTypesGen = new AccessTypesGenerator();

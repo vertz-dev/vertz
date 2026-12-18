@@ -1,0 +1,66 @@
+---
+// <Callout type="note" title="Heads up">…</Callout>
+type CalloutKind = 'note' | 'tip' | 'warn' | 'info' | 'danger' | 'check';
+
+interface Props {
+  type?: string;
+  title?: string;
+}
+
+const STYLES: Record<CalloutKind, { border: string; bg: string; icon: string; accent: string }> = {
+  note: { border: 'rgba(96, 165, 250, 0.6)', bg: 'rgba(96, 165, 250, 0.08)', icon: 'ℹ', accent: '#60a5fa' },
+  tip: { border: 'rgba(52, 211, 153, 0.6)', bg: 'rgba(52, 211, 153, 0.08)', icon: '💡', accent: '#34d399' },
+  warn: { border: 'rgba(251, 191, 36, 0.6)', bg: 'rgba(251, 191, 36, 0.08)', icon: '⚠', accent: '#fbbf24' },
+  info: { border: 'rgba(34, 211, 238, 0.6)', bg: 'rgba(34, 211, 238, 0.08)', icon: 'ℹ', accent: '#22d3ee' },
+  danger: { border: 'rgba(248, 113, 113, 0.6)', bg: 'rgba(248, 113, 113, 0.08)', icon: '🚨', accent: '#f87171' },
+  check: { border: 'rgba(52, 211, 153, 0.6)', bg: 'rgba(52, 211, 153, 0.08)', icon: '✓', accent: '#34d399' },
+};
+
+const raw = Astro.props.type === 'warning' ? 'warn' : (Astro.props.type ?? 'note');
+const kind: CalloutKind = raw in STYLES ? (raw as CalloutKind) : 'note';
+const style = STYLES[kind];
+const { title } = Astro.props;
+---
+
+<div
+  data-callout={kind}
+  class="callout"
+  style={{ borderLeftColor: style.border, background: style.bg }}
+>
+  <span aria-hidden="true" class="callout-icon" style={{ color: style.accent }}>{style.icon}</span>
+  <div class="callout-body">
+    {title && <div class="callout-title" style={{ color: style.accent }}>{title}</div>}
+    <slot />
+  </div>
+</div>
+
+<style>
+  .callout {
+    display: flex;
+    gap: 10px;
+    border-left: 3px solid;
+    padding: 12px 20px;
+    border-radius: 8px;
+    margin: 1.5rem 0;
+    color: #d4d4d8;
+  }
+  .callout-icon {
+    flex-shrink: 0;
+  }
+  .callout-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .callout-body :global(p:first-child),
+  .callout-body :global(.callout-title + p) {
+    margin-top: 0;
+  }
+  .callout-body :global(p:last-child) {
+    margin-bottom: 0;
+  }
+  .callout-title {
+    font-weight: 600;
+    margin-bottom: 4px;
+    letter-spacing: 0.02em;
+  }
+</style>

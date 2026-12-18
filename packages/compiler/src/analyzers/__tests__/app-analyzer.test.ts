@@ -13,28 +13,28 @@ function createProject() {
 }
 
 describe('AppAnalyzer', () => {
-  it('extracts basePath from vertz.app() config', async () => {
+  it('extracts apiPrefix from vertz.app() config', async () => {
     const project = createProject();
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api' });`,
+const app = vertz.app({ apiPrefix: '/api' });`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
     const result = await analyzer.analyze();
-    expect(result.app.basePath).toBe('/api');
+    expect(result.app.apiPrefix).toBe('/api');
   });
 
-  it('extracts basePath from vertz.server() config', async () => {
+  it('extracts apiPrefix from vertz.server() config', async () => {
     const project = createProject();
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/server';
-const app = vertz.server({ basePath: '/api' });`,
+const app = vertz.server({ apiPrefix: '/api' });`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
     const result = await analyzer.analyze();
-    expect(result.app.basePath).toBe('/api');
+    expect(result.app.apiPrefix).toBe('/api');
   });
 
   it('extracts version from vertz.app() config', async () => {
@@ -42,14 +42,14 @@ const app = vertz.server({ basePath: '/api' });`,
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api', version: 'v1' });`,
+const app = vertz.app({ apiPrefix: '/api', version: 'v1' });`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
     const result = await analyzer.analyze();
     expect(result.app.version).toBe('v1');
   });
 
-  it('defaults basePath to / when not specified', async () => {
+  it('defaults apiPrefix to /api when not specified', async () => {
     const project = createProject();
     project.createSourceFile(
       'src/app.ts',
@@ -58,7 +58,53 @@ const app = vertz.app({});`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
     const result = await analyzer.analyze();
-    expect(result.app.basePath).toBe('/');
+    expect(result.app.apiPrefix).toBe('/api');
+  });
+
+  it('extracts apiPrefix from a createServer() call', async () => {
+    const project = createProject();
+    project.createSourceFile(
+      'src/server.ts',
+      `import { createServer } from 'vertz/server';
+export default createServer({ entities: [], apiPrefix: '/v1' });`,
+    );
+    const analyzer = new AppAnalyzer(project, resolveConfig());
+    const result = await analyzer.analyze();
+    expect(result.app.apiPrefix).toBe('/v1');
+    expect(analyzer.getDiagnostics()).toEqual([]);
+  });
+
+  it('defaults apiPrefix to /api for a createServer() call without it', async () => {
+    const project = createProject();
+    project.createSourceFile(
+      'src/server.ts',
+      `import { createServer } from 'vertz/server';
+export default createServer({ entities: [] });`,
+    );
+    const analyzer = new AppAnalyzer(project, resolveConfig());
+    const result = await analyzer.analyze();
+    expect(result.app.apiPrefix).toBe('/api');
+  });
+
+  it('defaults apiPrefix to /api when no app is found', async () => {
+    const project = createProject();
+    project.createSourceFile('src/util.ts', `export const x = 1;`);
+    const analyzer = new AppAnalyzer(project, resolveConfig());
+    const result = await analyzer.analyze();
+    expect(result.app.apiPrefix).toBe('/api');
+  });
+
+  it('ignores the removed basePath option', async () => {
+    const project = createProject();
+    project.createSourceFile(
+      'src/server.ts',
+      `import { createServer } from 'vertz/server';
+export default createServer({ entities: [], basePath: 'api' });`,
+    );
+    const analyzer = new AppAnalyzer(project, resolveConfig());
+    const result = await analyzer.analyze();
+    expect(result.app.apiPrefix).toBe('/api');
+    expect(analyzer.getDiagnostics()).toEqual([]);
   });
 
   it('defaults version to undefined when not specified', async () => {
@@ -66,7 +112,7 @@ const app = vertz.app({});`,
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api' });`,
+const app = vertz.app({ apiPrefix: '/api' });`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
     const result = await analyzer.analyze();
@@ -79,7 +125,7 @@ const app = vertz.app({ basePath: '/api' });`,
       'src/app.ts',
       `import { vertz } from '@vertz/core';
 
-const app = vertz.app({ basePath: '/api' });`,
+const app = vertz.app({ apiPrefix: '/api' });`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
     const result = await analyzer.analyze();
@@ -99,7 +145,7 @@ export const requestIdMiddleware = vertz.middleware({ name: 'requestId', handler
       'src/app.ts',
       `import { vertz } from '@vertz/core';
 import { requestIdMiddleware } from './middleware/request-id';
-const app = vertz.app({ basePath: '/api' })
+const app = vertz.app({ apiPrefix: '/api' })
   .middlewares([requestIdMiddleware]);`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
@@ -113,7 +159,7 @@ const app = vertz.app({ basePath: '/api' })
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api' })
+const app = vertz.app({ apiPrefix: '/api' })
   .middlewares([]);`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
@@ -126,7 +172,7 @@ const app = vertz.app({ basePath: '/api' })
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api' });`,
+const app = vertz.app({ apiPrefix: '/api' });`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
     const result = await analyzer.analyze();
@@ -138,7 +184,7 @@ const app = vertz.app({ basePath: '/api' });`,
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api' })
+const app = vertz.app({ apiPrefix: '/api' })
   .register(coreModule)
   .register(userModule);`,
     );
@@ -154,7 +200,7 @@ const app = vertz.app({ basePath: '/api' })
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api' })
+const app = vertz.app({ apiPrefix: '/api' })
   .register(coreModule);`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
@@ -167,7 +213,7 @@ const app = vertz.app({ basePath: '/api' })
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api' })
+const app = vertz.app({ apiPrefix: '/api' })
   .register(userModule, { requireEmailVerification: true });`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
@@ -182,7 +228,7 @@ const app = vertz.app({ basePath: '/api' })
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api' })
+const app = vertz.app({ apiPrefix: '/api' })
   .register(userModule, { db: { host: 'localhost', port: 5432 } });`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
@@ -197,7 +243,7 @@ const app = vertz.app({ basePath: '/api' })
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api' })
+const app = vertz.app({ apiPrefix: '/api' })
   .middlewares([mw])
   .register(mod);`,
     );
@@ -212,7 +258,7 @@ const app = vertz.app({ basePath: '/api' })
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api' })
+const app = vertz.app({ apiPrefix: '/api' })
   .register(mod)
   .middlewares([mw]);`,
     );
@@ -227,7 +273,7 @@ const app = vertz.app({ basePath: '/api' })
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api' })
+const app = vertz.app({ apiPrefix: '/api' })
   .register(mod1)
   .register(mod2)
   .register(mod3);`,
@@ -256,12 +302,12 @@ const app = vertz.app({ basePath: '/api' })
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api' });`,
+const app = vertz.app({ apiPrefix: '/api' });`,
     );
     project.createSourceFile(
       'src/app2.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/v2' });`,
+const app = vertz.app({ apiPrefix: '/v2' });`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
     await analyzer.analyze();
@@ -271,27 +317,12 @@ const app = vertz.app({ basePath: '/v2' });`,
     expect(diags.at(0)?.severity).toBe('error');
   });
 
-  it('emits warning when basePath does not start with /', async () => {
-    const project = createProject();
-    project.createSourceFile(
-      'src/app.ts',
-      `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: 'api' });`,
-    );
-    const analyzer = new AppAnalyzer(project, resolveConfig());
-    await analyzer.analyze();
-    const diags = analyzer.getDiagnostics();
-    expect(diags).toHaveLength(1);
-    expect(diags.at(0)?.code).toBe('VERTZ_APP_BASEPATH_FORMAT');
-    expect(diags.at(0)?.severity).toBe('warning');
-  });
-
   it('emits warning when .register() argument is not an identifier', async () => {
     const project = createProject();
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api' })
+const app = vertz.app({ apiPrefix: '/api' })
   .register({ definition: { name: 'inline' } });`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
@@ -307,16 +338,16 @@ const app = vertz.app({ basePath: '/api' })
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-export const app = vertz.app({ basePath: '/api' });`,
+export const app = vertz.app({ apiPrefix: '/api' });`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
     const result = await analyzer.analyze();
-    expect(result.app.basePath).toBe('/api');
+    expect(result.app.apiPrefix).toBe('/api');
   });
 
   it('ignores non-vertz.app() calls', async () => {
     const project = createProject();
-    project.createSourceFile('src/app.ts', `const app = someOther.app({ basePath: '/api' });`);
+    project.createSourceFile('src/app.ts', `const app = someOther.app({ apiPrefix: '/api' });`);
     const analyzer = new AppAnalyzer(project, resolveConfig());
     await analyzer.analyze();
     const diags = analyzer.getDiagnostics();
@@ -328,11 +359,11 @@ export const app = vertz.app({ basePath: '/api' });`,
     project.createSourceFile(
       'src/app.ts',
       `import { vertz } from '@vertz/core';
-const app = vertz.app({ basePath: '/api', cors: { origins: '*' } });`,
+const app = vertz.app({ apiPrefix: '/api', cors: { origins: '*' } });`,
     );
     const analyzer = new AppAnalyzer(project, resolveConfig());
     const result = await analyzer.analyze();
-    expect(result.app.basePath).toBe('/api');
+    expect(result.app.apiPrefix).toBe('/api');
     expect(analyzer.getDiagnostics()).toHaveLength(0);
   });
 });

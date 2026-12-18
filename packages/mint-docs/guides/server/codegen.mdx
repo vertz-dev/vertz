@@ -131,27 +131,17 @@ Without codegen, entitlement strings are untyped:
 await ctx.can('projecct:delete');
 
 // No autocomplete — you have to remember every entitlement name
-const check = can('???');
+await ctx.authorize('???');
 ```
 
 ### How it works
 
-The compiler statically extracts all entitlement keys from your `defineAccess()` call. The code generator emits a `access.d.ts` file that augments the `EntitlementRegistry` interface in both `@vertz/server` and `@vertz/ui/auth`:
+The compiler statically extracts all entitlement keys from your `defineAccess()` call. The code generator emits a `access.d.ts` file that augments the `EntitlementRegistry` interface in `@vertz/server`:
 
 ```ts
 // .vertz/generated/access.d.ts (generated — do not edit)
 
 declare module '@vertz/server' {
-  interface EntitlementRegistry {
-    'project:create': true;
-    'project:delete': true;
-    'project:read': true;
-    'ai:generate': true;
-    'export:pdf': true;
-  }
-}
-
-declare module '@vertz/ui/auth' {
   interface EntitlementRegistry {
     'project:create': true;
     'project:delete': true;
@@ -224,16 +214,12 @@ When the registry is populated, the `Entitlement` type narrows from `string` to 
 
 ### What you get
 
-After codegen, entitlement strings are fully typed across both server and client:
+After codegen, entitlement strings are fully typed on the server:
 
 ```ts
 // Server — ctx.can() is now type-safe
 await ctx.can('project:delete', resource); // OK
 await ctx.can('projecct:delete', resource); // TS error — typo caught
-
-// Client — can() is now type-safe
-const check = can('ai:generate'); // OK — with autocomplete
-const check = can('ai:genrate'); // TS error — typo caught
 
 // ctx.authorize() is also typed
 await ctx.authorize('project:create', resource); // OK
@@ -423,9 +409,6 @@ You can still use dynamic conditions at runtime — they just won't produce RLS 
 <CardGroup cols={2}>
   <Card title="Authentication & Access Control" icon="lock" href="/guides/server/auth">
     Full RBAC setup with defineAccess(), plans, and billing.
-  </Card>
-  <Card title="Client-Side Access Control" icon="shield" href="/guides/ui/access-control">
-    Use typed can() and AccessGate in your UI components.
   </Card>
   <Card title="Database Migrations" icon="database" href="/guides/db/migrations">
     Manage schema changes and apply RLS policies.

@@ -9,7 +9,6 @@
  */
 
 import { err, ok, type Result } from '@vertz/errors';
-import type { AppType } from '../dev-server/app-detector';
 import type { FreshnessCheckResult } from './freshness';
 import type { ServeOptions, ServeResult } from './serve-shared';
 
@@ -24,11 +23,11 @@ export interface PreviewCommandOptions {
 export interface PreviewDeps {
   cwd: string;
   findProjectRoot: (cwd: string) => string | undefined;
-  detectAppType: (root: string) => { type: AppType };
-  isBuildFresh: (root: string, appType: AppType) => FreshnessCheckResult;
+  detectAppType: (root: string) => { serverEntry: string };
+  isBuildFresh: (root: string) => FreshnessCheckResult;
   buildAction: () => Promise<Result<void, Error>>;
-  validateBuildOutputs: (root: string, appType: AppType) => Result<void, Error>;
-  serve: (appType: AppType, options: ServeOptions) => Promise<Result<ServeResult, Error>>;
+  validateBuildOutputs: (root: string) => Result<void, Error>;
+  serve: (options: ServeOptions) => Promise<Result<ServeResult, Error>>;
   setupGracefulShutdown: (server: { stop(): void }) => void;
   openBrowser: (url: string) => void;
   log: (message: string) => void;
@@ -46,8 +45,8 @@ export async function previewAction(
     return err(new Error('Could not find project root. Are you in a Vertz project?'));
   }
 
-  // Detect app type
-  let detected: { type: AppType };
+  // Detect the server entry (rejects projects with UI entries)
+  let detected: { serverEntry: string };
   try {
     detected = deps.detectAppType(projectRoot);
   } catch (error) {
@@ -55,7 +54,7 @@ export async function previewAction(
   }
 
   if (verbose) {
-    deps.log(`Detected app type: ${detected.type}`);
+    deps.log(`Server entry: ${detected.serverEntry}`);
   }
 
   // Determine build strategy
@@ -72,7 +71,7 @@ export async function previewAction(
       }
     } else {
       // Auto: check freshness
-      const freshness = deps.isBuildFresh(projectRoot, detected.type);
+      const freshness = deps.isBuildFresh(projectRoot);
       if (verbose) {
         deps.log(`Build freshness: ${freshness.fresh ? 'fresh' : 'stale'} (${freshness.reason})`);
       }
@@ -88,25 +87,22 @@ export async function previewAction(
   }
 
   // Validate build outputs exist (catches --no-build with missing dist, or build that didn't produce outputs)
-  const validation = deps.validateBuildOutputs(projectRoot, detected.type);
+  const validation = deps.validateBuildOutputs(projectRoot);
   if (!validation.ok) {
     return validation;
   }
 
   // Start server
   const serveOptions: ServeOptions = { projectRoot, port, host, verbose };
-  const serveResult = await deps.serve(detected.type, serveOptions);
+  const serveResult = await deps.serve(serveOptions);
   if (!serveResult.ok) {
     return serveResult;
   }
 
-  const { server, url, aotRouteCount } = serveResult.data;
+  const { server, url } = serveResult.data;
 
   // Log preview banner
   deps.log(`\nPreview server running at ${url}`);
-  if (aotRouteCount > 0) {
-    deps.log(`AOT: ${aotRouteCount} route(s) loaded`);
-  }
   deps.log('\nThis is a local preview. For production, use "vertz start".');
   deps.log('Press Ctrl+C to stop.');
 

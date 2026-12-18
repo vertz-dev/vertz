@@ -123,7 +123,7 @@ describe('generate', () => {
     const result = await generate(makeAppIR(), config);
 
     expect(result.ir).toBeDefined();
-    expect(result.ir.basePath).toBe('');
+    expect(result.ir.apiPrefix).toBe('/api');
     expect(result.ir.entities.length).toBe(1);
     expect(result.ir.entities[0]?.entityName).toBe('tasks');
   });

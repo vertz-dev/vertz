@@ -20,7 +20,7 @@ jobs:
   # Native (Rust) jobs only run if files under native/ actually changed.
   # For pull requests we compare the PR diff against source patterns.
   # If only non-source files changed (docs, plans, .claude rules, etc.) or
-  # only docs-only packages changed (mint-docs, site, og, landing), the
+  # only docs-only packages changed (mint-docs, og, landing), the
   # heavy jobs below are skipped.
   #
   # IMPORTANT: When a job is skipped via `if:`, GitHub reports its status as
@@ -103,25 +103,25 @@ jobs:
             ".oxfmtrc.json"
             "tsconfig.json"
             "package.json"
-            "bun.lock"
             "vertz.lock"
             "turbo.json"
             "ci.config.ts"
+            "codecov.yml"
             "lefthook.yml"
+            "scripts/"
             "oxlint-plugins/"
           )
 
           # Source directories that trigger full CI
           SOURCE_DIRS=(
-            "examples/task-manager/"
+            "examples/contacts-api/"
+            "sites/landing/"
           )
 
           # Package prefixes that are docs/site-only — changes limited to these
           # do NOT trigger the heavy build-test pipeline.
-          # NOTE: packages/docs/ is NOT here because @vertz/cli depends on it.
           DOCS_ONLY_PKGS=(
             "packages/mint-docs/"
-            "packages/site/"
             "packages/og/"
             "packages/landing/"
           )
@@ -304,6 +304,11 @@ jobs:
       - name: Build @vertz/ci
         run: cd packages/ci && vtz run build
 
+      # Repo-level guards (survivor dependencies, CI coverage). They import
+      # ci.config.ts, so they run after @vertz/ci is built.
+      - name: Repo guard tests
+        run: vtz test scripts/__tests__
+
       - name: Build & typecheck
         run: vtz ci build-typecheck --concurrency 2
 
@@ -316,7 +321,7 @@ jobs:
   # ---------------------------------------------------------------------------
   rust-checks:
     name: Rust Checks
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 20
     needs: changes
     if: needs.changes.outputs.native == 'true'
@@ -349,7 +354,7 @@ jobs:
   # ---------------------------------------------------------------------------
   napi-build:
     name: NAPI Compiler Build & Test
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 15
     needs: changes
     if: needs.changes.outputs.native == 'true'

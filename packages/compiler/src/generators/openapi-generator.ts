@@ -146,7 +146,7 @@ export class OpenAPIGenerator extends BaseGenerator {
     return {
       openapi: '3.1.0',
       info,
-      servers: [{ url: ir.app.basePath || '/' }],
+      servers: [{ url: ir.app.apiPrefix || '/' }],
       paths,
       components: { schemas: components },
       tags: this.collectTags(ir),

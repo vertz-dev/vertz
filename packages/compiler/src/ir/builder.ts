@@ -13,7 +13,7 @@ export function createEmptyDependencyGraph(): DependencyGraphIR {
 export function createEmptyAppIR(): AppIR {
   return {
     app: {
-      basePath: '',
+      apiPrefix: '/api',
       globalMiddleware: [],
       moduleRegistrations: [],
       sourceFile: '',

@@ -211,7 +211,6 @@ await devAction({ port: 3000 });
 - [`@vertz/server`](../server) — Server framework (`createServer`)
 - [`@vertz/compiler`](../compiler) — Vertz compiler
 - [`@vertz/codegen`](../codegen) — Code generation utilities
-- [`@vertz/tui`](../tui) — Terminal UI components
 
 ## License
 

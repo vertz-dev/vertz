@@ -46,25 +46,17 @@ vtz create vertz my-app
 cd my-app && vtz install && vtz dev
 ```
 
-Templates:
+`vtz create` gives you an API project:
 
-- `todo-app` (default) — full-stack CRUD app, best for most projects
-- `hello-world` — minimal counter, best for UI-only exploration
-- `landing-page` — multi-page marketing site, best for content-heavy sites
-
-`vtz create` gives you:
-
-- Compiler (JSX transforms, signals, scoped CSS)
-- Dev server with SSR and HMR
+- `src/server.ts` default-exporting `createServer({ entities, db })`
 - SQLite database with auto-migrations
-- Typed API client (auto-generated from your entities)
-- shadcn-inspired theme with design tokens
-- TypeScript config with correct `jsxImportSource`
+- A `tasks` entity with REST endpoints and access rules
+- OpenAPI spec and typed SDK (auto-generated from your entities)
 
 Available commands:
 
 ```bash
-vtz dev            # Start dev server (API + UI + SSR + HMR)
+vtz dev            # Start dev server (API + codegen + migrations)
 vtz test           # Run tests
 vtz run build      # Build for production
 vtz run codegen    # Regenerate typed API client
@@ -74,12 +66,10 @@ vtz run codegen    # Regenerate typed API client
 
 After scaffolding, follow this checklist to add new features by modifying existing files:
 
-1. Define a table and model in `src/api/schema.ts`
-2. Create an entity in `src/api/entities/<name>.entity.ts`
-3. Register the entity in `src/api/server.ts` (add to `entities` array)
+1. Define a table and model in `src/schema.ts` and add the model to `src/db.ts`
+2. Create an entity in `src/entities/<name>.entity.ts`
+3. Register the entity in `src/server.ts` (add to `entities` array)
 4. Run `vtz run codegen` to regenerate the typed SDK
-5. Create a page in `src/pages/<name>.tsx` using `query(api.<name>.list())`
-6. Add a route in `src/app.tsx`
 
 ## Data Fetching (UI)
 

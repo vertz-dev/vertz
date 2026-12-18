@@ -11,7 +11,7 @@ function createMinimalIR(overrides?: Partial<AppIR>): AppIR {
   return {
     ...createEmptyAppIR(),
     app: {
-      basePath: '/api',
+      apiPrefix: '/api',
       globalMiddleware: [],
       moduleRegistrations: [],
       sourceFile: 'src/app.ts',
@@ -93,10 +93,10 @@ describe('buildManifest', () => {
     expect(manifest.version).toBe('1.0.0');
   });
 
-  it('includes app basePath and version', () => {
+  it('includes app apiPrefix and version', () => {
     const ir = createMinimalIR({
       app: {
-        basePath: '/api/v1',
+        apiPrefix: '/api/v1',
         version: 'v1',
         globalMiddleware: [],
         moduleRegistrations: [],
@@ -107,7 +107,7 @@ describe('buildManifest', () => {
     });
     const manifest = buildManifest(ir);
 
-    expect(manifest.app.basePath).toBe('/api/v1');
+    expect(manifest.app.apiPrefix).toBe('/api/v1');
     expect(manifest.app.version).toBe('v1');
   });
 

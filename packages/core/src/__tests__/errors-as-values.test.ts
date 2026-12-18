@@ -7,7 +7,6 @@ describe('errors-as-values in route handlers', () => {
   describe('Handler returning ok(data)', () => {
     it('produces 200 response with data', async () => {
       const app = createApp({
-        basePath: '/api',
         _entityRoutes: [
           {
             method: 'GET',
@@ -26,7 +25,6 @@ describe('errors-as-values in route handlers', () => {
   describe('Handler returning err(status, body)', () => {
     it('produces 404 response with error body', async () => {
       const app = createApp({
-        basePath: '/api',
         _entityRoutes: [
           {
             method: 'GET',
@@ -43,7 +41,6 @@ describe('errors-as-values in route handlers', () => {
 
     it('produces 409 response for conflict', async () => {
       const app = createApp({
-        basePath: '/api',
         _entityRoutes: [
           {
             method: 'POST',
@@ -75,7 +72,6 @@ describe('errors-as-values in route handlers', () => {
   describe('Handler returning plain object (backwards compat)', () => {
     it('still produces 200 response', async () => {
       const app = createApp({
-        basePath: '/api',
         _entityRoutes: [
           {
             method: 'GET',
@@ -94,7 +90,6 @@ describe('errors-as-values in route handlers', () => {
   describe('Handler throwing exception (backwards compat)', () => {
     it('still produces error response', async () => {
       const app = createApp({
-        basePath: '/api',
         _entityRoutes: [
           {
             method: 'GET',
@@ -125,7 +120,6 @@ describe('errors-as-values in route handlers', () => {
 
     it('validates error response when validateResponses is true', async () => {
       const app = createApp({
-        basePath: '/api',
         validateResponses: true,
         _entityRoutes: [
           {
@@ -157,7 +151,6 @@ describe('errors-as-values in route handlers', () => {
       };
 
       const app = createApp({
-        basePath: '/api',
         validateResponses: true,
         _entityRoutes: [
           {
@@ -177,7 +170,6 @@ describe('errors-as-values in route handlers', () => {
 
     it('validates ok response against response schema when validateResponses is true', async () => {
       const app = createApp({
-        basePath: '/api',
         validateResponses: true,
         _entityRoutes: [
           {

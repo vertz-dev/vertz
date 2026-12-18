@@ -5,7 +5,7 @@ import { addDiagnosticsToIR, createEmptyAppIR, createEmptyDependencyGraph } from
 describe('createEmptyAppIR', () => {
   it('returns an AppIR with empty collections', () => {
     const ir = createEmptyAppIR();
-    expect(ir.app.basePath).toBe('');
+    expect(ir.app.apiPrefix).toBe('/api');
     expect(ir.app.globalMiddleware).toEqual([]);
     expect(ir.app.moduleRegistrations).toEqual([]);
     expect(ir.modules).toEqual([]);

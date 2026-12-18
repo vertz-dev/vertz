@@ -193,11 +193,10 @@ describe('PipelineWatcherImpl', () => {
   it('dispatches schema changes to db-sync and codegen handlers', () => {
     const dbSyncHandler = mock();
     const codegenHandler = mock();
-    const buildUiHandler = mock();
+    const analyzeHandler = mock();
     const pw = createPipelineWatcher({ dir: '/tmp' });
     pw.on('db-sync', dbSyncHandler);
     pw.on('codegen', codegenHandler);
-    pw.on('build-ui', buildUiHandler);
 
     // Access internal watcher via the implementation
     const impl = pw as import('../watcher').PipelineWatcherImpl;
@@ -215,24 +214,24 @@ describe('PipelineWatcherImpl', () => {
 
     expect(dbSyncHandler).toHaveBeenCalledOnce();
     expect(codegenHandler).toHaveBeenCalledOnce();
-    expect(buildUiHandler).not.toHaveBeenCalled();
+    expect(analyzeHandler).not.toHaveBeenCalled();
 
     pw.close();
   });
 
-  it('dispatches component changes to build-ui handler only', () => {
+  it('does not dispatch .tsx changes to any stage', () => {
     const analyzeHandler = mock();
-    const buildUiHandler = mock();
+    const codegenHandler = mock();
     const pw = createPipelineWatcher({ dir: '/tmp' });
     pw.on('analyze', analyzeHandler);
-    pw.on('build-ui', buildUiHandler);
+    pw.on('codegen', codegenHandler);
 
     (pw as any)['handleChanges']([
-      { type: 'change' as const, path: 'src/Button.tsx', category: 'component' as const },
+      { type: 'change' as const, path: 'src/Button.tsx', category: 'other' as const },
     ]);
 
-    expect(buildUiHandler).toHaveBeenCalledOnce();
     expect(analyzeHandler).not.toHaveBeenCalled();
+    expect(codegenHandler).not.toHaveBeenCalled();
 
     pw.close();
   });
@@ -273,11 +272,11 @@ describe('PipelineWatcherImpl', () => {
     const handler1 = mock();
     const handler2 = mock();
     const pw = createPipelineWatcher({ dir: '/tmp' });
-    pw.on('build-ui', handler1);
-    pw.on('build-ui', handler2);
+    pw.on('codegen', handler1);
+    pw.on('codegen', handler2);
 
     (pw as any)['handleChanges']([
-      { type: 'change' as const, path: 'src/Button.tsx', category: 'component' as const },
+      { type: 'change' as const, path: 'src/auth.module.ts', category: 'module' as const },
     ]);
 
     expect(handler1).toHaveBeenCalledOnce();

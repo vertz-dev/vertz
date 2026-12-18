@@ -42,10 +42,6 @@ flags:
     paths:
       - packages/cli/src/
     carryforward: true
-  cli-runtime:
-    paths:
-      - packages/cli-runtime/src/
-    carryforward: true
   cloudflare:
     paths:
       - packages/cloudflare/src/

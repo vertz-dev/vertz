@@ -317,7 +317,7 @@ async fn kill_gate_50_entity_bus_routing() {
 
     // Verify all 50 messages were delivered (one per isolate)
     let mut total_received = 0;
-    for (_idx, rx) in handles.receivers.iter_mut() {
+    for rx in handles.receivers.values_mut() {
         while let Ok(_msg) = rx.try_recv() {
             total_received += 1;
         }

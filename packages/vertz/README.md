@@ -1,18 +1,18 @@
 # Vertz
 
-**If it builds, it works.** The TypeScript framework where types flow from database to browser.
+**If it builds, it works.** The backend TypeScript framework where types flow from the database to every API consumer.
 
-Define your schema once — get a typed database layer, a typed API with auto-generated OpenAPI, and a compiled UI with fine-grained reactivity.
+Define your schema once — get a typed database layer, a typed REST API with auto-generated OpenAPI, and a typed client SDK.
 
 ```
-d.table()  →  entity()  →  createServer()  →  query() / form()
- schema        CRUD API       serve it          use it in UI
+d.table()  →  entity()  →  createServer()  →  vertz codegen
+ schema        CRUD API       serve it          typed SDK
 ```
 
 ## Install
 
 ```bash
-bun add vertz
+npm install vertz
 ```
 
 Import what you need via subpath exports:
@@ -22,22 +22,21 @@ import { createServer } from 'vertz/server';
 import { s } from 'vertz/schema';
 import { createDb } from 'vertz/db';
 import { createTestClient } from 'vertz/testing';
-import { query, form, mount } from 'vertz/ui';
 ```
 
 One dependency. Tree-shakeable. No barrel file — every import is explicit.
 
 ## Available subpaths
 
-| Subpath             | Package                                 |
-| ------------------- | --------------------------------------- |
-| `vertz/server`      | `@vertz/server`                         |
-| `vertz/schema`      | `@vertz/schema`                         |
-| `vertz/db`          | `@vertz/db`                             |
-| `vertz/testing`     | `@vertz/testing`                        |
-| `vertz/ui`          | `@vertz/ui`                             |
-| `vertz/ui-server`   | `@vertz/ui-server`                      |
-| `vertz/ui-compiler` | `@vertz/ui-server` (compiler utilities) |
+| Subpath            | Package             |
+| ------------------ | ------------------- |
+| `vertz/server`     | `@vertz/server`     |
+| `vertz/schema`     | `@vertz/schema`     |
+| `vertz/db`         | `@vertz/db`         |
+| `vertz/testing`    | `@vertz/testing`    |
+| `vertz/fetch`      | `@vertz/fetch`      |
+| `vertz/errors`     | `@vertz/errors`     |
+| `vertz/cloudflare` | `@vertz/cloudflare` |
 
 ## Documentation
 

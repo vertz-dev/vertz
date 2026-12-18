@@ -15,7 +15,6 @@ const usersModel = d.model(usersTable);
 describe('createServer', () => {
   it('creates server with entities using noop DB adapter when no factory provided', () => {
     const app = createServer({
-      basePath: '/',
       entities: [
         {
           name: 'users',
@@ -41,7 +40,6 @@ describe('createServer', () => {
 
   it('noop DB adapter serves requests when no factory provided', async () => {
     const app = createServer({
-      basePath: '/',
       entities: [
         {
           name: 'users',
@@ -100,7 +98,6 @@ describe('createServer', () => {
 
   it('creates server without entities when entities array is empty', () => {
     const app = createServer({
-      basePath: '/',
       entities: [],
     });
 
@@ -108,9 +105,7 @@ describe('createServer', () => {
   });
 
   it('creates server without entities when entities is undefined', () => {
-    const app = createServer({
-      basePath: '/',
-    });
+    const app = createServer({});
 
     expect(app).toBeDefined();
   });
@@ -135,7 +130,6 @@ describe('createServer', () => {
     };
 
     const app = createServer({
-      basePath: '/',
       db: mockDb,
       entities: [
         {
@@ -196,7 +190,6 @@ describe('createServer', () => {
     };
 
     const app = createServer({
-      basePath: '/',
       db: mockDatabaseClient,
       entities: [
         {
@@ -275,7 +268,6 @@ describe('createServer', () => {
     // Entity name is kebab-case ('issue-labels') but model is registered as camelCase ('issueLabels')
     // Validation should match by table._name ('issue_labels'), not by registry key
     const app = createServer({
-      basePath: '/',
       db: mockDatabaseClient,
       entities: [
         {
@@ -327,7 +319,6 @@ describe('createServer', () => {
 
     expect(() =>
       createServer({
-        basePath: '/',
         db: mockDatabaseClient,
         entities: [
           {
@@ -389,7 +380,6 @@ describe('createServer', () => {
 
     expect(() =>
       createServer({
-        basePath: '/',
         db: mockDatabaseClient,
         entities: [
           {
@@ -453,7 +443,6 @@ describe('createServer', () => {
 
     expect(() =>
       createServer({
-        basePath: '/',
         db: mockDatabaseClient,
         entities: [
           {
@@ -493,7 +482,6 @@ describe('createServer', () => {
 
     expect(() =>
       createServer({
-        basePath: '/',
         db: plainDbAdapter,
         entities: [
           {
@@ -514,7 +502,6 @@ describe('createServer', () => {
 
   it('uses default /api prefix when apiPrefix is not specified', () => {
     const app = createServer({
-      basePath: '/',
       entities: [
         {
           name: 'users',
@@ -533,7 +520,6 @@ describe('createServer', () => {
 
   it('exposes apiPrefix as a readonly property defaulting to /api', () => {
     const app = createServer({
-      basePath: '/',
       entities: [
         {
           name: 'users',
@@ -552,7 +538,6 @@ describe('createServer', () => {
 
   it('exposes custom apiPrefix after normalization', () => {
     const app = createServer({
-      basePath: '/',
       apiPrefix: '/v1/',
       entities: [
         {
@@ -572,7 +557,6 @@ describe('createServer', () => {
 
   it('exposes empty apiPrefix when set to empty string', () => {
     const app = createServer({
-      basePath: '/',
       apiPrefix: '',
       entities: [
         {
@@ -592,7 +576,6 @@ describe('createServer', () => {
 
   it('normalizes / to empty string for apiPrefix', () => {
     const app = createServer({
-      basePath: '/',
       apiPrefix: '/',
       entities: [
         {
@@ -612,7 +595,6 @@ describe('createServer', () => {
 
   it('routes entities under custom prefix /v1', async () => {
     const app = createServer({
-      basePath: '/',
       apiPrefix: '/v1',
       entities: [
         {
@@ -638,7 +620,6 @@ describe('createServer', () => {
 
   it('routes entities at root when apiPrefix is empty', async () => {
     const app = createServer({
-      basePath: '/',
       apiPrefix: '',
       entities: [
         {
@@ -713,7 +694,6 @@ describe('createServer', () => {
     tenantChains.set('tasks', chain!);
 
     const app = createServer({
-      basePath: '/',
       entities: [
         {
           name: 'tasks',
@@ -824,7 +804,6 @@ describe('createServer', () => {
     // Should not throw — the chain resolution works with DatabaseClient
     expect(() =>
       createServer({
-        basePath: '/',
         db: mockDatabaseClient,
         entities: [
           {
@@ -864,7 +843,6 @@ describe('createServer', () => {
 
     // Entity with inject to test cross-entity DI
     const app = createServer({
-      basePath: '/',
       db: mockDb,
       entities: [
         {
@@ -1003,7 +981,6 @@ describe('createServer', () => {
     };
 
     const app = createServer({
-      basePath: '/',
       entities: [postsDef] as never[],
       services: [diServiceDef] as never[],
       _entityDbFactory: () => mockDb,
@@ -1104,7 +1081,6 @@ describe('createServer', () => {
     };
 
     const app = createServer({
-      basePath: '/',
       db: mockDatabaseClient,
       entities: [
         {
@@ -1135,7 +1111,6 @@ describe('createServer', () => {
     process.env.VERTZ_CLOUD_TOKEN = 'test-cloud-token';
     try {
       const app = createServer({
-        basePath: '/',
         apiPrefix: '/custom',
         cloud: { projectId: 'proj_test123' },
       });
@@ -1152,7 +1127,6 @@ describe('createServer', () => {
 
   it('noop DB adapter create returns the data', async () => {
     const app = createServer({
-      basePath: '/',
       entities: [
         {
           name: 'users',
@@ -1189,7 +1163,6 @@ describe('createServer', () => {
     const passthrough = { parse: (v: unknown) => ({ ok: true as const, data: v }) };
 
     const app = createServer({
-      basePath: '/',
       services: [
         {
           kind: 'service' as const,
@@ -1299,7 +1272,6 @@ describe('createServer — server-side form coercion', () => {
     };
 
     return createServer({
-      basePath: '/',
       db: mockDb,
       entities: [
         {

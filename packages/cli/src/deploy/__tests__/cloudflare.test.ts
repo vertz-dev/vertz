@@ -47,8 +47,6 @@ function createTestManifest(overrides: Partial<DeploymentManifest> = {}): Deploy
       { method: 'DELETE', path: '/api/todo/:id', entity: 'todo', operation: 'delete' },
     ],
     bindings: [{ type: 'd1', name: 'DB', purpose: 'Primary database' }],
-    assets: { hasClient: false },
-    ssr: { enabled: false },
     ...overrides,
   };
 }

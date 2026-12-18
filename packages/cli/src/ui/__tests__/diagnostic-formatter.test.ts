@@ -1,6 +1,5 @@
 import { describe, expect, it } from '@vertz/test';
 import type { Diagnostic } from '@vertz/compiler';
-import { symbols } from '@vertz/tui';
 import {
   formatDiagnostic,
   formatDiagnosticSummary,
@@ -34,12 +33,12 @@ describe('formatDiagnostic', () => {
 
   it('uses error symbol for error severity', () => {
     const result = formatDiagnostic(makeDiagnostic({ severity: 'error' }));
-    expect(result).toContain(symbols.error);
+    expect(result).toContain('✗');
   });
 
   it('uses warning symbol for warning severity', () => {
     const result = formatDiagnostic(makeDiagnostic({ severity: 'warning' }));
-    expect(result).toContain(symbols.warning);
+    expect(result).toContain('⚠');
   });
 
   it('includes suggestion when present', () => {

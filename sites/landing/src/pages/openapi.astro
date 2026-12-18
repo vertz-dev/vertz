@@ -1,0 +1,480 @@
+---
+// Product page for the standalone OpenAPI → TypeScript SDK generator (@vertz/openapi).
+// Content ported from packages/landing; layout simplified to static sections.
+import { Code } from 'astro:components';
+import Base from '../layouts/Base.astro';
+import { splitInlineCode } from '../lib/html';
+
+const GITHUB_PKG = 'https://github.com/vertz-dev/vertz/tree/main/packages/openapi';
+const COMMAND = 'npx @vertz/openapi generate --from ./openapi.json';
+
+const features = [
+  {
+    tag: '01',
+    label: 'Type-Safe by Default',
+    title: 'Every response typed. Every request validated.',
+    desc: 'The generated SDK infers types directly from your OpenAPI spec. Response bodies, request inputs, query params — all fully typed. Returns `FetchResponse<T>` with error-as-value pattern via `isOk`/`isErr`.',
+    code: `// Generated from your OpenAPI spec
+import { createClient } from './generated/client';
+import { isOk } from '@vertz/fetch';
+
+const api = createClient({ baseURL: 'https://...' });
+
+const result = await api.tasks.list();
+if (isOk(result)) {
+  console.log(result.data);
+  //          ^? Task[] — fully typed
+}
+
+await api.tasks.create({ title: 'Ship it' });
+//                       ^? CreateTaskInput`,
+  },
+  {
+    tag: '02',
+    label: 'Auth from Your Spec',
+    title: 'Security schemes become typed auth strategies.',
+    desc: 'OpenAPI security schemes — bearer, basic, apiKey, OAuth2 — are parsed and wired into the generated client as typed `ClientAuth`. No manual auth setup. Just pass credentials, headers are set automatically.',
+    code: `// Your spec defines: securitySchemes.bearerAuth
+// Generated client includes typed auth:
+
+const api = createClient({
+  baseURL: 'https://api.example.com',
+  auth: { bearerAuth: 'my-jwt-token' },
+  //      ^? ClientAuth — typed from your spec
+});
+
+// Auth headers set automatically on every request
+const tasks = await api.tasks.list();
+// → Authorization: Bearer my-jwt-token`,
+  },
+  {
+    tag: '03',
+    label: 'Runtime Validation',
+    title: 'Zod schemas from your spec. Opt-in.',
+    desc: 'Pass `--schemas` and get Zod validation schemas generated alongside your types. Validate user input before it hits the API. Catch bad data at the boundary, not in production.',
+    code: `// Generated with: npx @vertz/openapi generate --schemas
+import { createTaskSchema } from './generated/schemas/tasks';
+
+const parsed = createTaskSchema.parse(userInput);
+//    ^? { title: string; done?: boolean }
+
+// Catches invalid data before it hits your API
+createTaskSchema.parse({ title: 123 });
+// ✗ ZodError: Expected string, received number`,
+  },
+  {
+    tag: '04',
+    label: 'Any Backend',
+    title: 'FastAPI, NestJS, Rails — or anything with a spec.',
+    desc: 'Built-in adapters handle operationId quirks for common frameworks. Or point at any OpenAPI 3.x spec — JSON or YAML, file or URL. The generator normalizes everything into clean method names.',
+    code: `// openapi.config.ts — FastAPI backend
+import { fastapi } from '@vertz/openapi/adapters';
+
+export default defineConfig({
+  source: 'https://api.example.com/openapi.json',
+  operationIds: fastapi(),
+});
+
+// openapi.config.ts — NestJS backend
+import { nestjs } from '@vertz/openapi/adapters';
+
+export default defineConfig({
+  source: './openapi.json',
+  operationIds: nestjs(),
+});`,
+  },
+  {
+    tag: '05',
+    label: 'Always in Sync',
+    title: 'API changed? TypeScript catches it.',
+    desc: 'Re-run the generator after a spec update. TypeScript immediately flags every call site that needs updating. Breaking changes caught at compile time — not at 3 AM in production.',
+    code: `// API added a required field: "priority"
+$ npx @vertz/openapi generate --from ./openapi.json
+
+// TypeScript immediately catches the gap:
+await api.tasks.create({ title: 'Ship it' });
+// ✗ Property 'priority' is missing in type
+//   '{ title: string }' but required in type
+//   'CreateTaskInput'.`,
+  },
+];
+
+const why = [
+  {
+    title: 'Zero-config generation',
+    desc: 'No Java runtime. No YAML templates. No plugin system to learn. Point at a spec, get a typed SDK. One dependency, one command.',
+  },
+  {
+    title: 'Incremental & non-destructive',
+    desc: 'Only writes files that actually changed (SHA-256 comparison). Cleans up stale files automatically. Safe to run on every CI build.',
+  },
+  {
+    title: 'Agent-ready',
+    desc: 'Feed the generated SDK to an LLM agent. It gets autocomplete, type errors, and validated inputs. No hallucinated endpoints. No wrong parameter names.',
+  },
+];
+
+const before = `// Hand-written fetch
+const res = await fetch(
+  'https://api.example.com/tasks',
+  { method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': \`Bearer \${token}\`,
+    },
+    body: JSON.stringify({ title: 'Ship it' }),
+  }
+);
+const data = await res.json();
+//              ^? any 😬`;
+
+const after = `// Generated SDK
+const api = createClient({
+  baseURL: 'https://api.example.com',
+  auth: { bearerAuth: token },
+});
+
+const result = await api.tasks.create({
+  title: 'Ship it',
+});
+// ^? FetchResponse<Task>
+// Typed, with retries & error handling`;
+
+---
+
+<Base
+  title="Vertz OpenAPI — Turn any OpenAPI spec into a typed TypeScript SDK"
+  description="One command. Full type safety. Zero config. No Java runtime. Works with any backend — FastAPI, NestJS, Rails, Go, or anything with an OpenAPI spec."
+>
+  <main class="main">
+    <section class="hero">
+      <div class="hero-grid">
+        <div class="hero-text">
+          <p class="eyebrow">Framework-agnostic</p>
+          <h1>
+            <span>Turn any OpenAPI spec</span>
+            <span class="faded">into a typed TypeScript SDK.</span>
+          </h1>
+          <p class="lead">
+            One command. Full type safety. Zero config. No Java runtime.{' '}
+            <strong
+              >Works with any backend — FastAPI, NestJS, Rails, Go, or anything with an OpenAPI
+              spec.</strong
+            >
+          </p>
+          <div class="ctas">
+            <a href="#get-started" class="btn btn-primary">Get Started →</a>
+            <a href={GITHUB_PKG} target="_blank" rel="noopener" class="btn btn-ghost"
+              >View on GitHub →</a
+            >
+          </div>
+        </div>
+        <div class="hero-code">
+          <div class="terminal">
+            <div class="muted">$ {COMMAND}</div>
+            <div class="success">Generated 12 files in ./src/generated, 12 written</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section class="section">
+      <div class="container">
+        <p class="eyebrow center">Features</p>
+        <h2 class="section-title center">Your spec already defines the contract.</h2>
+        <p class="section-lead center">
+          The generator reads it, produces a typed SDK, and keeps it in sync. No manual wiring.
+        </p>
+        <div class="features">
+          {
+            features.map((f) => (
+              <div class="feature">
+                <div class="feature-text">
+                  <p class="feature-label">
+                    <span class="feature-tag">{f.tag}</span> {f.label}
+                  </p>
+                  <h3>{f.title}</h3>
+                  <p class="feature-desc">
+                    {splitInlineCode(f.desc).map((part, i) =>
+                      i % 2 === 1 ? <code class="inline-code">{part}</code> : part,
+                    )}
+                  </p>
+                </div>
+                <div class="code-panel">
+                  <Code code={f.code} lang="ts" theme="vitesse-dark" />
+                </div>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section class="section">
+      <div class="container">
+        <p class="eyebrow center">Why generate?</p>
+        <div class="grid-3">
+          {
+            why.map((card) => (
+              <div class="card">
+                <h3 class="card-title">{card.title}</h3>
+                <p class="card-desc">{card.desc}</p>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <p class="eyebrow center">Before / After</p>
+        <h2 class="section-title center">Stop writing boilerplate.</h2>
+        <p class="section-lead center">
+          Replace hand-written fetch calls with a generated, typed SDK — fewer lines, full type
+          safety, built-in auth.
+        </p>
+        <div class="grid-2">
+          <div>
+            <p class="column-label">Before</p>
+            <div class="code-panel before"><Code code={before} lang="ts" theme="vitesse-dark" /></div>
+          </div>
+          <div>
+            <p class="column-label">After</p>
+            <div class="code-panel after"><Code code={after} lang="ts" theme="vitesse-dark" /></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <section class="section" id="get-started">
+      <div class="container get-started">
+        <div>
+          <h2 class="section-title">Get started in one command.</h2>
+          <p class="section-lead">
+            Point at your OpenAPI spec. Get a typed SDK. No install required — npx runs it directly.
+          </p>
+          <div class="links">
+            <a href="https://www.npmjs.com/package/@vertz/openapi" target="_blank" rel="noopener"
+              >npm →</a
+            >
+            <a href={GITHUB_PKG} target="_blank" rel="noopener">GitHub →</a>
+            <a href="https://docs.vertz.dev/guides/server/codegen">Docs →</a>
+          </div>
+        </div>
+        <div class="terminal">
+          <div class="muted">$ {COMMAND}</div>
+          <div class="success">Generated 12 files in ./src/generated, 12 written</div>
+        </div>
+      </div>
+    </section>
+  </main>
+</Base>
+
+<style>
+  .main {
+    position: relative;
+    overflow-x: hidden;
+  }
+  .main::before {
+    content: '';
+    position: fixed;
+    top: 40%;
+    left: 50%;
+    width: 700px;
+    height: 500px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    background: radial-gradient(ellipse, rgba(200, 69, 27, 0.06) 0%, transparent 70%);
+    filter: blur(60px);
+  }
+  .center {
+    text-align: center;
+    margin-inline: auto;
+  }
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    padding: 7rem 1.5rem 4rem;
+  }
+  .hero-grid {
+    width: 100%;
+    max-width: 72rem;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 3rem;
+  }
+  @media (min-width: 1024px) {
+    .hero {
+      padding-inline: 3rem;
+    }
+    .hero-grid {
+      flex-direction: row;
+      align-items: center;
+      gap: 4rem;
+    }
+    .hero-text,
+    .hero-code {
+      flex: 1 1 0%;
+      min-width: 0;
+    }
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(2rem, 4vw, 3.5rem);
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+  }
+  h1 span {
+    display: block;
+  }
+  h1 .faded {
+    color: var(--text-dim);
+  }
+  .lead {
+    margin-top: 1.5rem;
+    max-width: 36rem;
+    line-height: 1.7;
+    color: var(--text-secondary);
+  }
+  .lead strong {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .ctas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 2.5rem;
+  }
+  .terminal {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1.8;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 1.25rem;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .muted {
+    color: var(--text-dim);
+    margin-bottom: 1rem;
+  }
+  .success {
+    color: var(--accent);
+  }
+  .features {
+    display: flex;
+    flex-direction: column;
+    gap: 3.5rem;
+    margin-top: 4rem;
+  }
+  .feature {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    align-items: start;
+  }
+  @media (min-width: 900px) {
+    .feature {
+      grid-template-columns: 1fr 1.3fr;
+      gap: 2.5rem;
+    }
+  }
+  .feature-label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 0.75rem;
+  }
+  .feature-tag {
+    color: var(--accent);
+  }
+  .feature h3 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: 1.5rem;
+    line-height: 1.25;
+    margin-bottom: 0.75rem;
+  }
+  .feature-desc {
+    color: var(--text-secondary);
+    line-height: 1.7;
+    font-size: 0.95rem;
+  }
+  .grid-3,
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    margin-top: 2rem;
+  }
+  @media (min-width: 768px) {
+    .grid-3 {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .grid-2 {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  .card-title {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: 1.25rem;
+    margin-bottom: 0.75rem;
+  }
+  .card-desc {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    line-height: 1.65;
+  }
+  .column-label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 0.5rem;
+  }
+  .before {
+    border-color: rgba(239, 68, 68, 0.2);
+  }
+  .after {
+    border-color: rgba(34, 197, 94, 0.2);
+  }
+  .get-started {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+    align-items: center;
+  }
+  @media (min-width: 768px) {
+    .get-started {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  .links {
+    display: flex;
+    gap: 1.25rem;
+    margin-top: 1.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--text-dim);
+  }
+  .links a:hover {
+    color: var(--text);
+  }
+</style>

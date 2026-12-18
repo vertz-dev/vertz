@@ -5,7 +5,7 @@ import { AccessTypesGenerator } from '../access-types-generator';
 function createEmptyIR(): CodegenIR {
   return {
     auth: { schemes: [], operations: [] },
-    basePath: '/api',
+    apiPrefix: '/api',
     entities: [],
     modules: [],
     schemas: [],
@@ -55,7 +55,7 @@ describe('AccessTypesGenerator', () => {
     expect(content).toContain("'workspace:manage': true;");
   });
 
-  it('augments both @vertz/server and @vertz/ui/auth', () => {
+  it('augments only @vertz/server', () => {
     const ir: CodegenIR = {
       ...createEmptyIR(),
       access: {
@@ -66,9 +66,8 @@ describe('AccessTypesGenerator', () => {
     };
     const content = getContent(generator, ir);
     expect(content).toContain("declare module '@vertz/server'");
-    expect(content).toContain("declare module '@vertz/ui/auth'");
-    // Should NOT augment @vertz/ui (only @vertz/ui/auth)
-    expect(content).not.toMatch(/declare module '@vertz\/ui'\s*\{/);
+    expect(content.match(/declare module /g)).toHaveLength(1);
+    expect(content).not.toContain('@vertz/ui');
   });
 
   it('generates ResourceType union from entity names', () => {

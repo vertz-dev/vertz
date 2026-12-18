@@ -68,7 +68,6 @@ export const appModule = vertz.module(appDef, {
 
 export const app = vertz
   .app({
-    basePath: '/',
     cors: { origins: true },
   })
   .register(appModule);
@@ -132,20 +131,30 @@ Your app will be deployed to `https://my-vertz-app.your-subdomain.workers.dev`
 
 ## Advanced Configuration
 
-### Base Path
+### API Prefix
 
-If deploying to a subdirectory, configure `basePath`:
+Every route is served under the app's `apiPrefix` (default `/api`), so an entity `tasks`
+answers at `/api/tasks`. Change it on the app, not on the handler:
+
+```typescript
+import { createServer } from 'vertz/server';
+
+export const app = createServer({
+  apiPrefix: '/v1',
+  entities: [tasks],
+  db,
+});
+```
+
+The config form of `createHandler` reads the app's `apiPrefix` and answers every other path
+with a 404 JSON response:
 
 ```typescript
 import { createHandler } from '@vertz/cloudflare';
 import { app } from './app';
 
-export default createHandler(app, {
-  basePath: '/api',
-});
+export default createHandler({ app: () => app });
 ```
-
-This strips `/api` from incoming URLs before routing, so routes defined as `/health` will match requests to `/api/health`.
 
 ### Environment Variables
 
@@ -422,5 +431,4 @@ wrangler tail --format=pretty
 
 - [Cloudflare Workers Docs](https://developers.cloudflare.com/workers/)
 - [Wrangler CLI Reference](https://developers.cloudflare.com/workers/wrangler/)
-- [Vertz Cloudflare Example](https://github.com/vertz-dev/vertz/tree/main/examples/ssr-cloudflare)
 - [Cloudflare Pages Docs](https://developers.cloudflare.com/pages/)
