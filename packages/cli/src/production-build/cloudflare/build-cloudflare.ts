@@ -73,18 +73,9 @@ export async function buildForCloudflare(
   const builder = new ManifestBuilder(entities.data);
   const manifest = builder.build();
 
-  // Set SSR and assets info based on app type
-  if (detected.type === 'full-stack' || detected.type === 'ui-only') {
-    manifest.ssr.enabled = true;
-    manifest.assets.hasClient = true;
-    manifest.assets.clientDir = 'dist/client';
-  }
-
   // Step 4: Generate worker entry
   console.log('⚙️  Generating worker entry...');
-  const serverEntry = detected.serverEntry
-    ? detected.serverEntry.replace(`${detected.projectRoot}/`, '')
-    : undefined;
+  const serverEntry = detected.serverEntry.replace(`${detected.projectRoot}/`, '');
   const entryGenerator = new WorkerEntryGenerator(entities.data, WORKER_OUTPUT_DIR, {
     serverEntry,
   });

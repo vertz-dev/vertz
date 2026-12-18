@@ -140,13 +140,8 @@ export function createCLI(): Command {
       const { detectAppType } = await import('./dev-server/app-detector');
       const { isBuildFresh } = await import('./commands/freshness');
       const { buildAction: buildActionFn } = await import('./commands/build');
-      const {
-        validateBuildOutputs,
-        serveApiOnly,
-        serveUIOnly,
-        serveFullStack,
-        setupGracefulShutdown,
-      } = await import('./commands/serve-shared');
+      const { validateBuildOutputs, serveApiOnly, setupGracefulShutdown } =
+        await import('./commands/serve-shared');
 
       const deps: PreviewDeps = {
         cwd: process.cwd(),
@@ -155,16 +150,7 @@ export function createCLI(): Command {
         isBuildFresh,
         buildAction: () => buildActionFn({}),
         validateBuildOutputs,
-        serve: (appType, serveOpts) => {
-          switch (appType) {
-            case 'api-only':
-              return serveApiOnly(serveOpts);
-            case 'ui-only':
-              return serveUIOnly(serveOpts);
-            case 'full-stack':
-              return serveFullStack(serveOpts);
-          }
-        },
+        serve: serveApiOnly,
         setupGracefulShutdown,
         openBrowser: (url) => {
           const { exec } = require('node:child_process');

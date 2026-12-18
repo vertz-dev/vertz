@@ -7,7 +7,6 @@
 
 import { existsSync, lstatSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AppType } from '../dev-server/app-detector';
 
 export interface FreshnessCheckResult {
   fresh: boolean;
@@ -26,14 +25,13 @@ const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.css', '.html'
  */
 export function isBuildFresh(
   projectRoot: string,
-  appType: AppType,
   options?: FreshnessOptions,
 ): FreshnessCheckResult {
   const getMtime = options?.getFileMtimeMs ?? defaultGetFileMtimeMs;
 
-  const markerMtime = getBuildMarkerMtime(projectRoot, appType, getMtime);
+  const markerMtime = getMtime(join(projectRoot, '.vertz', 'build', 'index.js'));
   if (markerMtime === undefined) {
-    return { fresh: false, reason: 'dist/ is missing' };
+    return { fresh: false, reason: '.vertz/build/index.js is missing' };
   }
 
   const maxSourceMtime = getMaxSourceMtime(projectRoot, getMtime);
@@ -46,7 +44,7 @@ export function isBuildFresh(
     return { fresh: false, reason: 'source files have changes newer than build' };
   }
 
-  return { fresh: true, reason: 'dist/ is up to date' };
+  return { fresh: true, reason: 'build is up to date' };
 }
 
 type GetMtime = (filePath: string) => number | undefined;
@@ -54,45 +52,6 @@ type GetMtime = (filePath: string) => number | undefined;
 function defaultGetFileMtimeMs(filePath: string): number | undefined {
   if (!existsSync(filePath)) return undefined;
   return statSync(filePath).mtimeMs;
-}
-
-/**
- * Get the mtime of the build output marker for the given app type.
- * For full-stack apps, returns the minimum of both markers.
- * Returns undefined if any required marker is missing.
- */
-function getBuildMarkerMtime(
-  projectRoot: string,
-  appType: AppType,
-  getMtime: GetMtime,
-): number | undefined {
-  if (appType === 'api-only') {
-    return getMtime(join(projectRoot, '.vertz', 'build', 'index.js'));
-  }
-
-  if (appType === 'ui-only') {
-    return getUIMarkerMtime(projectRoot, getMtime);
-  }
-
-  // full-stack: min(api_marker, ui_marker)
-  const apiMtime = getMtime(join(projectRoot, '.vertz', 'build', 'index.js'));
-  const uiMtime = getUIMarkerMtime(projectRoot, getMtime);
-
-  if (apiMtime === undefined || uiMtime === undefined) {
-    return undefined;
-  }
-
-  return Math.min(apiMtime, uiMtime);
-}
-
-/**
- * Get the UI build marker mtime. Prefers _shell.html, falls back to index.html.
- */
-function getUIMarkerMtime(projectRoot: string, getMtime: GetMtime): number | undefined {
-  const shellPath = join(projectRoot, 'dist', 'client', '_shell.html');
-  const legacyPath = join(projectRoot, 'dist', 'client', 'index.html');
-
-  return getMtime(shellPath) ?? getMtime(legacyPath);
 }
 
 /**

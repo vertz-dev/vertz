@@ -14,11 +14,11 @@ function createMockDeps(overrides?: Partial<PreviewDeps>): PreviewDeps {
   return {
     cwd: '/fake/cwd',
     findProjectRoot: () => '/fake/project',
-    detectAppType: () => ({ type: 'ui-only' as const }),
-    isBuildFresh: () => ({ fresh: true, reason: 'dist/ is up to date' }),
+    detectAppType: () => ({ serverEntry: '/fake/project/src/app.ts' }),
+    isBuildFresh: () => ({ fresh: true, reason: 'build is up to date' }),
     buildAction: async () => ok(undefined),
     validateBuildOutputs: () => ok(undefined),
-    serve: async () => ok({ server: mockServer, url: 'http://localhost:4000', aotRouteCount: 0 }),
+    serve: async () => ok({ server: mockServer, url: 'http://localhost:4000' }),
     setupGracefulShutdown: mock(),
     openBrowser: mock(),
     log: mock(),
@@ -70,11 +70,10 @@ describe('previewAction', () => {
         ok({
           server: { port: 4000, stop: mock() },
           url: 'http://localhost:4000',
-          aotRouteCount: 0,
         }),
       );
       const deps = createMockDeps({
-        isBuildFresh: () => ({ fresh: true, reason: 'dist/ is up to date' }),
+        isBuildFresh: () => ({ fresh: true, reason: 'build is up to date' }),
         buildAction,
         serve,
       });
@@ -94,11 +93,10 @@ describe('previewAction', () => {
         ok({
           server: { port: 4000, stop: mock() },
           url: 'http://localhost:4000',
-          aotRouteCount: 0,
         }),
       );
       const deps = createMockDeps({
-        isBuildFresh: () => ({ fresh: false, reason: 'dist/ is missing' }),
+        isBuildFresh: () => ({ fresh: false, reason: '.vertz/build/index.js is missing' }),
         buildAction,
         serve,
       });
@@ -115,7 +113,7 @@ describe('previewAction', () => {
     it('Then forces rebuild even when fresh', async () => {
       const buildAction = mock(async () => ok(undefined));
       const deps = createMockDeps({
-        isBuildFresh: () => ({ fresh: true, reason: 'dist/ is up to date' }),
+        isBuildFresh: () => ({ fresh: true, reason: 'build is up to date' }),
         buildAction,
       });
 
@@ -133,7 +131,6 @@ describe('previewAction', () => {
         ok({
           server: { port: 4000, stop: mock() },
           url: 'http://localhost:4000',
-          aotRouteCount: 0,
         }),
       );
       const deps = createMockDeps({
@@ -167,7 +164,7 @@ describe('previewAction', () => {
     it('Then returns error and logs failure message', async () => {
       const log = mock();
       const deps = createMockDeps({
-        isBuildFresh: () => ({ fresh: false, reason: 'dist/ is missing' }),
+        isBuildFresh: () => ({ fresh: false, reason: '.vertz/build/index.js is missing' }),
         buildAction: async () => err(new Error('Compilation failed')),
         log,
       });
@@ -185,14 +182,14 @@ describe('previewAction', () => {
   describe('Given serve fails', () => {
     it('Then returns the serve error', async () => {
       const deps = createMockDeps({
-        serve: async () => err(new Error('No SSR module found')),
+        serve: async () => err(new Error('Failed to import API module')),
       });
 
       const result = await previewAction({}, deps);
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
-        expect(result.error.message).toBe('No SSR module found');
+        expect(result.error.message).toBe('Failed to import API module');
       }
     });
   });
@@ -203,7 +200,6 @@ describe('previewAction', () => {
         ok({
           server: { port: 4000, stop: mock() },
           url: 'http://localhost:4000',
-          aotRouteCount: 0,
         }),
       );
       const deps = createMockDeps({ serve });
@@ -211,8 +207,8 @@ describe('previewAction', () => {
       await previewAction({}, deps);
 
       const callArgs = serve.mock.calls[0];
-      expect(callArgs![1].port).toBe(4000);
-      expect(callArgs![1].host).toBe('localhost');
+      expect(callArgs![0].port).toBe(4000);
+      expect(callArgs![0].host).toBe('localhost');
     });
   });
 
@@ -222,7 +218,6 @@ describe('previewAction', () => {
         ok({
           server: { port: 5000, stop: mock() },
           url: 'http://localhost:5000',
-          aotRouteCount: 0,
         }),
       );
       const deps = createMockDeps({ serve });
@@ -231,7 +226,7 @@ describe('previewAction', () => {
       await previewAction({ port: 5000 }, deps);
 
       const callArgs = serve.mock.calls[0];
-      expect(callArgs![1].port).toBe(5000);
+      expect(callArgs![0].port).toBe(5000);
     });
   });
 
@@ -241,7 +236,6 @@ describe('previewAction', () => {
         ok({
           server: { port: 8080, stop: mock() },
           url: 'http://0.0.0.0:8080',
-          aotRouteCount: 0,
         }),
       );
       const deps = createMockDeps({ serve });
@@ -249,20 +243,19 @@ describe('previewAction', () => {
       await previewAction({ port: 8080, host: '0.0.0.0' }, deps);
 
       const callArgs = serve.mock.calls[0];
-      expect(callArgs![1].port).toBe(8080);
-      expect(callArgs![1].host).toBe('0.0.0.0');
+      expect(callArgs![0].port).toBe(8080);
+      expect(callArgs![0].host).toBe('0.0.0.0');
     });
   });
 
-  describe('Given successful serve with AOT routes', () => {
-    it('Then logs preview banner with AOT count', async () => {
+  describe('Given successful serve', () => {
+    it('Then logs the preview banner', async () => {
       const log = mock();
       const deps = createMockDeps({
         serve: async () =>
           ok({
             server: { port: 4000, stop: mock() },
             url: 'http://localhost:4000',
-            aotRouteCount: 5,
           }),
         log,
       });
@@ -271,29 +264,8 @@ describe('previewAction', () => {
 
       const messages = log.mock.calls.map((c: unknown[]) => c[0] as string);
       expect(messages.some((m) => m.includes('Preview server running at'))).toBe(true);
-      expect(messages.some((m) => m.includes('AOT: 5 route(s) loaded'))).toBe(true);
       expect(messages.some((m) => m.includes('local preview'))).toBe(true);
       expect(messages.some((m) => m.includes('Ctrl+C'))).toBe(true);
-    });
-  });
-
-  describe('Given successful serve without AOT routes', () => {
-    it('Then logs banner without AOT line', async () => {
-      const log = mock();
-      const deps = createMockDeps({
-        serve: async () =>
-          ok({
-            server: { port: 4000, stop: mock() },
-            url: 'http://localhost:4000',
-            aotRouteCount: 0,
-          }),
-        log,
-      });
-
-      await previewAction({}, deps);
-
-      const messages = log.mock.calls.map((c: unknown[]) => c[0] as string);
-      expect(messages.some((m) => m.includes('AOT'))).toBe(false);
     });
   });
 
@@ -302,8 +274,7 @@ describe('previewAction', () => {
       const mockServer = { port: 4000, stop: mock() };
       const setupGracefulShutdown = mock();
       const deps = createMockDeps({
-        serve: async () =>
-          ok({ server: mockServer, url: 'http://localhost:4000', aotRouteCount: 0 }),
+        serve: async () => ok({ server: mockServer, url: 'http://localhost:4000' }),
         setupGracefulShutdown,
       });
 
@@ -314,17 +285,17 @@ describe('previewAction', () => {
   });
 
   describe('Given verbose mode', () => {
-    it('Then logs app type and freshness info', async () => {
+    it('Then logs the server entry and freshness info', async () => {
       const log = mock();
       const deps = createMockDeps({
-        isBuildFresh: () => ({ fresh: true, reason: 'dist/ is up to date' }),
+        isBuildFresh: () => ({ fresh: true, reason: 'build is up to date' }),
         log,
       });
 
       await previewAction({ verbose: true }, deps);
 
       const messages = log.mock.calls.map((c: unknown[]) => c[0] as string);
-      expect(messages.some((m) => m.includes('Detected app type'))).toBe(true);
+      expect(messages.some((m) => m.includes('Server entry: /fake/project/src/app.ts'))).toBe(true);
       expect(messages.some((m) => m.includes('Build freshness'))).toBe(true);
     });
   });
@@ -333,7 +304,7 @@ describe('previewAction', () => {
     it('Then returns the validation error', async () => {
       let callCount = 0;
       const deps = createMockDeps({
-        isBuildFresh: () => ({ fresh: false, reason: 'dist/ is missing' }),
+        isBuildFresh: () => ({ fresh: false, reason: '.vertz/build/index.js is missing' }),
         buildAction: async () => ok(undefined),
         validateBuildOutputs: () => {
           callCount++;
@@ -360,7 +331,6 @@ describe('previewAction', () => {
           ok({
             server: { port: 4000, stop: mock() },
             url: 'http://localhost:4000',
-            aotRouteCount: 0,
           }),
         openBrowser,
       });
@@ -379,26 +349,6 @@ describe('previewAction', () => {
       await previewAction({}, deps);
 
       expect(openBrowser).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('Given app type dispatches correctly', () => {
-    it('Then passes the detected app type to serve', async () => {
-      const serve = mock(async () =>
-        ok({
-          server: { port: 4000, stop: mock() },
-          url: 'http://localhost:4000',
-          aotRouteCount: 0,
-        }),
-      );
-      const deps = createMockDeps({
-        detectAppType: () => ({ type: 'full-stack' as const }),
-        serve,
-      });
-
-      await previewAction({}, deps);
-
-      expect(serve.mock.calls[0]![0]).toBe('full-stack');
     });
   });
 });
