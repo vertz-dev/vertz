@@ -1,6 +1,11 @@
 import { describe, expect, it, mock } from '@vertz/test';
 import { d } from '@vertz/db';
-import { EntityValidationError, isEntityValidationError, unwrap } from '@vertz/errors';
+import {
+  EntityForbiddenError,
+  EntityValidationError,
+  isEntityValidationError,
+  unwrap,
+} from '@vertz/errors';
 import { createEntityContext } from '../context';
 import { createCrudHandlers } from '../crud-pipeline';
 import { entity } from '../entity';
@@ -330,6 +335,22 @@ describe('Feature: CRUD schema validation', () => {
       },
     });
 
+    describe('When POST comes from a caller without a tenant', () => {
+      it('Then returns a forbidden error (tenant column is not nullable) instead of a DB error', async () => {
+        const db = createStubDb();
+        const handlers = createCrudHandlers(projectEntity, db);
+
+        const result = await handlers.create(makeCtx({ tenantId: null }), { name: 'My Project' });
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error).toBeInstanceOf(EntityForbiddenError);
+          expect(result.error.message).toContain('requires a tenant');
+        }
+        expect(db.create).not.toHaveBeenCalled();
+      });
+    });
+
     describe('When POST includes tenantId in body', () => {
       it('Then returns validation error — tenantId is auto-set by pipeline', async () => {
         const db = createStubDb();
@@ -356,7 +377,7 @@ describe('Feature: CRUD schema validation', () => {
       it('Then succeeds — pipeline auto-sets tenantId from context', async () => {
         const db = createStubDb();
         const handlers = createCrudHandlers(projectEntity, db);
-        const ctx = makeCtx();
+        const ctx = makeCtx({ tenantId: 'tenant-1' });
 
         const result = await handlers.create(ctx, {
           name: 'My Project',
@@ -365,6 +386,7 @@ describe('Feature: CRUD schema validation', () => {
         expect(result.ok).toBe(true);
         if (result.ok) {
           expect(result.data.status).toBe(201);
+          expect((result.data.body as { tenantId?: string }).tenantId).toBe('tenant-1');
         }
       });
     });

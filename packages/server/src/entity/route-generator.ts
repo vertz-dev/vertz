@@ -1,5 +1,6 @@
 import type { EntityRouteEntry } from '@vertz/core';
 import { createActionHandler } from './action-pipeline';
+import { createScopedEntityOps } from './scoped-entity-ops';
 import { createEntityContext, type RequestInfo as EntityRequestInfo } from './context';
 import {
   createCrudHandlers,
@@ -178,10 +179,11 @@ export function generateEntityRoutes(
   const { createSchema: apiCreateSchema, updateSchema: apiUpdateSchema } =
     deriveEntityApiSchemas(def);
   const inject = def.inject ?? {};
-  const registryProxy =
-    Object.keys(inject).length > 0
-      ? registry.createScopedProxy(inject)
-      : ({} as Record<string, EntityOperations>);
+  const hasInject = Object.keys(inject).length > 0;
+  // ctx.entity / ctx.entities apply the caller's tenant scope
+  registry.registerScoped(def.name, (caller) =>
+    createScopedEntityOps(def, db, entityScope, caller),
+  );
 
   const routes: EntityRouteEntry[] = [];
 
@@ -211,7 +213,15 @@ export function generateEntityRoutes(
   // Helper to build EntityContext from handler ctx
   function makeEntityCtx(ctx: Record<string, unknown>) {
     const requestInfo = extractRequestInfo(ctx);
-    const entityOps = registry.get(def.name);
+    const caller = {
+      userId: requestInfo.userId ?? null,
+      tenantId: requestInfo.tenantId ?? null,
+      tenantLevel: requestInfo.tenantLevel ?? null,
+    };
+    const entityOps = registry.getScoped(def.name, caller);
+    const registryProxy = hasInject
+      ? registry.createRequestProxy(inject, caller)
+      : ({} as Record<string, EntityOperations>);
     return createEntityContext(requestInfo, entityOps, registryProxy);
   }
 

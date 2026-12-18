@@ -202,6 +202,24 @@ entity('system-template', {
 });
 ```
 
+### Inside handlers
+
+`ctx.entity` and `ctx.entities.*` in actions, hooks and service handlers apply the **caller's** tenant scope, exactly like the entity's routes. Access rules are not evaluated (handler code is trusted), but tenant isolation is:
+
+| Operation          | Tenant-scoped entity                                                                                                                                  |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get(id)`          | Returns `null` for a row of another tenant                                                                                                            |
+| `list(options)`    | Only rows of the caller's tenant; a `where` can narrow the result, never widen it                                                                     |
+| `create(data)`     | Direct scope: the tenant column is set from the caller (a different value is rejected). Indirect scope: the parent must belong to the caller's tenant |
+| `update(id, data)` | Throws `EntityNotFoundError` (404) for a row of another tenant; the row can't move to another tenant (column or parent)                               |
+| `delete(id)`       | Throws `EntityNotFoundError` (404) for a row of another tenant                                                                                        |
+
+A caller without a tenant only sees and creates **tenantless** rows: reads match rows whose tenant column is empty. Creates store an empty tenant column when the column is nullable, keep the column default when it has one, and are rejected with `403` otherwise; for entities scoped through a parent they are always rejected. Tenantless rows are shared by every caller without a tenant unless access rules (for example `rules.where({ userId: rules.user.id })`) narrow them. Entities with `tenantScoped: false` are not filtered.
+
+`ctx.entities.<name>.create()` rejects a tenant column that differs from the caller's tenant instead of silently overwriting it. To write into another tenant, for example seeding default projects in `after.create` of a new workspace, or from a webhook or scheduled job, use the `db` client directly.
+
+For trusted cross-tenant work (admin tasks, migrations), use the `db` client directly.
+
 ## Multi-level tenancy
 
 Real-world SaaS apps often have **multiple levels of tenancy** — an account contains projects, or an agency manages organizations that contain brands. Vertz supports this natively: multiple `.tenant()` tables form a hierarchy, with billing, access, and data isolation at different levels.

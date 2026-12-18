@@ -52,7 +52,7 @@ describe('ServiceContext type flow', () => {
   it('ServiceContext.entities has typed injected entity', () => {
     type Ctx = ServiceContext<{ users: typeof usersEntity }>;
     type UsersOps = Ctx['entities']['users'];
-    type GetReturn = Awaited<ReturnType<UsersOps['get']>>;
+    type GetReturn = NonNullable<Awaited<ReturnType<UsersOps['get']>>>;
 
     const _check1: GetReturn['email'] = {} as GetReturn['email'];
     void _check1;
@@ -80,11 +80,11 @@ describe('ServiceContext type flow', () => {
       products: typeof productsEntity;
     }>;
 
-    type UsersGet = Awaited<ReturnType<Ctx['entities']['users']['get']>>;
+    type UsersGet = NonNullable<Awaited<ReturnType<Ctx['entities']['users']['get']>>>;
     const _check1: UsersGet['email'] = {} as UsersGet['email'];
     void _check1;
 
-    type ProductsGet = Awaited<ReturnType<Ctx['entities']['products']['get']>>;
+    type ProductsGet = NonNullable<Awaited<ReturnType<Ctx['entities']['products']['get']>>>;
     const _check2: ProductsGet['title'] = {} as ProductsGet['title'];
     void _check2;
     const _check3: ProductsGet['price'] = {} as ProductsGet['price'];

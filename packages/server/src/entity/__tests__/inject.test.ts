@@ -34,7 +34,15 @@ function stubEntityDef(name: string, injectNames: string[] = []): EntityDefiniti
 }
 
 // ---------------------------------------------------------------------------
-// Tests: createScopedProxy
+const CALLER = { userId: 'user-1', tenantId: 'tenant-1', tenantLevel: null };
+
+/** Registers ops as both the unscoped and the scoped operations of an entity. */
+function registerBoth(registry: EntityRegistry, name: string, ops: ReturnType<typeof stubOps>) {
+  registry.register(name, ops);
+  registry.registerScoped(name, () => ops);
+}
+
+// Tests: createRequestProxy
 // ---------------------------------------------------------------------------
 
 describe('Feature: Entity injection scoped proxy', () => {
@@ -43,11 +51,11 @@ describe('Feature: Entity injection scoped proxy', () => {
       it('Then returns the users EntityOperations from the registry', () => {
         const registry = new EntityRegistry();
         const usersOps = stubOps();
-        registry.register('users', usersOps);
-        registry.register('orders', stubOps());
+        registerBoth(registry, 'users', usersOps);
+        registerBoth(registry, 'orders', stubOps());
 
         const injectMap = { users: stubEntityDef('users') };
-        const proxy = registry.createScopedProxy(injectMap);
+        const proxy = registry.createRequestProxy(injectMap, CALLER);
 
         expect(proxy.users).toBe(usersOps);
       });
@@ -58,11 +66,11 @@ describe('Feature: Entity injection scoped proxy', () => {
     describe('When accessing proxy.products (not injected)', () => {
       it('Then throws because products is not injected', () => {
         const registry = new EntityRegistry();
-        registry.register('users', stubOps());
-        registry.register('products', stubOps());
+        registerBoth(registry, 'users', stubOps());
+        registerBoth(registry, 'products', stubOps());
 
         const injectMap = { users: stubEntityDef('users') };
-        const proxy = registry.createScopedProxy(injectMap);
+        const proxy = registry.createRequestProxy(injectMap, CALLER);
 
         expect(() => (proxy as Record<string, unknown>).products).toThrow(/not declared in inject/);
       });
@@ -73,9 +81,9 @@ describe('Feature: Entity injection scoped proxy', () => {
     describe('When accessing proxy.anything', () => {
       it('Then throws because no entities are injected', () => {
         const registry = new EntityRegistry();
-        registry.register('users', stubOps());
+        registerBoth(registry, 'users', stubOps());
 
-        const proxy = registry.createScopedProxy({});
+        const proxy = registry.createRequestProxy({}, CALLER);
 
         expect(() => (proxy as Record<string, unknown>).users).toThrow(/not declared in inject/);
       });
@@ -91,15 +99,15 @@ describe('Feature: Entity injection scoped proxy', () => {
         const ordersOps = stubOps();
         ordersOps.get = async (id: string) => ({ id, status: 'pending' });
 
-        registry.register('users', usersOps);
-        registry.register('orders', ordersOps);
+        registerBoth(registry, 'users', usersOps);
+        registerBoth(registry, 'orders', ordersOps);
 
         // Circular: users injects orders, orders injects users
         const usersInject = { orders: stubEntityDef('orders') };
         const ordersInject = { users: stubEntityDef('users') };
 
-        const usersProxy = registry.createScopedProxy(usersInject);
-        const ordersProxy = registry.createScopedProxy(ordersInject);
+        const usersProxy = registry.createRequestProxy(usersInject, CALLER);
+        const ordersProxy = registry.createRequestProxy(ordersInject, CALLER);
 
         // Users can access orders
         const order = await usersProxy.orders.get('order-1');
@@ -116,12 +124,24 @@ describe('Feature: Entity injection scoped proxy', () => {
     describe('When accessing symbol properties (e.g., Symbol.toPrimitive)', () => {
       it('Then returns undefined (no error)', () => {
         const registry = new EntityRegistry();
-        registry.register('users', stubOps());
+        registerBoth(registry, 'users', stubOps());
 
-        const proxy = registry.createScopedProxy({ users: stubEntityDef('users') });
+        const proxy = registry.createRequestProxy({ users: stubEntityDef('users') }, CALLER);
 
         // Symbol access should not throw
         expect((proxy as Record<symbol, unknown>)[Symbol.toPrimitive]).toBeUndefined();
+      });
+    });
+  });
+
+  describe('Given an injected entity registered without scoped operations', () => {
+    describe('When a request proxy accesses it', () => {
+      it('Then throws instead of falling back to unscoped operations', () => {
+        const registry = new EntityRegistry();
+        registry.register('users', stubOps());
+        const proxy = registry.createRequestProxy({ users: stubEntityDef('users') }, CALLER);
+
+        expect(() => proxy.users).toThrow('has no tenant-scoped operations');
       });
     });
   });

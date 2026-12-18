@@ -1953,7 +1953,7 @@ describe('Feature: Expose descriptor runtime evaluation', () => {
       expect(typeof (capturedEntity as Record<string, unknown>).delete).toBe('function');
     });
 
-    it('ctx.entity is the same instance from the registry', async () => {
+    it('ctx.entity is request-scoped, not the unscoped registry instance', async () => {
       const ops = stubEntityOps();
       let capturedEntity: unknown = null;
       const def = buildEntityDef({
@@ -1972,7 +1972,8 @@ describe('Feature: Expose descriptor runtime evaluation', () => {
       const createRoute = routes.find((r) => r.method === 'POST' && r.path === '/api/users');
       await createRoute!.handler({ body: { email: 'a@b.com', name: 'Alice' } });
 
-      expect(capturedEntity).toBe(ops);
+      expect(capturedEntity).not.toBe(ops);
+      expect(typeof (capturedEntity as Record<string, unknown>).get).toBe('function');
     });
   });
 

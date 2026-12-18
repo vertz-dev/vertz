@@ -5,7 +5,12 @@
 
 import { describe, expect, it, mock } from '@vertz/test';
 import { d } from '@vertz/db';
-import { EntityNotFoundError, EntityValidationError, unwrap } from '@vertz/errors';
+import {
+  EntityForbiddenError,
+  EntityNotFoundError,
+  EntityValidationError,
+  unwrap,
+} from '@vertz/errors';
 import { rules } from '../../auth/rules';
 import { createEntityContext } from '../context';
 import { createCrudHandlers } from '../crud-pipeline';
@@ -233,6 +238,41 @@ describe('CRUD Pipeline Tenant Edge Cases', () => {
           expect(result.error).toBeInstanceOf(EntityNotFoundError);
           expect(result.error.message).toContain('does not exist');
         }
+      });
+    });
+  });
+
+  describe('Given an indirectly scoped entity on update', () => {
+    describe('When the input moves the row to a parent of another tenant', () => {
+      it('Then returns EntityForbiddenError and does not update', async () => {
+        const PROJECT_A = '00000000-0000-4000-a000-0000000000a1';
+        const PROJECT_B = '00000000-0000-4000-a000-0000000000b1';
+        const TASK = '00000000-0000-4000-a000-0000000000a2';
+        const tenantChain: TenantChain = {
+          hops: [{ tableName: 'projects', foreignKey: 'projectId', targetColumn: 'id' }],
+          tenantColumn: 'organizationId',
+        };
+        const projectOrg: Record<string, string> = { [PROJECT_A]: 'org-a', [PROJECT_B]: 'org-b' };
+        // By id: existence check. By tenant column: the chain walk.
+        const queryParentIds = mock(async (_table: string, where: Record<string, unknown>) => {
+          if (typeof where.id === 'string') return projectOrg[where.id] ? [where.id] : [];
+          return Object.keys(projectOrg).filter((id) => projectOrg[id] === where.organizationId);
+        });
+
+        const db = createStubDb({ [TASK]: { id: TASK, projectId: PROJECT_A, title: 'T' } });
+        const def = entity('tasks', {
+          model: d.model(tasksTable),
+          access: { update: rules.public },
+        });
+        const handlers = createCrudHandlers(def, db, { tenantChain, queryParentIds });
+
+        const result = await handlers.update(makeCtx({ tenantId: 'org-a' }), TASK, {
+          projectId: PROJECT_B,
+        });
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) expect(result.error).toBeInstanceOf(EntityForbiddenError);
+        expect(db.update).not.toHaveBeenCalled();
       });
     });
   });

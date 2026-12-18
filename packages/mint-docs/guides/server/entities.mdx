@@ -227,7 +227,7 @@ ctx.entity.update(id, data);
 ctx.entity.delete(id);
 ```
 
-These bypass access rules (they're internal operations), but still run hooks and validation.
+These are trusted internal operations: they skip access rules, hooks and validation. They **do** apply the caller's tenant scope, the same as the entity's routes. `ctx.entities.*` works the same way. See [Inside handlers](/guides/server/multi-tenancy#inside-handlers).
 
 ## Generated routes
 

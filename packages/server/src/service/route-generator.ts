@@ -46,6 +46,7 @@ function extractRequestInfo(ctx: Record<string, unknown>): RequestInfo {
   return {
     userId: (ctx.userId as string | null | undefined) ?? null,
     tenantId: (ctx.tenantId as string | null | undefined) ?? null,
+    tenantLevel: (ctx.tenantLevel as string | null | undefined) ?? null,
     roles: (ctx.roles as string[] | undefined) ?? [],
   };
 }
@@ -69,10 +70,7 @@ export function generateServiceRoutes(
 ): EntityRouteEntry[] {
   const prefix = options?.apiPrefix ?? '/api';
   const inject = def.inject ?? {};
-  const registryProxy =
-    Object.keys(inject).length > 0
-      ? registry.createScopedProxy(inject)
-      : ({} as Record<string, EntityOperations>);
+  const hasInject = Object.keys(inject).length > 0;
 
   const routes: EntityRouteEntry[] = [];
 
@@ -130,6 +128,14 @@ export function generateServiceRoutes(
             body: ctx.body,
             params: (ctx.params ?? {}) as Record<string, string>,
           };
+          // ctx.entities apply the caller's tenant scope
+          const registryProxy = hasInject
+            ? registry.createRequestProxy(inject, {
+                userId: requestInfo.userId ?? null,
+                tenantId: requestInfo.tenantId ?? null,
+                tenantLevel: requestInfo.tenantLevel ?? null,
+              })
+            : ({} as Record<string, EntityOperations>);
           const serviceCtx = createServiceContext(requestInfo, registryProxy, rawRequest);
 
           // Enforce access rule

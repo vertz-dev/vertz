@@ -8,7 +8,8 @@ import type { EntityId, ListResult } from './crud-pipeline';
  * When used as `ctx.entities.*`, TModel defaults to `ModelDef` (loose typing).
  */
 export interface EntityOperations<TModel extends ModelDef = ModelDef> {
-  get(id: EntityId): Promise<TModel['table']['$response']>;
+  /** Returns null when the row doesn't exist or belongs to another tenant. */
+  get(id: EntityId): Promise<TModel['table']['$response'] | null>;
   list(options?: ListOptions<TModel>): Promise<ListResult<TModel['table']['$response']>>;
   create(data: TModel['table']['$create_input']): Promise<TModel['table']['$response']>;
   update(
