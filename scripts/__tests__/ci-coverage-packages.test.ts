@@ -46,12 +46,18 @@ interface WorkspacePackage {
   scripts?: Record<string, string>;
 }
 
+// Workspace roots whose packages can take part in CI (see ci.config.ts).
+const WORKSPACE_ROOTS = ['packages', 'sites'];
+
 function workspacePackages(): WorkspacePackage[] {
-  const packagesDir = resolve(PROJECT_ROOT, 'packages');
-  return readdirSync(packagesDir)
-    .map((dir) => resolve(packagesDir, dir, 'package.json'))
-    .filter((path) => existsSync(path))
-    .map((path) => JSON.parse(readFileSync(path, 'utf8')) as WorkspacePackage);
+  return WORKSPACE_ROOTS.flatMap((root) => {
+    const rootDir = resolve(PROJECT_ROOT, root);
+    if (!existsSync(rootDir)) return [];
+    return readdirSync(rootDir)
+      .map((dir) => resolve(rootDir, dir, 'package.json'))
+      .filter((path) => existsSync(path))
+      .map((path) => JSON.parse(readFileSync(path, 'utf8')) as WorkspacePackage);
+  });
 }
 
 function workspacePackagesWithTests(): string[] {
