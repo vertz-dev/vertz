@@ -2,13 +2,18 @@
 set -euo pipefail
 
 # Benchmark: Vertz Runtime vs Bun test runner
-# Usage: ./scripts/bench-test-runner.sh [example-dir] [test-file]
+# Usage: ./scripts/bench-test-runner.sh <package-dir> <test-file>
 #
-# Defaults to entity-todo API tests (the tests that pass on both runners)
+# Example: ./scripts/bench-test-runner.sh packages/schema src/__tests__/index.test.ts
+
+if [ $# -lt 2 ]; then
+  echo "Usage: $0 <package-dir> <test-file>"
+  exit 1
+fi
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-EXAMPLE_DIR="${1:-examples/entity-todo}"
-TEST_FILE="${2:-src/__tests__/api.test.ts}"
+EXAMPLE_DIR="$1"
+TEST_FILE="$2"
 RUNTIME="${VERTZ_RUNTIME_BINARY:-$(which vtz 2>/dev/null || echo "")}"
 if [ -z "$RUNTIME" ] || [ ! -f "$RUNTIME" ]; then
   echo "Error: vtz binary not found. Set VERTZ_RUNTIME_BINARY or install vtz globally."

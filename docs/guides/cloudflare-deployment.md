@@ -422,5 +422,4 @@ wrangler tail --format=pretty
 
 - [Cloudflare Workers Docs](https://developers.cloudflare.com/workers/)
 - [Wrangler CLI Reference](https://developers.cloudflare.com/workers/wrangler/)
-- [Vertz Cloudflare Example](https://github.com/vertz-dev/vertz/tree/main/examples/ssr-cloudflare)
 - [Cloudflare Pages Docs](https://developers.cloudflare.com/pages/)

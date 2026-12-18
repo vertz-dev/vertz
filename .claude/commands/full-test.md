@@ -20,16 +20,7 @@ vtz test
 
 Report: tests passed/total.
 
-## 3. Task-Manager E2E (Playwright)
-
-Run from `examples/task-manager`:
-```
-npx playwright test
-```
-
-Report: passed, flaky, failed, skipped counts.
-
-## 4. Benchmarks E2E (Playwright)
+## 3. Benchmarks E2E (Playwright)
 
 The benchmarks app lives in the separate repo at `~/vertz-dev/vertz-benchmarks/`.
 
@@ -46,7 +37,7 @@ vtzx playwright test
 
 Report: passed/total.
 
-## 5. Summary Table
+## 4. Summary Table
 
 After all steps, produce a summary table:
 
@@ -54,7 +45,6 @@ After all steps, produce a summary table:
 |-------|--------|-------|
 | Turbo quality gates | X/Y passed | ... |
 | Integration tests | X/Y passed | ... |
-| Task-manager e2e | X passed, Y flaky, Z failed | ... |
 | Benchmarks e2e | X/Y passed | ... |
 
 Flag any failure that is NOT pre-existing on main as a blocker that must be fixed before merging.

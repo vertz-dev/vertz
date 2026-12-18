@@ -110,7 +110,7 @@ vtz install
 vtz run dev
 ```
 
-Or clone the [entity-todo example](./examples/entity-todo) for a full-stack app with SSR, dark mode, and a shadcn-style theme.
+Or browse the [contacts-api example](./examples/contacts-api) for a minimal API.
 
 ## What You Get
 

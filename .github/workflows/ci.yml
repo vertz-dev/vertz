@@ -112,7 +112,7 @@ jobs:
 
           # Source directories that trigger full CI
           SOURCE_DIRS=(
-            "examples/task-manager/"
+            "examples/contacts-api/"
           )
 
           # Package prefixes that are docs/site-only — changes limited to these
