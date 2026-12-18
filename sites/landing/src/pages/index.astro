@@ -6,18 +6,22 @@ import Base from '../layouts/Base.astro';
 import { DISCORD_URL, DOCS_URL, GITHUB_URL } from '../lib/site';
 import { splitInlineCode } from '../lib/html';
 
-const example = `import { d } from '@vertz/db';
+const example = `import { createDb, d } from '@vertz/db';
 import { createServer, entity, rules } from '@vertz/server';
+import { access } from './access'; // defineAccess(...)
+import { auth } from './auth'; // defineAuth(...)
 
-const projects = d.table('projects', {
-  id: d.uuid().primary({ generate: 'uuid' }),
-  tenantId: d.uuid(),
-  ownerId: d.uuid(),
-  name: d.text(),
-});
+const projects = d.model(
+  d.table('projects', {
+    id: d.uuid().primary({ generate: 'uuid' }),
+    tenantId: d.uuid(),
+    ownerId: d.uuid(),
+    name: d.text(),
+  }),
+);
 
 const projectsEntity = entity('projects', {
-  model: d.model(projects),
+  model: projects,
   access: {
     list: rules.authenticated(),
     get: rules.authenticated(),
@@ -31,18 +35,23 @@ const projectsEntity = entity('projects', {
 });
 
 export default createServer({
+  db: createDb({
+    url: process.env.DATABASE_URL,
+    models: { projects },
+  }),
+  auth: { ...auth, access: { definition: access } },
   entities: [projectsEntity],
-  db,
-  auth,
 });`;
 
 const outputs = [
   'GET /api/projects',
   'GET /api/projects/:id',
   'POST /api/projects',
+  'POST /api/projects/query',
   'PATCH /api/projects/:id',
   'DELETE /api/projects/:id',
   'GET /api/openapi.json',
+  '/api/auth/*',
 ];
 
 const interfaces = [
@@ -72,15 +81,15 @@ const ruleFacts = [
   },
   {
     title: 'Row rules run in the query.',
-    body: '`rules.where()` becomes part of the SQL, so rows a caller may not see are never fetched.',
+    body: '`rules.where()`, alone or inside `rules.all()`, becomes part of the SQL, so rows the caller may not see are never fetched. Inside `rules.any()`, it is checked after the fetch.',
   },
   {
     title: 'Tenant-scoped by default.',
     body: 'Tables with a `tenantId` only return the caller’s tenant. Opting out is an explicit flag that shows up in review.',
   },
   {
-    title: 'Data, not callbacks.',
-    body: 'Rules are plain descriptors. Vertz can inspect, document and enforce them the same way for every caller.',
+    title: 'Rules are data.',
+    body: 'Access rules are declarative `rules.*` descriptors, so Vertz can inspect, serialize and enforce them the same way for every caller.',
   },
 ];
 
