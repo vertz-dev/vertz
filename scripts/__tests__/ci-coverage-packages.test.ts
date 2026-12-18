@@ -27,7 +27,6 @@ function missingPackageDirs(packageNames: string[]): string[] {
  */
 const CI_TEST_EXCLUSIONS: Record<string, string> = {
   '@vertz/og': 'docs-only package (OG image generation for the docs site)',
-  '@vertz/ui-primitives': 'its suite hangs on CI runners; deleted in Phase 3',
   '@vertz/build': 'two DTS tests fail on main; built by a dedicated CI step',
 };
 

@@ -16,25 +16,18 @@ const CI_PACKAGES = [
   '@vertz/desktop',
   '@vertz/errors',
   '@vertz/fetch',
-  '@vertz/icons',
-  '@vertz/mdx',
   '@vertz/openapi',
   '@vertz/schema',
   '@vertz/server',
   '@vertz/sqlite',
   '@vertz/test',
   '@vertz/testing',
-  '@vertz/tui',
   '@vertz/ui',
-  '@vertz/ui-primitives',
   '@vertz/ui-server',
   'vertz',
   // sites/landing — the vertz.dev Astro site (fast, no secrets; built so it can't rot)
   '@vertz/landing-astro',
 ];
-
-// Packages excluded from tests (but still build + typecheck)
-const TEST_EXCLUDED = ['@vertz/ui-primitives'];
 
 // Packages that only run tests: they have no build script (create-vertz ships its bin
 // as plain JS; integration-tests is private and test-only).
@@ -44,10 +37,7 @@ const TEST_ONLY_PACKAGES = ['create-vertz', '@vertz/integration-tests'];
 // run under typecheck.
 const TYPECHECK_ONLY_PACKAGES = ['@vertz/integration-tests'];
 
-const TEST_PACKAGES = [
-  ...CI_PACKAGES.filter((p) => !TEST_EXCLUDED.includes(p)),
-  ...TEST_ONLY_PACKAGES,
-];
+const TEST_PACKAGES = [...CI_PACKAGES, ...TEST_ONLY_PACKAGES];
 
 export default pipe({
   tasks: {
@@ -98,7 +88,7 @@ export default pipe({
       filter: [...CI_PACKAGES, ...TYPECHECK_ONLY_PACKAGES],
     },
 
-    // Test only (excludes ui-primitives which hangs; adds test-only packages)
+    // Test only (adds test-only packages)
     test: {
       run: ['test'],
       filter: TEST_PACKAGES,
