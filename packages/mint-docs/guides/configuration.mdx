@@ -21,13 +21,13 @@ The default export configures the compiler. Named exports configure other subsys
 
 ## Entry file detection
 
-The Vertz runtime **auto-detects** entry files by convention. You do not need to specify them in config:
+The CLI **auto-detects** the server entry by convention. You do not need to specify it in config:
 
-| Convention            | Purpose                           |
-| --------------------- | --------------------------------- |
-| `src/entry-client.ts` | Client-side hydration entry       |
-| `src/app.tsx`         | SSR entry (server-side rendering) |
-| `src/api/server.ts`   | API server entry                  |
+| Convention                               | Purpose                                            |
+| ---------------------------------------- | -------------------------------------------------- |
+| `src/server.ts` (or `src/api/server.ts`) | API server entry: default-exports `createServer()` |
+
+See [Project Structure](/project-structure) for the detection rules.
 
 <Warning>
   Do **not** add an `entryFile` property to your config — it is not a valid option and will be

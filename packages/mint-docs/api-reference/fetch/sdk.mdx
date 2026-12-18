@@ -1,88 +1,53 @@
 ---
 title: Generated SDK
-description: 'API reference for the generated typed client — entity methods, Result type, and query/form integration'
+description: 'API reference for the generated typed client — entity methods, Result type, and list responses'
 ---
 
-The Vertz codegen produces a fully typed SDK from your entity and service definitions. Every method returns a `Result` — no thrown exceptions for HTTP errors. SDK methods plug directly into `query()` and `form()`.
+The Vertz codegen produces a fully typed SDK from your entity and service definitions. Every method returns a `Result` — no thrown exceptions for HTTP errors. Use it from scripts, other services, tests, or any frontend that consumes your API.
 
 ## Creating the client
 
 ```ts
-import { createClient } from '.vertz/generated/client';
+import { createClient } from '#generated';
 
 const api = createClient({
-  baseURL: '/api',
+  baseURL: 'https://api.example.com/api', // default: '/api'
 });
 ```
 
-The codegen generates `createClient()` based on your entity definitions. Each entity becomes a property on the client with typed CRUD methods.
+`#generated` resolves to `.vertz/generated/client.ts`. Each entity becomes a property on the client with typed CRUD methods. The SDK imports `@vertz/fetch` and `@vertz/schema`, so a project that consumes it needs both packages installed.
+
+`createClient()` options:
+
+| Option      | Type                     | Description                                     |
+| ----------- | ------------------------ | ----------------------------------------------- |
+| `baseURL`   | `string`                 | API base URL. Defaults to `'/api'`.             |
+| `headers`   | `Record<string, string>` | Headers sent with every request (e.g. API keys) |
+| `timeoutMs` | `number`                 | Request timeout in milliseconds                 |
 
 ## Entity methods
 
 ```ts
-// List — returns QueryDescriptor, works with query()
-api.tasks.list({ status: 'todo' });
+// List — filters, ordering and pagination
+const tasks = await api.tasks.list({ where: { completed: false }, limit: 20 });
 
 // Get by ID
-api.tasks.get('task-123');
+const task = await api.tasks.get('task-123');
 
-// Create — works with form()
-api.tasks.create;
+// Create
+const created = await api.tasks.create({ title: 'Write docs' });
 
 // Update
-api.tasks.update;
+const updated = await api.tasks.update('task-123', { completed: true });
 
 // Delete
-api.tasks.delete('task-123');
+const deleted = await api.tasks.delete('task-123');
 
 // Custom actions (if defined on the entity)
-api.tasks.archive('task-123', { reason: 'Sprint complete' });
+const archived = await api.tasks.archive('task-123', { reason: 'Sprint complete' });
 ```
 
-### Read methods return QueryDescriptor
-
-Calling `.list()` or `.get()` returns a `QueryDescriptor` — not a raw Promise. This descriptor carries the fetch function, a deterministic cache key, and entity metadata. Pass it directly to `query()`:
-
-```tsx
-import { query } from '@vertz/ui/query';
-
-function TaskList() {
-  const tasks = query(api.tasks.list());
-
-  return (
-    <div>
-      {tasks.loading && <p>Loading...</p>}
-      {tasks.data?.items.map((task) => (
-        <div key={task.id}>{task.title}</div>
-      ))}
-    </div>
-  );
-}
-```
-
-Two components calling `api.tasks.list({ status: 'todo' })` share the same cache entry — the cache key is derived from the HTTP method, path, and sorted query parameters.
-
-### Mutation methods work with form()
-
-Pass a mutation method (`.create`, `.update`) to `form()`. The codegen attaches the entity's validation schema to the method metadata, so `form()` picks it up automatically:
-
-```tsx
-import { form } from '@vertz/ui/form';
-
-function CreateTaskForm({ onSuccess }: { onSuccess: () => void }) {
-  const taskForm = form(api.tasks.create, { onSuccess });
-
-  return (
-    <form action={taskForm.action} method={taskForm.method} onSubmit={taskForm.onSubmit}>
-      <input name="title" />
-      {taskForm.title.error && <span>{taskForm.title.error}</span>}
-      <button type="submit" disabled={taskForm.submitting}>
-        Create
-      </button>
-    </form>
-  );
-}
-```
+Every call returns a `Result`. Inputs are typed from your model: `create()` requires the fields without defaults, `update()` accepts a partial body, and read-only fields (`createdAt`, `updatedAt`) are rejected at compile time.
 
 ---
 
@@ -100,9 +65,9 @@ type Result<T, E> = { ok: true; data: T } | { ok: false; error: E };
 const result = await api.tasks.get('task-123');
 
 if (result.ok) {
-  console.log(result.data.title); // typed as Task
+  console.log(result.data.title); // typed as the task response
 } else {
-  console.log(result.error.status); // typed as FetchError
+  console.log(result.error.status); // HTTP status of the failure
 }
 ```
 
@@ -133,7 +98,7 @@ if (!result.ok) {
       console.log('Task not found');
       break;
     case 401:
-      redirectToLogin();
+      console.log('Missing or expired credentials');
       break;
   }
 }
@@ -141,27 +106,7 @@ if (!result.ok) {
 
 <Warning>
   SDK methods never throw for HTTP errors. Always check `result.ok` before accessing `result.data`.
-  If you `await` a QueryDescriptor directly (outside of `query()`), you get a `Result` back — not
-  the data directly.
 </Warning>
-
----
-
-## QueryDescriptor vs await
-
-A QueryDescriptor is `PromiseLike` — you can await it directly for one-off calls. But for reactive UI, always use `query()`:
-
-```ts
-// One-off call (e.g., in a loader or event handler) — returns Result
-const result = await api.tasks.get('task-123');
-if (result.ok) {
-  /* ... */
-}
-
-// Reactive UI — use query() for automatic updates
-const task = query(api.tasks.get('task-123'));
-// task.data, task.loading, task.error are reactive
-```
 
 ---
 
@@ -179,26 +124,24 @@ interface ListResponse<T> {
 }
 ```
 
-```tsx
-const tasks = query(api.tasks.list({ limit: 20 }));
+```ts
+const result = await api.tasks.list({ limit: 20 });
 
-// tasks.data is typed as ListResponse<Task>
-const { items, total, hasNextPage } = tasks.data;
+if (result.ok) {
+  const { items, total, hasNextPage } = result.data;
+  console.log(`${items.length} of ${total} tasks`, hasNextPage ? '(more available)' : '');
+}
 ```
 
 ---
 
-## Invalidation
+## Route metadata
 
-After a mutation, invalidate related queries to trigger a refetch:
+Each method also exposes its route as static metadata — useful for logging, documentation, or building your own request layer:
 
 ```ts
-import { invalidate } from '@vertz/ui/query';
-
-async function handleDelete(taskId: string) {
-  const result = await api.tasks.delete(taskId);
-  if (result.ok) {
-    invalidate('task-list');
-  }
-}
+api.tasks.list.url; // '/tasks'
+api.tasks.list.method; // 'GET'
+api.tasks.update.url; // '/tasks/:id'
+api.tasks.update.method; // 'PATCH'
 ```
