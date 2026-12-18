@@ -39,6 +39,7 @@
   version "0.10.0"
   resolved "https://registry.npmjs.org/@astrojs/internal-helpers/-/internal-helpers-0.10.0.tgz"
   integrity "sha512-Ry2R3VPeIN4uPCSA4xQc+e+vsJXkalKpEbDc07hV+a/o5Bs2N/s/uDcPJH/05L19DKh9tAy7e6JM3YZ6Cxfezw=="
+  overridden true
   dependencies:
     "@types/hast" "^3.0.4"
     "@types/mdast" "^4.0.4"
@@ -48,13 +49,6 @@
     "shiki" "^4.0.2"
     "smol-toml" "^1.6.0"
     "unified" "^11.0.5"
-
-@astrojs/internal-helpers@0.9.1:
-  version "0.9.1"
-  resolved "https://registry.npmjs.org/@astrojs/internal-helpers/-/internal-helpers-0.9.1.tgz"
-  integrity "sha512-1pWuARqYom/TzuU3+0ZugsTrKlUydWKuULmDqSMTuonY+9IRDUEGKX/8PXQ1nBxRq3w85uGtd9q9SXfqEldMIQ=="
-  dependencies:
-    "picomatch" "^4.0.4"
 
 @astrojs/language-server@^2.17.3:
   version "2.17.4"
@@ -81,37 +75,11 @@
   bin:
     "astro-ls" "./bin/nodeServer.js"
 
-@astrojs/markdown-remark@7.1.2:
-  version "7.1.2"
-  resolved "https://registry.npmjs.org/@astrojs/markdown-remark/-/markdown-remark-7.1.2.tgz"
-  integrity "sha512-caXZ4Dc2St2dW8luEg22GlP0gupLdztCTQE4EzZOxW1pqWXz9mbeJEuHUkgDYcKWW8tjIHkydYDhWLVoxJ327Q=="
-  dependencies:
-    "@astrojs/internal-helpers" "0.9.1"
-    "@astrojs/prism" "4.0.2"
-    "github-slugger" "^2.0.0"
-    "hast-util-from-html" "^2.0.3"
-    "hast-util-to-text" "^4.0.2"
-    "js-yaml" "^4.1.1"
-    "mdast-util-definitions" "^6.0.0"
-    "rehype-raw" "^7.0.0"
-    "rehype-stringify" "^10.0.1"
-    "remark-gfm" "^4.0.1"
-    "remark-parse" "^11.0.0"
-    "remark-rehype" "^11.1.2"
-    "remark-smartypants" "^3.0.2"
-    "retext-smartypants" "^6.2.0"
-    "shiki" "^4.0.0"
-    "smol-toml" "^1.6.0"
-    "unified" "^11.0.5"
-    "unist-util-remove-position" "^5.0.0"
-    "unist-util-visit" "^5.1.0"
-    "unist-util-visit-parents" "^6.0.2"
-    "vfile" "^6.0.3"
-
 @astrojs/markdown-remark@7.2.0:
   version "7.2.0"
   resolved "https://registry.npmjs.org/@astrojs/markdown-remark/-/markdown-remark-7.2.0.tgz"
   integrity "sha512-+YxmVQu1Bd+MFfSzjq1rOJvD9+nIOJzz5YIIhdIH01RrxRkKbyKoEgyIqP3yv51MhzMDgd79QaPv+kCVPT8vHw=="
+  overridden true
   dependencies:
     "@astrojs/internal-helpers" "0.10.0"
     "@astrojs/prism" "4.0.2"
@@ -5345,20 +5313,6 @@ shebang-regex@^3.0.0:
   integrity "sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A=="
 
 shiki@4.0.2:
-  version "4.0.2"
-  resolved "https://registry.npmjs.org/shiki/-/shiki-4.0.2.tgz"
-  integrity "sha512-eAVKTMedR5ckPo4xne/PjYQYrU3qx78gtJZ+sHlXEg5IHhhoQhMfZVzetTYuaJS0L2Ef3AcCRzCHV8T0WI6nIQ=="
-  dependencies:
-    "@shikijs/core" "4.0.2"
-    "@shikijs/engine-javascript" "4.0.2"
-    "@shikijs/engine-oniguruma" "4.0.2"
-    "@shikijs/langs" "4.0.2"
-    "@shikijs/themes" "4.0.2"
-    "@shikijs/types" "4.0.2"
-    "@shikijs/vscode-textmate" "^10.0.2"
-    "@types/hast" "^3.0.4"
-
-shiki@^4.0.0:
   version "4.0.2"
   resolved "https://registry.npmjs.org/shiki/-/shiki-4.0.2.tgz"
   integrity "sha512-eAVKTMedR5ckPo4xne/PjYQYrU3qx78gtJZ+sHlXEg5IHhhoQhMfZVzetTYuaJS0L2Ef3AcCRzCHV8T0WI6nIQ=="
