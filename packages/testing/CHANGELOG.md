@@ -1,5 +1,14 @@
 # @vertz/testing
 
+## 0.2.81
+
+### Patch Changes
+
+- Updated dependencies [[`94659ee`](https://github.com/vertz-dev/vertz/commit/94659ee307c42180eb605bf14ef44ac6d6ebadb9), [`9daf496`](https://github.com/vertz-dev/vertz/commit/9daf49692dea97817739103346943dfcd4989e3d)]:
+  - @vertz/server@0.2.81
+  - @vertz/db@0.2.81
+  - @vertz/core@0.2.81
+
 ## 0.2.80
 
 ### Patch Changes

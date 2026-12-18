@@ -1,6 +1,6 @@
 {
   "name": "@vertz/runtime-darwin-arm64",
-  "version": "0.2.80",
+  "version": "0.2.81",
   "private": true,
   "description": "Vertz runtime binary for macOS arm64",
   "repository": {

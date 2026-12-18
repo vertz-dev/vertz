@@ -1,5 +1,12 @@
 # @vertz/core
 
+## 0.2.81
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @vertz/schema@0.2.81
+
 ## 0.2.80
 
 ### Patch Changes

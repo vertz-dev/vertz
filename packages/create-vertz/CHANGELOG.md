@@ -1,5 +1,12 @@
 # create-vertz
 
+## 0.2.81
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @vertz/create-vertz-app@0.2.81
+
 ## 0.2.80
 
 ### Patch Changes

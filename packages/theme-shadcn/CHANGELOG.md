@@ -1,5 +1,13 @@
 # @vertz/theme-shadcn
 
+## 0.2.81
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @vertz/ui@0.2.81
+  - @vertz/ui-primitives@0.2.81
+
 ## 0.2.80
 
 ### Patch Changes

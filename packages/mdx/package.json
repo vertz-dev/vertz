@@ -1,6 +1,6 @@
 {
   "name": "@vertz/mdx",
-  "version": "0.2.80",
+  "version": "0.2.81",
   "description": "MDX support for Vertz — compiles .mdx files to Vertz components",
   "license": "MIT",
   "repository": {
