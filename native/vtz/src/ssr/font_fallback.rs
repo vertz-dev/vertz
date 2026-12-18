@@ -667,9 +667,9 @@ mod tests {
 
     // ─── extract_woff2_metrics (integration) ─────────────────────
 
-    /// Path to test font fixtures (packages/landing/public/fonts/).
+    /// Path to test font fixtures (native/vtz/tests/fixtures/font-app/public/fonts/).
     fn fixtures_dir() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packages/landing/public/fonts")
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/font-app/public/fonts")
     }
 
     #[test]
@@ -860,7 +860,7 @@ mod tests {
             eprintln!("Skipping: fixtures dir not found");
             return;
         }
-        let root = fixtures.parent().unwrap().parent().unwrap(); // packages/landing
+        let root = fixtures.parent().unwrap().parent().unwrap(); // tests/fixtures/font-app
 
         let descriptors = vec![
             FontDescriptorInfo {
