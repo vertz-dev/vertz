@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import path, { resolve } from 'node:path';
 import type { CodegenConfig, CodegenIR } from '@vertz/codegen';
-import { Command } from 'commander';
+import type { TemplateType } from '@vertz/create-vertz-app';
+import { Command, Option } from 'commander';
 import { createJiti } from 'jiti';
 import { buildAction } from './commands/build';
 import { codegenAction } from './commands/codegen';
@@ -23,6 +24,8 @@ import { previewAction } from './commands/preview';
 import type { PreviewDeps } from './commands/preview';
 import { startAction } from './commands/start';
 
+const CREATE_TEMPLATES: TemplateType[] = ['api'];
+
 const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf-8'));
 
 export function createCLI(): Command {
@@ -37,7 +40,7 @@ export function createCLI(): Command {
   program
     .command('create <name>')
     .description('Scaffold a new Vertz project')
-    .option('--template <type>', 'Template type (hello-world, todo-app, landing-page)')
+    .addOption(new Option('--template <type>', 'Template type').choices(CREATE_TEMPLATES))
     .action(async (name: string, opts: { template?: string }) => {
       const result = await createAction({
         projectName: name,
