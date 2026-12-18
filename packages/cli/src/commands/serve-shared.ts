@@ -66,15 +66,22 @@ function firstHeaderValue(value: string | string[] | undefined): string | undefi
   return raw?.split(',')[0]?.trim() || undefined;
 }
 
+function validHost(value: string | undefined): string | undefined {
+  return value && VALID_HOST.test(value) ? value : undefined;
+}
+
 /**
- * The public URL of a node request: host from the `Host` header (the bind address
- * `fallbackHost` only when it is missing or malformed), scheme from the first
- * `x-forwarded-proto` value (http otherwise). Auth's CSRF Origin check compares
- * against this origin, so it must be the one the client sees.
+ * The public URL of a node request: host from the first `x-forwarded-host` value, else
+ * the `Host` header (the bind address `fallbackHost` only when neither is a valid host),
+ * scheme from the first `x-forwarded-proto` value (http otherwise). Auth's CSRF Origin
+ * check compares against this origin, so it must be the one the client sees — also
+ * behind a reverse proxy that rewrites `Host`.
  */
 export function requestUrl(nodeReq: NodeRequestLike, fallbackHost: string): string {
-  const hostHeader = firstHeaderValue(nodeReq.headers.host);
-  const host = hostHeader && VALID_HOST.test(hostHeader) ? hostHeader : fallbackHost;
+  const host =
+    validHost(firstHeaderValue(nodeReq.headers['x-forwarded-host'])) ??
+    validHost(firstHeaderValue(nodeReq.headers.host)) ??
+    fallbackHost;
   const forwardedProto = firstHeaderValue(nodeReq.headers['x-forwarded-proto'])?.toLowerCase();
   const scheme = forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : 'http';
   return `${scheme}://${host}${nodeReq.url ?? '/'}`;

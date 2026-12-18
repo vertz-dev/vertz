@@ -191,6 +191,38 @@ describe('Feature: requestUrl derives the public origin of a node request', () =
     });
   });
 
+  describe('Given an x-forwarded-host header with several values', () => {
+    it('then uses its first value as the host instead of the Host header', () => {
+      const url = requestUrl(
+        fakeNodeRequest({
+          url: '/api/auth/signin',
+          headers: {
+            host: 'app-internal:3000',
+            'x-forwarded-host': 'api.example.com, proxy.internal',
+            'x-forwarded-proto': 'https',
+          },
+        }),
+        '0.0.0.0:3000',
+      );
+
+      expect(url).toBe('https://api.example.com/api/auth/signin');
+    });
+  });
+
+  describe('Given an x-forwarded-host header that is not a valid host', () => {
+    it('then ignores it and uses the Host header', () => {
+      const url = requestUrl(
+        fakeNodeRequest({
+          url: '/health',
+          headers: { host: 'api.example.com', 'x-forwarded-host': 'evil.com/path' },
+        }),
+        '0.0.0.0:3000',
+      );
+
+      expect(url).toBe('http://api.example.com/health');
+    });
+  });
+
   describe('Given no Host header', () => {
     it('then falls back to the bind address and listening port', () => {
       const url = requestUrl(fakeNodeRequest({ url: '/health' }), '0.0.0.0:41234');
