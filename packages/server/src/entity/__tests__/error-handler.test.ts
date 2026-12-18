@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, spyOn } from '@vertz/test';
 import {
   BadRequestException,
   ConflictException,
@@ -150,6 +150,77 @@ describe('entityErrorHandler', () => {
       expect(result.body.error.code).toBe('ValidationError');
       expect(result.body.error.details).toEqual(errors);
       expect(result.body.error.stack).toBeUndefined();
+    });
+  });
+  // ---------------------------------------------------------------------------
+  // Logging — unknown errors are logged with their real cause
+  // ---------------------------------------------------------------------------
+
+  describe('Feature: unknown errors are logged with their real cause', () => {
+    let errorSpy: ReturnType<typeof spyOn>;
+
+    beforeEach(() => {
+      errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      errorSpy.mockRestore();
+    });
+
+    function loggedText(): string {
+      return (errorSpy.mock.calls as unknown[][])
+        .flat()
+        .map((arg) => (arg instanceof Error ? `${arg.message}\n${arg.stack}` : String(arg)))
+        .join(' ');
+    }
+
+    describe('Given a non-Error value with a message (e.g. a DbError result)', () => {
+      const dbError = { code: 'QUERY_ERROR', message: 'Failed to initialize SQLite database' };
+
+      it('then logs the code and message', () => {
+        entityErrorHandler(dbError);
+
+        expect(loggedText()).toContain('QUERY_ERROR: Failed to initialize SQLite database');
+      });
+
+      it('then keeps the HTTP response generic outside devMode', () => {
+        const result = entityErrorHandler(dbError);
+
+        expect(result.body).toEqual({
+          error: { code: 'InternalError', message: 'An unexpected error occurred' },
+        });
+      });
+
+      it('then returns the message in devMode', () => {
+        const result = entityErrorHandler(dbError, { devMode: true });
+
+        expect(result.status).toBe(500);
+        expect(result.body.error.message).toBe('Failed to initialize SQLite database');
+      });
+    });
+
+    describe('Given an unknown Error', () => {
+      it('then logs the error', () => {
+        entityErrorHandler(new Error('pg: connection refused'));
+
+        expect(loggedText()).toContain('pg: connection refused');
+      });
+    });
+
+    describe('Given a thrown string', () => {
+      it('then logs the string', () => {
+        entityErrorHandler('boom');
+
+        expect(loggedText()).toContain('boom');
+      });
+    });
+
+    describe('Given a VertzException or EntityError', () => {
+      it('then does not log (it is an expected HTTP error)', () => {
+        entityErrorHandler(new NotFoundException('User not found'));
+
+        expect(errorSpy).not.toHaveBeenCalled();
+      });
     });
   });
 });

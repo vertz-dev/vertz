@@ -86,8 +86,9 @@ function startWebServer(
         const respBody = await response.arrayBuffer();
         nodeRes.end(Buffer.from(respBody));
       } catch (error) {
-        nodeRes.writeHead(500, { 'Content-Type': 'text/plain' });
-        nodeRes.end(error instanceof Error ? error.message : 'Internal Server Error');
+        console.error('[vertz] Failed to serve request:', error);
+        if (!nodeRes.headersSent) nodeRes.writeHead(500, { 'Content-Type': 'text/plain' });
+        nodeRes.end('Internal Server Error');
       }
     });
 
@@ -103,6 +104,24 @@ function startWebServer(
       });
     });
   });
+}
+
+/**
+ * Wrap a fetch handler so a thrown value (Error or not) is logged with its real cause
+ * and answered with a generic 500 that never leaks internals.
+ */
+export function withErrorLogging(handler: FetchHandler): FetchHandler {
+  return async (request) => {
+    try {
+      return await handler(request);
+    } catch (error) {
+      console.error('[vertz] Unhandled error in request handler:', error);
+      return new Response('Internal Server Error', {
+        status: 500,
+        headers: { 'Content-Type': 'text/plain' },
+      });
+    }
+  };
 }
 
 /**
@@ -145,7 +164,7 @@ export async function serveApiOnly(options: ServeOptions): Promise<Result<ServeR
   const handler = resolveApiHandler(mod);
   if (!handler.ok) return handler;
 
-  const server = await startWebServer(port, host, handler.data);
+  const server = await startWebServer(port, host, withErrorLogging(handler.data));
 
   const displayHost = host === '0.0.0.0' ? 'localhost' : host;
   return ok({ server, url: `http://${displayHost}:${server.port}` });

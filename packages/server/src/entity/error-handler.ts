@@ -109,6 +109,9 @@ export function entityErrorHandler(
     };
   }
 
+  // Unknown error: log the real cause — the response below never leaks it outside devMode.
+  logUnexpectedError(error);
+
   if (options?.devMode && error instanceof Error) {
     return {
       status: 500,
@@ -128,7 +131,7 @@ export function entityErrorHandler(
       body: {
         error: {
           code: 'InternalError',
-          message: 'An unexpected error occurred (non-Error value thrown)',
+          message: messageOf(error) ?? 'An unexpected error occurred (non-Error value thrown)',
         },
       },
     };
@@ -140,4 +143,34 @@ export function entityErrorHandler(
       error: { code: 'InternalError', message: 'An unexpected error occurred' },
     },
   };
+}
+
+/** Message of a non-Error value shaped like `{ message: string }` (e.g. a DbError result). */
+function messageOf(value: unknown): string | undefined {
+  if (typeof value === 'object' && value !== null && 'message' in value) {
+    const { message } = value as { message: unknown };
+    if (typeof message === 'string') return message;
+  }
+  return undefined;
+}
+
+/**
+ * Describe an unexpected error for the server log. Errors are logged as-is (with stack);
+ * `{ code, message }` values (e.g. DbError results) as `code: message`; anything else
+ * as its string form.
+ */
+function logUnexpectedError(error: unknown): void {
+  if (error instanceof Error) {
+    console.error('[vertz] Unexpected error:', error);
+    return;
+  }
+  const message = messageOf(error);
+  if (message !== undefined) {
+    const code = (error as { code?: unknown }).code;
+    console.error(
+      `[vertz] Unexpected error (non-Error value): ${typeof code === 'string' ? `${code}: ` : ''}${message}`,
+    );
+    return;
+  }
+  console.error('[vertz] Unexpected error (non-Error value):', error);
 }
