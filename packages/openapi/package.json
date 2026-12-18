@@ -9,7 +9,7 @@
     "directory": "packages/openapi"
   },
   "bin": {
-    "@vertz/openapi": "bin/openapi.ts"
+    "@vertz/openapi": "./bin/openapi.js"
   },
   "files": [
     "dist",

@@ -1,15 +1,35 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { resolveOptions, scaffold } from '@vertz/create-vertz-app';
 
-const pkg = JSON.parse(readFileSync(resolve(import.meta.dir, '../package.json'), 'utf-8'));
+const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, '../package.json'), 'utf-8'));
+
+const USAGE = `Usage: create-vertz [name] [--template <type>]
+
+Scaffold a new Vertz API project.
+
+Options:
+  --template <type>  Template to use (api) (default: "api")
+  -V, --version      Print the version
+  -h, --help         Print this help`;
 
 // Parse args: create-vertz [name] [--template <type>]
-let name: string | undefined;
-let template: string | undefined;
+let name;
+let template;
 const args = process.argv.slice(2);
+
+if (args.includes('--help') || args.includes('-h')) {
+  console.log(USAGE);
+  process.exit(0);
+}
+
+if (args.includes('--version') || args.includes('-V')) {
+  console.log(pkg.version);
+  process.exit(0);
+}
+
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--template' && i + 1 < args.length) {
     template = args[++i];
