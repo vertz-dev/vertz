@@ -503,10 +503,31 @@ describe('Feature: vertz db migrate, status and deploy on SQLite', () => {
       });
     });
 
-    describe('When db deploy applies a migration that leaves a child row without its parent', () => {
+    describe('When db deploy applies a migration that deletes the parent rows', () => {
+      const cleanup = { name: '0002_cleanup.sql', sql: 'DELETE FROM "projects";', timestamp: 2 };
+
+      it('then ON DELETE CASCADE deletes the child rows, as on Postgres', async () => {
+        const result = await migrateDeploy({
+          queryFn,
+          migrationFiles: [base, cleanup],
+          dialect: defaultSqliteDialect,
+        });
+
+        expect(result.ok && result.data.applied).toEqual(['0002_cleanup.sql']);
+        const { rows } = await queryFn('SELECT "id" FROM "tasks"', []);
+        expect(rows).toEqual([]);
+      });
+    });
+
+    describe('When db deploy applies a rebuild that leaves a child row without its parent', () => {
+      // The rebuild copies no rows into the new table, so "t1" loses its parent.
       const orphan = {
         name: '0002_orphan.sql',
-        sql: 'CREATE TABLE "audit" ("id" TEXT);\n\nDELETE FROM "projects";',
+        sql:
+          'CREATE TABLE "audit" ("id" TEXT);\n\n' +
+          'CREATE TABLE "projects_new" ("id" TEXT PRIMARY KEY, "name" TEXT NOT NULL);\n\n' +
+          'DROP TABLE "projects";\n\n' +
+          'ALTER TABLE "projects_new" RENAME TO "projects";',
         timestamp: 2,
       };
 
@@ -521,6 +542,20 @@ describe('Feature: vertz db migrate, status and deploy on SQLite', () => {
         if (result.ok) return;
         const cause = result.error.cause instanceof Error ? result.error.cause.message : '';
         expect(cause).toMatch(/"tasks".*"projects"/);
+      });
+
+      it('then the error says ON DELETE / ON UPDATE actions are off in a rebuild', async () => {
+        const result = await migrateDeploy({
+          queryFn,
+          migrationFiles: [base, orphan],
+          dialect: defaultSqliteDialect,
+        });
+
+        const cause = !result.ok && result.error.cause instanceof Error ? result.error.cause : null;
+        expect(cause?.message).toContain(
+          'it drops or renames a table, so it runs with foreign keys off: ON DELETE / ON UPDATE ' +
+            'actions do not run. Delete or update the child rows in the file.',
+        );
       });
 
       it('then nothing of the file is left behind and it is not recorded', async () => {

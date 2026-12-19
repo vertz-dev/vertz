@@ -8,6 +8,7 @@ import {
   createMigrationRunner,
   findTransactionControl,
   parseMigrationName,
+  rebuildsTables,
   splitLeadingEnumValues,
 } from '../runner';
 
@@ -348,15 +349,14 @@ describe('dialect-aware DDL', () => {
     const runner = createMigrationRunner({ dialect: defaultSqliteDialect });
     await runner.apply(mockQueryFn, 'CREATE TABLE foo (id INTEGER);', '0001_test.sql');
 
-    // The foreign_keys setting (off here), BEGIN, the migration, the history INSERT, COMMIT
+    // BEGIN, the migration, the history INSERT, COMMIT
     expect(captured.map((call) => call.sql.split(' ')[0])).toEqual([
-      'PRAGMA',
       'BEGIN',
       'CREATE',
       'INSERT',
       'COMMIT',
     ]);
-    const insertCall = captured[3]!;
+    const insertCall = captured[2]!;
     expect(insertCall.sql).toContain('VALUES (?, ?)');
     expect(insertCall.sql).not.toContain('$1');
   });
@@ -374,15 +374,10 @@ describe('dialect-aware DDL', () => {
     const result = await runner.apply(mockQueryFn, 'CREATE TABLE foo (id INTEGER);', '0001.sql');
 
     expect(result.ok).toBe(false);
-    expect(captured).toEqual([
-      'PRAGMA foreign_keys',
-      'BEGIN',
-      'CREATE TABLE foo (id INTEGER);',
-      'ROLLBACK',
-    ]);
+    expect(captured).toEqual(['BEGIN', 'CREATE TABLE foo (id INTEGER);', 'ROLLBACK']);
   });
 
-  it('turns foreign keys off around the transaction and checks them before COMMIT (SQLite)', async () => {
+  it('keeps foreign keys on for a file that neither drops nor renames a table (SQLite)', async () => {
     const captured: string[] = [];
     const mockQueryFn = async (sql: string) => {
       captured.push(sql.split(' (')[0]!);
@@ -391,14 +386,34 @@ describe('dialect-aware DDL', () => {
     };
 
     const runner = createMigrationRunner({ dialect: defaultSqliteDialect });
-    const result = await runner.apply(mockQueryFn, 'CREATE TABLE foo (id INTEGER);', '0001.sql');
+    const result = await runner.apply(mockQueryFn, 'DELETE FROM "projects";', '0001.sql');
+
+    expect(result.ok).toBe(true);
+    expect(captured).toEqual([
+      'BEGIN',
+      'DELETE FROM "projects";',
+      'INSERT INTO "_vertz_migrations"',
+      'COMMIT',
+    ]);
+  });
+
+  it('turns foreign keys off around a table rebuild and checks them before COMMIT (SQLite)', async () => {
+    const captured: string[] = [];
+    const mockQueryFn = async (sql: string) => {
+      captured.push(sql.split(' (')[0]!);
+      const rows = sql === 'PRAGMA foreign_keys' ? [{ foreign_keys: 1 }] : [];
+      return { rows: rows as Record<string, unknown>[], rowCount: rows.length };
+    };
+
+    const runner = createMigrationRunner({ dialect: defaultSqliteDialect });
+    const result = await runner.apply(mockQueryFn, 'DROP TABLE foo;', '0001.sql');
 
     expect(result.ok).toBe(true);
     expect(captured).toEqual([
       'PRAGMA foreign_keys',
       'PRAGMA foreign_keys = OFF',
       'BEGIN',
-      'CREATE TABLE foo',
+      'DROP TABLE foo;',
       'PRAGMA foreign_key_check',
       'INSERT INTO "_vertz_migrations"',
       'COMMIT',
@@ -410,13 +425,13 @@ describe('dialect-aware DDL', () => {
     const captured: string[] = [];
     const mockQueryFn = async (sql: string) => {
       captured.push(sql);
-      if (sql.startsWith('CREATE')) throw new Error('boom');
+      if (sql.startsWith('DROP')) throw new Error('boom');
       const rows = sql === 'PRAGMA foreign_keys' ? [{ foreign_keys: 1 }] : [];
       return { rows: rows as Record<string, unknown>[], rowCount: rows.length };
     };
 
     const runner = createMigrationRunner({ dialect: defaultSqliteDialect });
-    const result = await runner.apply(mockQueryFn, 'CREATE TABLE foo (id INTEGER);', '0001.sql');
+    const result = await runner.apply(mockQueryFn, 'DROP TABLE foo;', '0001.sql');
 
     expect(result.ok).toBe(false);
     expect(captured.slice(-2)).toEqual(['ROLLBACK', 'PRAGMA foreign_keys = ON']);
@@ -647,5 +662,23 @@ describe('findTransactionControl', () => {
   it('finds a BEGIN after a trigger', () => {
     const sql = 'CREATE TRIGGER t AFTER INSERT ON a BEGIN SELECT 1; END;\nBEGIN IMMEDIATE;';
     expect(findTransactionControl(sql)).toBe('BEGIN');
+  });
+});
+
+describe('rebuildsTables', () => {
+  it('is true for a DROP TABLE', () => {
+    expect(rebuildsTables('CREATE TABLE a (id TEXT);\ndrop table if exists "b";')).toBe(true);
+  });
+
+  it('is true for an ALTER TABLE ... RENAME TO', () => {
+    expect(rebuildsTables('ALTER TABLE "a new" RENAME TO "a";')).toBe(true);
+  });
+
+  it('is false for DELETE, UPDATE, a column rename and keywords in strings and comments', () => {
+    const sql =
+      'DELETE FROM "projects";\nUPDATE a SET n = 1;\n' +
+      'ALTER TABLE "a" RENAME COLUMN "x" TO "y";\n' +
+      "INSERT INTO log VALUES ('DROP TABLE a;'); -- DROP TABLE a;\n/* ALTER TABLE a RENAME TO b; */";
+    expect(rebuildsTables(sql)).toBe(false);
   });
 });

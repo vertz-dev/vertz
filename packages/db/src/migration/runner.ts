@@ -181,6 +181,18 @@ export function findTransactionControl(sql: string): string | undefined {
   return undefined;
 }
 
+const DROP_TABLE = /\bDROP\s+TABLE\b/i;
+const RENAME_TABLE = /\bALTER\s+TABLE\b[^;]*?\bRENAME\s+TO\b/i;
+
+/**
+ * Whether a SQLite script follows the table-rebuild procedure: it drops a table
+ * (`DROP TABLE`) or renames one (`ALTER TABLE ... RENAME TO`), ignoring strings and comments.
+ */
+export function rebuildsTables(sql: string): boolean {
+  const code = sql.replace(NON_CODE_SQL, ' ');
+  return DROP_TABLE.test(code) || RENAME_TABLE.test(code);
+}
+
 /** `BEGIN`, `body`, `COMMIT`; `ROLLBACK` when `body` throws. */
 async function inTransactionBlock(
   queryFn: MigrationQueryFn,
@@ -198,11 +210,13 @@ async function inTransactionBlock(
 }
 
 /**
- * SQLite: apply a migration the way SQLite's table-rebuild procedure needs. Foreign keys are
- * turned off before the transaction (SQLite ignores `PRAGMA foreign_keys` inside one), so
- * dropping a parent table doesn't delete or null its children. Before the commit,
- * `PRAGMA foreign_key_check` must find no broken reference. The previous setting is restored
- * afterwards, also when the migration fails.
+ * SQLite: apply a migration in one transaction. A file that rebuilds tables (see
+ * `rebuildsTables`) runs with foreign keys turned off, as SQLite's table-rebuild procedure
+ * needs: they are turned off before the transaction (SQLite ignores `PRAGMA foreign_keys`
+ * inside one), so dropping a parent table doesn't delete or null its children. Before the
+ * commit, `PRAGMA foreign_key_check` must find no broken reference, and the previous setting
+ * is restored afterwards, also when the migration fails. Any other file keeps the
+ * connection's setting, so `ON DELETE` / `ON UPDATE` actions run as they do on Postgres.
  */
 async function applySqliteTransaction(
   queryFn: MigrationQueryFn,
@@ -210,8 +224,11 @@ async function applySqliteTransaction(
   recordSql: string,
   recordParams: readonly unknown[],
 ): Promise<void> {
-  const { rows } = await queryFn('PRAGMA foreign_keys', []);
-  const foreignKeysWereOn = Number(rows[0]?.foreign_keys) === 1;
+  let foreignKeysWereOn = false;
+  if (rebuildsTables(sql)) {
+    const { rows } = await queryFn('PRAGMA foreign_keys', []);
+    foreignKeysWereOn = Number(rows[0]?.foreign_keys) === 1;
+  }
   if (foreignKeysWereOn) await queryFn('PRAGMA foreign_keys = OFF', []);
   try {
     await inTransactionBlock(queryFn, async () => {
@@ -235,8 +252,9 @@ async function assertNoForeignKeyViolations(queryFn: MigrationQueryFn): Promise<
   }
   const details = [...counts].map(([key, count]) => `${count} row(s) in ${key}`).join(', ');
   throw new MigrationForeignKeyError(
-    `foreign key check failed: ${details} without a matching parent row. ` +
-      'The migration was rolled back.',
+    `foreign key check failed: ${details} without a matching parent row. The migration ` +
+      'was rolled back. Note: it drops or renames a table, so it runs with foreign keys off: ' +
+      'ON DELETE / ON UPDATE actions do not run. Delete or update the child rows in the file.',
   );
 }
 
@@ -305,7 +323,7 @@ export function createMigrationRunner(options?: MigrationRunnerOptions): Migrati
             createMigrationQueryError(
               `Migration ${name} was not applied: it contains a ${control} statement. vertz ` +
                 'runs each SQLite migration in its own transaction (and turns foreign keys off ' +
-                'around it), so remove BEGIN, COMMIT, END and ROLLBACK from the file.',
+                'around a table rebuild), so remove BEGIN, COMMIT, END and ROLLBACK from the file.',
               { sql: executeSql },
             ),
           );
