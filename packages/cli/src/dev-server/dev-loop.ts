@@ -4,7 +4,9 @@
  * Watches the project, reruns codegen on every change and (in Node mode) rebuilds the
  * server entry, syncs the database schema and swaps in a fresh server process. Codegen and the server restart run at
  * the same time. Errors are printed and never end the loop: a failed build keeps the
- * previous server running, a crashed server waits for the next change.
+ * previous server running, a crashed server waits for the next change. A cycle does not
+ * wait for the new server to report ready: a server that never boots (a hanging top-level
+ * `await`, an unreachable database) is stopped by the next change like any other.
  *
  * Every side effect goes through `DevLoopDeps`, so the loop logic is unit-tested with
  * fakes. The real implementations live in `dev-deps.ts`.
@@ -73,11 +75,14 @@ export interface DevLoopOptions {
 }
 
 export interface DevLoop {
-  /** Starts watching and runs the first cycle. Resolves with the server's port, if it started. */
+  /**
+   * Starts watching and runs the first cycle. Resolves with the port once a server reports
+   * ready, or with `null` if it exits first or the loop stops.
+   */
   start(): Promise<{ port: number | null }>;
   /** Stops watching, waits for the cycle in flight, stops the server and disposes everything. */
   stop(): Promise<void>;
-  /** Resolves once no cycle is running or waiting for its debounce. */
+  /** Resolves once no cycle is running or waiting for its debounce, and the server booted. */
   idle(): Promise<void>;
 }
 
@@ -184,17 +189,40 @@ export function createDevLoop(options: DevLoopOptions, deps: DevLoopDeps): DevLo
       listeningPort = null;
       log.error(`Server exited (code ${code}); waiting for changes…`);
     });
+    // Not awaited: the next change must be able to replace a server that never boots.
+    void child.ready.then((readyPort) => {
+      if (readyPort === null || current !== child || stopping) return;
+      port = readyPort;
+      listeningPort = readyPort;
+      if (!announced) {
+        announced = true;
+        log.info(`Vertz dev server running at http://${displayHost}:${readyPort}`);
+      } else {
+        log.info(
+          `Restarted in ${Math.round(performance.now() - startedAt)}ms (${files.join(', ')})`,
+        );
+      }
+    });
     spawned();
+  }
 
-    const readyPort = await child.ready;
-    if (readyPort === null) return;
-    port = readyPort;
-    listeningPort = readyPort;
-    if (!announced) {
-      announced = true;
-      log.info(`Vertz dev server running at http://${displayHost}:${readyPort}`);
-    } else {
-      log.info(`Restarted in ${Math.round(performance.now() - startedAt)}ms (${files.join(', ')})`);
+  /**
+   * Waits until the current server reports ready, following replacements: resolves with the
+   * port, or `null` once there is no server (it exited, the build failed, the loop stopped).
+   */
+  async function serverReady(): Promise<number | null> {
+    for (;;) {
+      if (stopping) return null;
+      const child = current;
+      if (!child) {
+        // Between stopping the old server and forking the new one: let the cycle finish.
+        if (!running) return listeningPort;
+        await running;
+        continue;
+      }
+      const readyPort = await child.ready;
+      if (stopping) return null;
+      if (current === child) return readyPort;
     }
   }
 
@@ -256,6 +284,7 @@ export function createDevLoop(options: DevLoopOptions, deps: DevLoopDeps): DevLo
     timer = undefined;
     unwatch?.();
     await running;
+    // The cycle in flight saw `stopping` and spawned nothing; stop the server it left.
     if (current) {
       const child = current;
       current = undefined;
@@ -270,7 +299,7 @@ export function createDevLoop(options: DevLoopOptions, deps: DevLoopDeps): DevLo
       unwatch = deps.watch(onChange);
       schedule('initial');
       await running;
-      return { port: listeningPort };
+      return { port: await serverReady() };
     },
     stop() {
       stopped ??= shutdown();
@@ -282,6 +311,9 @@ export function createDevLoop(options: DevLoopOptions, deps: DevLoopDeps): DevLo
           await running;
         } else if (timer !== undefined) {
           await new Promise((resolve) => setTimeout(resolve, debounceMs));
+        } else if (current) {
+          await serverReady();
+          if (!running && timer === undefined) return;
         } else {
           return;
         }

@@ -15,6 +15,8 @@ interface FakeServer extends ServerProcess {
   id: number;
   port: number;
   crash(code: number): void;
+  /** Reports ready on its port (for fakes created with `autoListen: false`). */
+  listen(): void;
 }
 
 const ok: PipelineResult = { success: true, stages: [], totalDurationMs: 1 };
@@ -77,6 +79,9 @@ function createFakes(options: { autoListen?: boolean } = {}) {
       crash(code: number) {
         resolveReady(null);
         resolveExit(code);
+      },
+      listen() {
+        resolveReady(server.port);
       },
     };
     servers.push(server);
@@ -445,6 +450,57 @@ describe('Feature: vertz dev loop', () => {
 
       expect(started.port).toBeNull();
       expect(f.info.some((m) => m.includes('running at'))).toBe(false);
+    });
+  });
+
+  describe('Given a server process that never reports ready', () => {
+    it('then a change stops the booting server, rebuilds and starts a new one', async () => {
+      const f = createFakes({ autoListen: false });
+      loop = createDevLoop({ port: 3000, host: 'localhost', debounceMs: DEBOUNCE_MS }, f.deps);
+      const started = loop.start();
+      await vi.waitFor(() => expect(f.spawn).toHaveBeenCalledTimes(1));
+
+      f.change('src/fix.ts');
+      await vi.waitFor(() => expect(f.spawn).toHaveBeenCalledTimes(2));
+      f.servers[1]?.listen();
+
+      expect(await started).toEqual({ port: 3000 });
+      expect(f.servers[0]?.stop).toHaveBeenCalledTimes(1);
+      expect(f.builder.rebuild).toHaveBeenCalledTimes(2);
+      expect(f.codegen.runChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it('then stop() stops the booting server and start() resolves with no port', async () => {
+      const f = createFakes({ autoListen: false });
+      loop = createDevLoop({ port: 3000, host: 'localhost', debounceMs: DEBOUNCE_MS }, f.deps);
+      const started = loop.start();
+      await vi.waitFor(() => expect(f.spawn).toHaveBeenCalledTimes(1));
+
+      await loop.stop();
+
+      expect(f.servers[0]?.stop).toHaveBeenCalledTimes(1);
+      expect(await started).toEqual({ port: null });
+    });
+
+    it('then a restart that becomes ready is announced with the changed file', async () => {
+      const f = createFakes({ autoListen: false });
+      loop = createDevLoop({ port: 3000, host: 'localhost', debounceMs: DEBOUNCE_MS }, f.deps);
+      const started = loop.start();
+      await vi.waitFor(() => expect(f.spawn).toHaveBeenCalledTimes(1));
+      f.servers[0]?.listen();
+      await started;
+
+      f.change('src/slow.ts');
+      await vi.waitFor(() => expect(f.spawn).toHaveBeenCalledTimes(2));
+      await new Promise((resolve) => setTimeout(resolve, DEBOUNCE_MS * 3));
+      expect(f.info.some((m) => m.startsWith('Restarted'))).toBe(false);
+      f.servers[1]?.listen();
+
+      await vi.waitFor(() =>
+        expect(f.info.some((m) => m.startsWith('Restarted') && m.endsWith('(src/slow.ts)'))).toBe(
+          true,
+        ),
+      );
     });
   });
 

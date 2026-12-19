@@ -147,6 +147,48 @@ describe('Feature: the vertz dev server process', () => {
     });
   });
 
+  describe.each(['SIGTERM', 'SIGINT', 'disconnect'] as const)(
+    'Given %s while the entry is still importing (a top-level await that never settles)',
+    (event) => {
+      it('then it exits with code 0 without listening', async () => {
+        const fake = createFakeProcess(ENV);
+        const { deps } = createDeps({ importModule: vi.fn(() => new Promise<never>(() => {})) });
+        void runDevChild(fake.proc, deps);
+        await vi.waitFor(() => expect(deps.importModule).toHaveBeenCalled());
+
+        fake.emit(event);
+
+        expect(fake.exit).toHaveBeenCalledWith(0);
+        expect(deps.listen).not.toHaveBeenCalled();
+      });
+    },
+  );
+
+  describe('Given SIGTERM while the server is starting to listen', () => {
+    it('then it exits with code 0 and does not report ready', async () => {
+      const fake = createFakeProcess(ENV);
+      let finishListen = () => {};
+      const close = vi.fn(async () => {});
+      const { deps } = createDeps({
+        listen: vi.fn(
+          () =>
+            new Promise((resolve) => {
+              finishListen = () => resolve(ok({ port: 4000, close }));
+            }),
+        ),
+      });
+      const running = runDevChild(fake.proc, deps);
+      await vi.waitFor(() => expect(deps.listen).toHaveBeenCalled());
+
+      fake.emit('SIGTERM');
+      finishListen();
+      await running;
+
+      expect(fake.exit).toHaveBeenCalledWith(0);
+      expect(fake.sent).toEqual([]);
+    });
+  });
+
   describe('Given closing the server fails', () => {
     it('then it prints the error and exits with code 1', async () => {
       const fake = createFakeProcess(ENV);

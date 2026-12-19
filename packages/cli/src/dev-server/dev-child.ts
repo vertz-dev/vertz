@@ -4,7 +4,8 @@
  * The dev loop forks this script with `node --enable-source-maps` after each successful
  * build. It imports the bundled server entry (`VERTZ_DEV_ENTRY`), serves its default
  * export the same way `vertz start` does (`listenApp`), and tells the parent the port it
- * bound over IPC. It closes the server on SIGTERM / SIGINT and when the parent goes away.
+ * bound over IPC. It closes the server on SIGTERM / SIGINT and when the parent goes away,
+ * also while the entry is still loading.
  */
 
 import { pathToFileURL } from 'node:url';
@@ -51,29 +52,19 @@ export async function runDevChild(
   const port = Number(proc.env.VERTZ_DEV_PORT ?? 0);
   const host = proc.env.VERTZ_DEV_HOST ?? 'localhost';
 
-  let mod: { default?: unknown };
-  try {
-    mod = await deps.importModule(pathToFileURL(entry).href);
-  } catch (error) {
-    // The error object keeps its source-mapped stack (the parent runs us with
-    // --enable-source-maps), so the user sees the TypeScript file and line.
-    console.error('[vertz] Failed to load the server:', error);
-    proc.exit(1);
-    return;
-  }
-
-  const listening = await deps.listen(mod, { port, host });
-  if (!listening.ok) {
-    console.error(`[vertz] ${listening.error.message}`);
-    proc.exit(1);
-    return;
-  }
-
+  // Registered before the entry is imported: a server that never finishes booting (a
+  // top-level await that never settles) must still stop when the dev loop replaces it or
+  // the CLI goes away, instead of being left running.
+  let listening: ListeningApp | undefined;
   let closing = false;
   const shutdown = () => {
     if (closing) return;
     closing = true;
-    listening.data.close().then(
+    if (!listening) {
+      proc.exit(0);
+      return;
+    }
+    listening.close().then(
       () => proc.exit(0),
       (error: unknown) => {
         console.error('[vertz] Failed to close the server:', error);
@@ -85,7 +76,29 @@ export async function runDevChild(
   proc.once('SIGINT', shutdown);
   proc.once('disconnect', shutdown);
 
-  proc.send?.({ type: 'ready', port: listening.data.port });
+  let mod: { default?: unknown };
+  try {
+    mod = await deps.importModule(pathToFileURL(entry).href);
+  } catch (error) {
+    // The error object keeps its source-mapped stack (the parent runs us with
+    // --enable-source-maps), so the user sees the TypeScript file and line.
+    console.error('[vertz] Failed to load the server:', error);
+    proc.exit(1);
+    return;
+  }
+  if (closing) return;
+
+  const result = await deps.listen(mod, { port, host });
+  if (!result.ok) {
+    console.error(`[vertz] ${result.error.message}`);
+    proc.exit(1);
+    return;
+  }
+  // Already exiting: the process ends with the server.
+  if (closing) return;
+  listening = result.data;
+
+  proc.send?.({ type: 'ready', port: listening.port });
 }
 
 // Run only when forked by the dev loop (never when imported by tests).
