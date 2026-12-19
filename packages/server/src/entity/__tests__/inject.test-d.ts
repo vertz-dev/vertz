@@ -1,4 +1,4 @@
-import { describe, it } from '@vertz/test';
+import { describe, it } from 'vitest';
 import { d } from '@vertz/db';
 import { entity } from '../entity';
 import type { EntityContext } from '../types';

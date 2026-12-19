@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { EntityForbiddenError } from '@vertz/errors';
 import { rules } from '../../auth/rules';
 import {

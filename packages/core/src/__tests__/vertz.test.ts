@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createApp,
   createEnv,
@@ -42,7 +42,7 @@ describe('vertz namespace', () => {
 
 describe('deprecation warnings', () => {
   it('createApp logs a deprecation warning', () => {
-    const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       createApp({});
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('createApp'));

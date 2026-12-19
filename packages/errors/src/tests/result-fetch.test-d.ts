@@ -9,7 +9,7 @@
  * mapped types and intersections. Handler params must be explicitly annotated.
  */
 
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import {
   type FetchErrorType,
   FetchGoneError,

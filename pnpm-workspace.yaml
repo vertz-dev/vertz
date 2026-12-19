@@ -1,0 +1,23 @@
+packages:
+  - packages/*
+  - examples/*
+  - sites/*
+
+# pnpm 10 skips dependency install scripts unless listed here.
+onlyBuiltDependencies:
+  # Compiles/downloads the native binding used by db, agents, cli and server tests.
+  - better-sqlite3
+  - esbuild
+
+# Install scripts we don't need: lefthook hooks are installed by the root postinstall,
+# sharp and workerd ship prebuilt binaries as optional dependencies.
+ignoredBuiltDependencies:
+  - lefthook
+  - sharp
+  - workerd
+
+overrides:
+  '@vitest/mocker': ^4.0.18
+  esbuild: 0.27.3
+  rollup: ^4.59.0
+  vite: ^7.3.1

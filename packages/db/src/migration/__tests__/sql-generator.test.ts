@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { DiffChange } from '../differ';
 import { generateMigrationSql, generateRollbackSql } from '../sql-generator';
 
@@ -182,7 +182,11 @@ describe('generateMigrationSql', () => {
     const sql = generateMigrationSql(changes, {
       enums: { user_role: ['admin', 'editor', 'viewer'] },
     });
-    expect(sql).toBe("CREATE TYPE \"user_role\" AS ENUM ('admin', 'editor', 'viewer');");
+    expect(sql).toBe(
+      'DO $$ BEGIN\n' +
+        `  CREATE TYPE "user_role" AS ENUM ('admin', 'editor', 'viewer');\n` +
+        'EXCEPTION WHEN duplicate_object THEN NULL;\nEND $$;',
+    );
   });
 
   it('generates DROP TYPE for enum_removed', () => {
@@ -196,7 +200,7 @@ describe('generateMigrationSql', () => {
       { type: 'enum_altered', enumName: 'user_role', addedValues: ['viewer'], removedValues: [] },
     ];
     const sql = generateMigrationSql(changes);
-    expect(sql).toBe('ALTER TYPE "user_role" ADD VALUE \'viewer\';');
+    expect(sql).toBe('ALTER TYPE "user_role" ADD VALUE IF NOT EXISTS \'viewer\';');
   });
 
   it('generates CREATE TABLE with foreign keys', () => {
@@ -250,12 +254,12 @@ describe('generateMigrationSql', () => {
     // producing the safely-quoted literal: '''); DROP TABLE users;--'
     // (open-quote, doubled-quote, rest-of-string, close-quote)
     const expected =
-      'CREATE TYPE "status" AS ENUM (' +
+      '  CREATE TYPE "status" AS ENUM (' +
       "'active', " +
       "'it''s complicated', " +
       "'''); DROP TABLE users;--'" +
       ');';
-    expect(sql).toBe(expected);
+    expect(sql.split('\n')[1]).toBe(expected);
   });
 
   it('escapes single quotes in ALTER TYPE ADD VALUE', () => {
@@ -416,8 +420,8 @@ describe('generateMigrationSql', () => {
       },
     ];
     const sql = generateMigrationSql(changes);
-    expect(sql).toContain('ALTER TYPE "user_role" ADD VALUE \'viewer\';');
-    expect(sql).toContain('ALTER TYPE "user_role" ADD VALUE \'moderator\';');
+    expect(sql).toContain('ALTER TYPE "user_role" ADD VALUE IF NOT EXISTS \'viewer\';');
+    expect(sql).toContain('ALTER TYPE "user_role" ADD VALUE IF NOT EXISTS \'moderator\';');
   });
 
   it('generates CREATE TABLE with indexes that have type and where in table_added', () => {
@@ -565,7 +569,7 @@ describe('generateRollbackSql', () => {
     const sql = generateRollbackSql(changes, {
       enums: { user_role: ['admin', 'editor', 'viewer'] },
     });
-    expect(sql).toBe("CREATE TYPE \"user_role\" AS ENUM ('admin', 'editor', 'viewer');");
+    expect(sql).toContain(`CREATE TYPE "user_role" AS ENUM ('admin', 'editor', 'viewer');`);
   });
 
   it('reverses enum_altered by swapping added and removed values', () => {
@@ -579,7 +583,7 @@ describe('generateRollbackSql', () => {
     ];
     const sql = generateRollbackSql(changes);
     // The rollback should try to add back 'guest' (which was removed)
-    expect(sql).toContain('ALTER TYPE "user_role" ADD VALUE \'guest\';');
+    expect(sql).toContain('ALTER TYPE "user_role" ADD VALUE IF NOT EXISTS \'guest\';');
   });
 });
 

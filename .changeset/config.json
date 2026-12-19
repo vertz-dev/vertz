@@ -8,7 +8,6 @@
   "fixed": [[
     "@vertz/agents",
     "@vertz/build",
-    "@vertz/ci",
     "@vertz/cli",
     "@vertz/cloudflare",
     "@vertz/codegen",
@@ -22,15 +21,8 @@
     "@vertz/openapi",
     "@vertz/schema",
     "@vertz/server",
-    "@vertz/sqlite",
-    "@vertz/test",
     "@vertz/testing",
-    "vertz",
-    "@vertz/runtime",
-    "@vertz/runtime-darwin-arm64",
-    "@vertz/runtime-darwin-x64",
-    "@vertz/runtime-linux-arm64",
-    "@vertz/runtime-linux-x64"
+    "vertz"
   ]],
   "ignore": [],
   "linked": [],

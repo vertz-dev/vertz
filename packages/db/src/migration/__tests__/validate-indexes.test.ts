@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { ColumnSnapshot, IndexSnapshot, TableSnapshot } from '../snapshot';
 import { validateColumns, validateIndexes } from '../validate-indexes';
 

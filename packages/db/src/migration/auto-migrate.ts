@@ -63,8 +63,9 @@ export async function autoMigrate(options: AutoMigrateOptions): Promise<void> {
   // Get the appropriate dialect
   const dialectObj = defaultSqliteDialect;
 
-  // Create migration runner
-  const runner = createMigrationRunner();
+  // Create migration runner. `db` may be any SQLite connection, including Cloudflare D1,
+  // which rejects BEGIN: no transaction around each migration.
+  const runner = createMigrationRunner({ dialect: dialectObj, transaction: false });
 
   // Ensure history table exists
   await runner.createHistoryTable(db);

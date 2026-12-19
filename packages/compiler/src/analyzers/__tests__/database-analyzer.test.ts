@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from '@vertz/test';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { Project } from 'ts-morph';
 import type { ResolvedConfig } from '../../config';
 import { createEmptyAppIR } from '../../ir/builder';

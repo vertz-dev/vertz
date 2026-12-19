@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock } from '@vertz/test';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { d } from '../../d';
 import { createDb } from '../database';
 
@@ -57,12 +57,12 @@ describe('createDb dialect option', () => {
 
     beforeEach(() => {
       mockPrepared = {
-        bind: mock().mockReturnThis(),
-        all: mock().mockResolvedValue({ results: [] }),
-        run: mock().mockResolvedValue({ meta: { changes: 0 } }),
+        bind: vi.fn().mockReturnThis(),
+        all: vi.fn().mockResolvedValue({ results: [] }),
+        run: vi.fn().mockResolvedValue({ meta: { changes: 0 } }),
       };
       mockD1 = {
-        prepare: mock().mockReturnValue(mockPrepared),
+        prepare: vi.fn().mockReturnValue(mockPrepared),
       };
     });
 

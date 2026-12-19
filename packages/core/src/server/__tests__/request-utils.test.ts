@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { s } from '@vertz/schema';
 import { BadRequestException } from '../../exceptions';
 import { parseBody, parseRequest } from '../request-utils';

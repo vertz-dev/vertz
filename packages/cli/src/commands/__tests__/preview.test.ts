@@ -4,13 +4,13 @@
  * Uses injectable deps to test orchestration logic without real servers.
  */
 
-import { afterEach, describe, expect, it, mock } from '@vertz/test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { err, ok } from '@vertz/errors';
 import type { PreviewDeps } from '../preview';
 import { previewAction } from '../preview';
 
 function createMockDeps(overrides?: Partial<PreviewDeps>): PreviewDeps {
-  const mockServer = { port: 4000, stop: mock() };
+  const mockServer = { port: 4000, stop: vi.fn() };
   return {
     cwd: '/fake/cwd',
     findProjectRoot: () => '/fake/project',
@@ -19,9 +19,9 @@ function createMockDeps(overrides?: Partial<PreviewDeps>): PreviewDeps {
     buildAction: async () => ok(undefined),
     validateBuildOutputs: () => ok(undefined),
     serve: async () => ok({ server: mockServer, url: 'http://localhost:4000' }),
-    setupGracefulShutdown: mock(),
-    openBrowser: mock(),
-    log: mock(),
+    setupGracefulShutdown: vi.fn(),
+    openBrowser: vi.fn(),
+    log: vi.fn(),
     ...overrides,
   };
 }
@@ -65,10 +65,10 @@ describe('previewAction', () => {
 
   describe('Given build is fresh and build flag is undefined (auto)', () => {
     it('Then skips build and serves directly', async () => {
-      const buildAction = mock(async () => ok(undefined));
-      const serve = mock(async () =>
+      const buildAction = vi.fn(async () => ok(undefined));
+      const serve = vi.fn(async () =>
         ok({
-          server: { port: 4000, stop: mock() },
+          server: { port: 4000, stop: vi.fn() },
           url: 'http://localhost:4000',
         }),
       );
@@ -88,10 +88,10 @@ describe('previewAction', () => {
 
   describe('Given build is stale and build flag is undefined (auto)', () => {
     it('Then auto-builds before serving', async () => {
-      const buildAction = mock(async () => ok(undefined));
-      const serve = mock(async () =>
+      const buildAction = vi.fn(async () => ok(undefined));
+      const serve = vi.fn(async () =>
         ok({
-          server: { port: 4000, stop: mock() },
+          server: { port: 4000, stop: vi.fn() },
           url: 'http://localhost:4000',
         }),
       );
@@ -111,7 +111,7 @@ describe('previewAction', () => {
 
   describe('Given --build flag is true', () => {
     it('Then forces rebuild even when fresh', async () => {
-      const buildAction = mock(async () => ok(undefined));
+      const buildAction = vi.fn(async () => ok(undefined));
       const deps = createMockDeps({
         isBuildFresh: () => ({ fresh: true, reason: 'build is up to date' }),
         buildAction,
@@ -126,10 +126,10 @@ describe('previewAction', () => {
 
   describe('Given --no-build flag (build === false)', () => {
     it('Then skips build and serves when outputs exist', async () => {
-      const buildAction = mock(async () => ok(undefined));
-      const serve = mock(async () =>
+      const buildAction = vi.fn(async () => ok(undefined));
+      const serve = vi.fn(async () =>
         ok({
-          server: { port: 4000, stop: mock() },
+          server: { port: 4000, stop: vi.fn() },
           url: 'http://localhost:4000',
         }),
       );
@@ -162,7 +162,7 @@ describe('previewAction', () => {
 
   describe('Given build fails', () => {
     it('Then returns error and logs failure message', async () => {
-      const log = mock();
+      const log = vi.fn();
       const deps = createMockDeps({
         isBuildFresh: () => ({ fresh: false, reason: '.vertz/build/index.js is missing' }),
         buildAction: async () => err(new Error('Compilation failed')),
@@ -196,9 +196,9 @@ describe('previewAction', () => {
 
   describe('Given default port and host', () => {
     it('Then uses port 4000 and host localhost', async () => {
-      const serve = mock(async () =>
+      const serve = vi.fn(async () =>
         ok({
-          server: { port: 4000, stop: mock() },
+          server: { port: 4000, stop: vi.fn() },
           url: 'http://localhost:4000',
         }),
       );
@@ -214,15 +214,15 @@ describe('previewAction', () => {
 
   describe('Given PORT env is set', () => {
     it('Then uses PORT env as default port', async () => {
-      const serve = mock(async () =>
+      const serve = vi.fn(async () =>
         ok({
-          server: { port: 5000, stop: mock() },
+          server: { port: 5000, stop: vi.fn() },
           url: 'http://localhost:5000',
         }),
       );
       const deps = createMockDeps({ serve });
 
-      // Pass port explicitly since process.env may not work in vtz runner
+      // Pass the port explicitly so the test doesn't depend on process.env.PORT
       await previewAction({ port: 5000 }, deps);
 
       const callArgs = serve.mock.calls[0];
@@ -232,9 +232,9 @@ describe('previewAction', () => {
 
   describe('Given custom port and host', () => {
     it('Then uses provided values', async () => {
-      const serve = mock(async () =>
+      const serve = vi.fn(async () =>
         ok({
-          server: { port: 8080, stop: mock() },
+          server: { port: 8080, stop: vi.fn() },
           url: 'http://0.0.0.0:8080',
         }),
       );
@@ -250,11 +250,11 @@ describe('previewAction', () => {
 
   describe('Given successful serve', () => {
     it('Then logs the preview banner', async () => {
-      const log = mock();
+      const log = vi.fn();
       const deps = createMockDeps({
         serve: async () =>
           ok({
-            server: { port: 4000, stop: mock() },
+            server: { port: 4000, stop: vi.fn() },
             url: 'http://localhost:4000',
           }),
         log,
@@ -271,8 +271,8 @@ describe('previewAction', () => {
 
   describe('Given successful serve', () => {
     it('Then sets up graceful shutdown', async () => {
-      const mockServer = { port: 4000, stop: mock() };
-      const setupGracefulShutdown = mock();
+      const mockServer = { port: 4000, stop: vi.fn() };
+      const setupGracefulShutdown = vi.fn();
       const deps = createMockDeps({
         serve: async () => ok({ server: mockServer, url: 'http://localhost:4000' }),
         setupGracefulShutdown,
@@ -286,7 +286,7 @@ describe('previewAction', () => {
 
   describe('Given verbose mode', () => {
     it('Then logs the server entry and freshness info', async () => {
-      const log = mock();
+      const log = vi.fn();
       const deps = createMockDeps({
         isBuildFresh: () => ({ fresh: true, reason: 'build is up to date' }),
         log,
@@ -327,11 +327,11 @@ describe('previewAction', () => {
 
   describe('Given --open flag is true', () => {
     it('Then opens the browser with the server URL', async () => {
-      const openBrowser = mock();
+      const openBrowser = vi.fn();
       const deps = createMockDeps({
         serve: async () =>
           ok({
-            server: { port: 4000, stop: mock() },
+            server: { port: 4000, stop: vi.fn() },
             url: 'http://localhost:4000',
           }),
         openBrowser,
@@ -345,7 +345,7 @@ describe('previewAction', () => {
 
   describe('Given --open flag is not set', () => {
     it('Then does not open the browser', async () => {
-      const openBrowser = mock();
+      const openBrowser = vi.fn();
       const deps = createMockDeps({ openBrowser });
 
       await previewAction({}, deps);

@@ -9,7 +9,7 @@
  * is broken for that package.
  */
 
-import { afterAll, beforeAll, describe, expect, it } from '@vertz/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as esbuild from 'esbuild';
@@ -79,6 +79,7 @@ const MAX_RATIO = 0.5;
 /** Subpath aliases for packages that use conditional exports (e.g. @vertz/core/internals). */
 const SUBPATH_ALIASES: Record<string, string> = {
   '@vertz/core/internals': 'packages/core/dist/internals.js',
+  '@vertz/db/schema-derive': 'packages/db/dist/schema-derive/index.js',
   '@vertz/db/sql': 'packages/db/dist/sql/index.js',
 };
 

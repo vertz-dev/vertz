@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from '@vertz/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createIntegrationApp, type TestServer } from '../app/create-app';
 
 const AUTH = { authorization: 'Bearer user-1' };

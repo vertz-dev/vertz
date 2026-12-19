@@ -48,14 +48,16 @@ vertz create my-app --no-example   # Exclude example (default)
 
 ### `vertz dev`
 
-Start the development server with hot reload. Runs the full pipeline (analyze → generate → build → serve) and watches for file changes.
+Start the development server. Codegen (`.vertz/generated/`) reruns on every change under `src/`.
+
+- **Node** (default): serves the default export of `src/server.ts` (like `vertz start`) and restarts the server on every change. Build and codegen errors are printed and the loop keeps running; a failed build keeps the previous server up. The project's `.env` files are loaded.
+- **Cloudflare** (a `wrangler.toml`, `wrangler.json` or `wrangler.jsonc` at the project root): runs the project's `wrangler dev`, which reloads the Worker itself. Install wrangler in the project (`npm i -D wrangler`). If wrangler exits, `vertz dev` exits with its code.
 
 ```bash
-vertz dev                          # Start on localhost:3000
+vertz dev                          # Start on localhost:3000 (or the PORT env var)
 vertz dev --port 4000              # Custom port
 vertz dev --host 0.0.0.0           # Expose to network
-vertz dev --open                   # Open browser on start
-vertz dev --no-typecheck           # Disable background type-checking
+vertz dev --target node            # Force Node even with a wrangler config
 vertz dev -v                       # Verbose output
 ```
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { d } from '../../d';
 import { isDbExpr } from '../expr';
 import { sql } from '../tagged';

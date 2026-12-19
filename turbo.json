@@ -1,38 +1,51 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": ["tsconfig.json", "lefthook.yml"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "inputs": ["src/**", "package.json", "tsconfig.json", "build.config.ts"],
+      "inputs": [
+        "src/**",
+        "bin/**",
+        "package.json",
+        "tsconfig.json",
+        "build.config.ts",
+        "vertz.config.ts"
+      ],
       "outputs": ["dist/**"]
     },
-    "lint": {
-      "inputs": ["src/**", "package.json", "../../.oxlintrc.json"],
+    "typecheck": {
+      "dependsOn": ["^build", "build"],
+      "inputs": [
+        "src/**",
+        "tests/**",
+        "package.json",
+        "tsconfig.json",
+        "tsconfig.typecheck.json",
+        "vertz.config.ts"
+      ],
       "outputs": []
     },
     "test": {
-      "dependsOn": ["^build"],
-      "env": ["DATABASE_TEST_URL"],
+      "dependsOn": ["^build", "build"],
+      "env": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "MINIMAX_API_KEY",
+        "VERTZ_CLOUD_TOKEN"
+      ],
       "inputs": [
         "src/**",
         "bin/**",
         "__tests__/**",
         "tests/**",
+        "migrations/**",
         "package.json",
         "tsconfig.json",
+        "tsconfig.typecheck.json",
+        "vertz.config.ts",
         "vitest.config.ts"
       ],
-      "outputs": []
-    },
-    "test:tree-shaking": {
-      "cache": false,
-      "dependsOn": ["build"],
-      "inputs": ["tests/tree-shaking/**", "packages/*/dist/**"],
-      "outputs": []
-    },
-    "typecheck": {
-      "dependsOn": ["^build"],
-      "inputs": ["src/**", "package.json", "tsconfig.json"],
       "outputs": []
     }
   }

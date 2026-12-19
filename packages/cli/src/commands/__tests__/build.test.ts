@@ -10,24 +10,15 @@
  * Instead, we spy on individual functions in beforeEach/afterEach.
  */
 
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  type MockFunction,
-  mock,
-  spyOn,
-} from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 describe('buildAction', () => {
   let tmpDir: string;
-  let pathsSpy: MockFunction<(...args: unknown[]) => unknown>;
-  let orchestratorSpy: MockFunction<(...args: unknown[]) => unknown>;
+  let pathsSpy: Mock<(...args: unknown[]) => unknown>;
+  let orchestratorSpy: Mock<(...args: unknown[]) => unknown>;
 
   const mockBuildResult = {
     success: true,
@@ -49,19 +40,21 @@ describe('buildAction', () => {
 
     // Spy on findProjectRoot to return our temp dir
     const pathsMod = await import('../../utils/paths');
-    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+    pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
       (...args: unknown[]) => unknown
     >;
 
     // Spy on BuildOrchestrator to avoid real bundling
     const prodBuild = await import('../../production-build');
-    orchestratorSpy = spyOn(prodBuild, 'BuildOrchestrator').mockImplementation(
-      () =>
-        ({
-          build: mock().mockResolvedValue(mockBuildResult),
-          dispose: mock().mockResolvedValue(undefined),
-        }) as unknown,
-    ) as MockFunction<(...args: unknown[]) => unknown>;
+    orchestratorSpy = vi.spyOn(prodBuild, 'BuildOrchestrator').mockImplementation(
+      // `function`, not an arrow: build.ts calls BuildOrchestrator with `new`.
+      function () {
+        return {
+          build: vi.fn().mockResolvedValue(mockBuildResult),
+          dispose: vi.fn().mockResolvedValue(undefined),
+        } as unknown;
+      },
+    ) as Mock<(...args: unknown[]) => unknown>;
   });
 
   afterEach(() => {
@@ -135,14 +128,16 @@ describe('buildAction', () => {
     writeFileSync(join(tmpDir, 'src', 'server.ts'), 'export default {};');
 
     orchestratorSpy.mockImplementation(
-      () =>
-        ({
-          build: mock().mockResolvedValue({
+      // `function`, not an arrow: build.ts calls BuildOrchestrator with `new`.
+      function () {
+        return {
+          build: vi.fn().mockResolvedValue({
             success: false,
             error: 'esbuild compilation error',
           }),
-          dispose: mock().mockResolvedValue(undefined),
-        }) as unknown,
+          dispose: vi.fn().mockResolvedValue(undefined),
+        } as unknown;
+      },
     );
 
     const { buildAction } = await import('../build');
@@ -168,7 +163,7 @@ describe('buildAction', () => {
 
   it('should log verbose output for api-only build', async () => {
     writeFileSync(join(tmpDir, 'src', 'server.ts'), 'export default {};');
-    const logSpy = spyOn(console, 'log').mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
     try {
       const { buildAction } = await import('../build');
@@ -190,11 +185,13 @@ describe('buildAction', () => {
     writeFileSync(join(tmpDir, 'src', 'server.ts'), 'export default {};');
 
     orchestratorSpy.mockImplementation(
-      () =>
-        ({
-          build: mock().mockRejectedValue(new Error('unexpected crash')),
-          dispose: mock().mockResolvedValue(undefined),
-        }) as unknown,
+      // `function`, not an arrow: build.ts calls BuildOrchestrator with `new`.
+      function () {
+        return {
+          build: vi.fn().mockRejectedValue(new Error('unexpected crash')),
+          dispose: vi.fn().mockResolvedValue(undefined),
+        } as unknown;
+      },
     );
 
     const { buildAction } = await import('../build');
@@ -210,9 +207,10 @@ describe('buildAction', () => {
     writeFileSync(join(tmpDir, 'src', 'server.ts'), 'export default {};');
 
     orchestratorSpy.mockImplementation(
-      () =>
-        ({
-          build: mock().mockResolvedValue({
+      // `function`, not an arrow: build.ts calls BuildOrchestrator with `new`.
+      function () {
+        return {
+          build: vi.fn().mockResolvedValue({
             ...mockBuildResult,
             manifest: {
               ...mockBuildResult.manifest,
@@ -223,11 +221,12 @@ describe('buildAction', () => {
               ],
             },
           }),
-          dispose: mock().mockResolvedValue(undefined),
-        }) as unknown,
+          dispose: vi.fn().mockResolvedValue(undefined),
+        } as unknown;
+      },
     );
 
-    const logSpy = spyOn(console, 'log').mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
     try {
       const { buildAction } = await import('../build');

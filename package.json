@@ -1,59 +1,37 @@
 {
   "name": "vertz-monorepo",
-  "private": true,
   "version": "0.2.1",
-  "packageManager": "bun@1.3.9",
-  "workspaces": [
-    "packages/*",
-    "examples/*",
-    "sites/*"
-  ],
+  "private": true,
   "scripts": {
     "build": "turbo run build",
     "changeset": "changeset",
-    "changeset:publish": "vtz run build && bash scripts/publish.sh",
+    "changeset:publish": "turbo run build && bash scripts/publish.sh",
     "changeset:version": "changeset version",
-    "ci": "turbo run lint build typecheck test --filter='!@vertz/mint-docs' --filter='!contacts-api-example'",
-    "ci:affected": "turbo run lint build typecheck test --filter=...[origin/main] --filter='!@vertz/mint-docs' --filter='!contacts-api-example'",
-    "ci:build-typecheck": "turbo run build typecheck --filter='!@vertz/mint-docs' --filter='!contacts-api-example' --filter='!create-vertz' --filter='!@vertz/integration-tests'",
-    "ci:build-typecheck:affected": "turbo run build typecheck --filter=...[origin/main] --filter='!@vertz/mint-docs' --filter='!contacts-api-example' --filter='!create-vertz' --filter='!@vertz/integration-tests'",
-    "ci:core": "turbo run build typecheck test --filter='!@vertz/mint-docs' --filter='!contacts-api-example'",
-    "ci:core:affected": "turbo run build typecheck test --filter=...[origin/main] --filter='!@vertz/mint-docs' --filter='!contacts-api-example'",
-    "ci:test": "turbo run test --filter='!@vertz/mint-docs' --filter='!contacts-api-example'",
-    "ci:test:affected": "turbo run test --filter=...[origin/main] --filter='!@vertz/mint-docs' --filter='!contacts-api-example'",
+    "ci": "turbo run build typecheck test",
+    "ci:affected": "turbo run build typecheck test --filter='...[origin/main]'",
     "format": "oxfmt --check packages/",
     "format:fix": "oxfmt packages/",
     "lint": "oxlint packages/",
     "lint:fix": "oxlint --fix packages/",
-    "postinstall": "if [ \"$(git rev-parse --git-dir 2>/dev/null)\" = \"$(git rev-parse --git-common-dir 2>/dev/null)\" ]; then lefthook install || true; fi && bash scripts/link-runtime.sh",
-    "test:tree-shaking": "vtz test tests/tree-shaking/tree-shaking.test.ts",
-    "test:watch": "vtz run --filter '*' test:watch"
+    "postinstall": "if [ \"$(git rev-parse --git-dir 2>/dev/null)\" = \"$(git rev-parse --git-common-dir 2>/dev/null)\" ]; then lefthook install || true; fi",
+    "test:tree-shaking": "turbo run build --filter='@vertz/schema' --filter='@vertz/server' --filter='@vertz/db' --filter='@vertz/core' --filter='@vertz/fetch' && vitest run --config scripts/vitest.config.ts tests/tree-shaking",
+    "test:repo": "vitest run --config scripts/vitest.config.ts scripts/__tests__ oxlint-plugins/__tests__",
+    "test:codemods": "node --test 'scripts/codemods/__tests__/*.test.mjs'"
   },
   "devDependencies": {
-    "@ampproject/remapping": "^2.3.0",
     "@changesets/changelog-github": "^0.5.2",
     "@changesets/cli": "^2.29.8",
-    "@esbuild/darwin-arm64": "0.27.3",
+    "@types/node": "^25.3.1",
     "@typescript/native-preview": "^7.0.0-dev.20260409.1",
-    "@vertz/ci": "workspace:*",
-    "@vertz/test": "workspace:*",
+    "@vitest/coverage-v8": "4.1.4",
     "esbuild": "^0.27.3",
-    "jiti": "^2.4.2",
     "lefthook": "^2.1.1",
-    "lightningcss-darwin-arm64": "^1.32.0",
-    "magic-string": "^0.30.21",
     "oxfmt": "^0.42.0",
     "oxlint": "^1.57.0",
     "turbo": "^2.8.11",
-    "vitest": "^4.0.18"
+    "typescript": "^5.9.3",
+    "vitest": "4.1.4",
+    "yaml": "^2.8.3"
   },
-  "overrides": {
-    "@astrojs/internal-helpers": "0.10.0",
-    "@astrojs/markdown-remark": "7.2.0",
-    "@vitest/mocker": "^4.0.18",
-    "esbuild": "0.27.3",
-    "rollup": "^4.59.0",
-    "sharp": "0.34.5",
-    "vite": "^7.3.1"
-  }
+  "packageManager": "pnpm@10.34.10"
 }

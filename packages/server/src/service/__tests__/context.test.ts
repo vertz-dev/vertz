@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { createServiceContext } from '../context';
 
 describe('Feature: createServiceContext', () => {

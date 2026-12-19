@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from '@vertz/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { createDb } from '../client/database';
 import { d } from '../d';

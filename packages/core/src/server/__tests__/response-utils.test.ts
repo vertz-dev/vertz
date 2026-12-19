@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { NotFoundException } from '../../exceptions';
 import { createErrorResponse, createJsonResponse } from '../response-utils';
 

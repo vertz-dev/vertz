@@ -1,6 +1,6 @@
 import type { Dialect } from '../dialect';
 import type { ColumnTypeMeta } from '../dialect/types';
-import { defaultPostgresDialect } from '../dialect';
+import { defaultPostgresDialect, defaultSqliteDialect } from '../dialect';
 import { camelToSnake } from '../sql/casing';
 import type { DiffChange } from './differ';
 import type { ColumnSnapshot, IndexSnapshot, SchemaSnapshot, TableSnapshot } from './snapshot';
@@ -25,7 +25,7 @@ function escapeSqlString(value: string): string {
 /**
  * Detect if a column type is an enum type (starts with underscore prefix in snapshot or is in enums).
  */
-function isEnumType(col: ColumnSnapshot, enums?: Record<string, string[]>): boolean {
+export function isEnumType(col: ColumnSnapshot, enums?: Record<string, string[]>): boolean {
   const typeLower = col.type.toLowerCase();
   // Check if the type name matches any enum name (case-insensitive)
   if (enums) {
@@ -54,6 +54,60 @@ function getEnumValues(col: ColumnSnapshot, enums: Record<string, string[]>): st
 }
 
 /**
+ * The SQL type the generator gives a column in `dialect` (`TEXT`, `uuid`, `NUMERIC(10,2)`, ...).
+ */
+export function columnSqlType(
+  col: ColumnSnapshot,
+  dialect: Dialect,
+  enums?: Record<string, string[]>,
+): string {
+  if (isEnumType(col, enums)) {
+    // SQLite: TEXT with a CHECK constraint (see columnDef). Postgres: the enum type, named
+    // like CREATE TYPE names it.
+    return dialect.name === 'sqlite'
+      ? dialect.mapColumnType('text')
+      : `"${camelToSnake(col.type)}"`;
+  }
+
+  // Build ColumnTypeMeta from snapshot fields for parameterized types
+  const hasMeta =
+    col.dimensions != null || col.length != null || col.precision != null || col.scale != null;
+  const meta: ColumnTypeMeta | undefined = hasMeta
+    ? {
+        ...(col.dimensions != null && { dimensions: col.dimensions }),
+        ...(col.length != null && { length: col.length }),
+        ...(col.precision != null && { precision: col.precision }),
+        ...(col.scale != null && { scale: col.scale }),
+      }
+    : undefined;
+
+  // Use dialect's type mapping
+  // For backward compatibility:
+  // - PostgresDialect with lowercase types preserves them as-is
+  // - SQLiteDialect always applies mapping (uuid->TEXT, boolean->INTEGER, etc.)
+  // - Uppercase types are normalized and mapped via dialect
+  // - Parameterized types (vector, varchar, decimal) always go through dialect.mapColumnType()
+  if (dialect.name === 'postgres' && col.type === col.type.toLowerCase() && !hasMeta) {
+    // PostgresDialect with lowercase type (no params) - preserve as-is for backward compatibility
+    return col.type;
+  }
+  // Apply dialect mapping:
+  // - For SQLite: maps all types (UUID->TEXT, BOOLEAN->INTEGER, etc.)
+  // - For Postgres with uppercase types: normalize and map
+  // - For parameterized types: pass meta for dimensions/length/precision
+  return dialect.mapColumnType(normalizeColumnType(col.type), meta);
+}
+
+/** The key of the column's enum in `enums` (callers guard with `isEnumType()`). */
+function enumNameOf(col: ColumnSnapshot, enums: Record<string, string[]>): string {
+  return (
+    Object.keys(enums).find(
+      (name) => name === col.type || name.toLowerCase() === col.type.toLowerCase(),
+    ) ?? col.type
+  );
+}
+
+/**
  * Generate the SQL column definition string for a column.
  */
 function columnDef(
@@ -63,49 +117,14 @@ function columnDef(
   enums?: Record<string, string[]>,
 ): string {
   const snakeName = camelToSnake(name);
-  const isEnum = isEnumType(col, enums);
+  const sqlType = columnSqlType(col, dialect, enums);
 
-  // Map the column type using dialect
-  let sqlType: string;
   let checkConstraint: string | undefined;
-
-  if (isEnum && enums && dialect.name === 'sqlite') {
-    // SQLite: use TEXT with CHECK constraint for enums
-    sqlType = dialect.mapColumnType('text');
+  if (isEnumType(col, enums) && enums && dialect.name === 'sqlite') {
     const enumValues = getEnumValues(col, enums);
     if (enumValues.length > 0) {
       const escapedValues = enumValues.map((v) => `'${escapeSqlString(v)}'`).join(', ');
       checkConstraint = `CHECK("${snakeName}" IN (${escapedValues}))`;
-    }
-  } else {
-    // Build ColumnTypeMeta from snapshot fields for parameterized types
-    const hasMeta =
-      col.dimensions != null || col.length != null || col.precision != null || col.scale != null;
-    const meta: ColumnTypeMeta | undefined = hasMeta
-      ? {
-          ...(col.dimensions != null && { dimensions: col.dimensions }),
-          ...(col.length != null && { length: col.length }),
-          ...(col.precision != null && { precision: col.precision }),
-          ...(col.scale != null && { scale: col.scale }),
-        }
-      : undefined;
-
-    // Use dialect's type mapping
-    // For backward compatibility:
-    // - PostgresDialect with lowercase types preserves them as-is
-    // - SQLiteDialect always applies mapping (uuid->TEXT, boolean->INTEGER, etc.)
-    // - Uppercase types are normalized and mapped via dialect
-    // - Parameterized types (vector, varchar, decimal) always go through dialect.mapColumnType()
-    if (dialect.name === 'postgres' && col.type === col.type.toLowerCase() && !hasMeta) {
-      // PostgresDialect with lowercase type (no params) - preserve as-is for backward compatibility
-      sqlType = col.type;
-    } else {
-      // Apply dialect mapping:
-      // - For SQLite: maps all types (UUID->TEXT, BOOLEAN->INTEGER, etc.)
-      // - For Postgres with uppercase types: normalize and map
-      // - For parameterized types: pass meta for dimensions/length/precision
-      const normalizedType = normalizeColumnType(col.type);
-      sqlType = dialect.mapColumnType(normalizedType, meta);
     }
   }
 
@@ -136,7 +155,7 @@ function columnDef(
  * into dialect-specific SQL. SQLite has no `now()` function — we use
  * `datetime('now')` — and stores booleans as integers.
  */
-function renderDefaultExpr(expr: string, dialect: Dialect): string {
+export function renderDefaultExpr(expr: string, dialect: Dialect): string {
   if (dialect.name === 'sqlite') {
     if (expr === 'now()' || expr.toUpperCase() === 'CURRENT_TIMESTAMP') {
       return `(${dialect.now()})`;
@@ -237,6 +256,80 @@ function buildCreateIndexSql(
 }
 
 /**
+ * `CREATE TYPE ... AS ENUM`, skipped when the type already exists (Postgres has no
+ * `CREATE TYPE IF NOT EXISTS`): the dev sync, `db push` and `db migrate` can meet a type
+ * another of them created.
+ */
+function createEnumTypeSql(enumName: string, values: string[]): string {
+  const valuesStr = values.map((v) => `'${escapeSqlString(v)}'`).join(', ');
+  return (
+    `DO $$ BEGIN\n  CREATE TYPE "${camelToSnake(enumName)}" AS ENUM (${valuesStr});\n` +
+    'EXCEPTION WHEN duplicate_object THEN NULL;\nEND $$;'
+  );
+}
+
+/** A literal SQLite accepts as an `ALTER TABLE ... ADD COLUMN` default. */
+const SQLITE_CONSTANT_DEFAULT =
+  /^(?:[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?|'(?:[^']|'')*'|NULL|TRUE|FALSE)$/i;
+
+/** Why SQLite's `ALTER TABLE ... ADD COLUMN` cannot add a column, and what to do instead. */
+export interface SqliteAddColumnLimit {
+  reason: string;
+  hint: string;
+}
+
+/**
+ * Why SQLite's `ALTER TABLE ... ADD COLUMN` cannot add `col` to the existing `table`, or
+ * `undefined` when it can (https://sqlite.org/lang_altertable.html#altertabaddcol). Vertz
+ * never rebuilds a table to add such a column.
+ *
+ * A NOT NULL column without a default only fails on a table with rows (on every database),
+ * so it is reported only when `tableHasRows` is set.
+ */
+export function sqliteAddColumnLimit(
+  columnName: string,
+  col: ColumnSnapshot,
+  table: TableSnapshot,
+  options: { tableHasRows?: boolean } = {},
+): SqliteAddColumnLimit | undefined {
+  if (col.primary) {
+    return {
+      reason: 'it is a PRIMARY KEY column',
+      hint: 'a primary key can only be declared when the table is created',
+    };
+  }
+  if (col.unique) {
+    return {
+      reason: 'it is UNIQUE',
+      hint: `declare it without .unique() and add a unique index, d.index('${columnName}', { unique: true }) (make it .nullable() if the table has rows)`,
+    };
+  }
+  if (
+    col.default !== undefined &&
+    !SQLITE_CONSTANT_DEFAULT.test(renderDefaultExpr(col.default, defaultSqliteDialect))
+  ) {
+    return {
+      reason: `its default (${col.default}) is not a constant (.default('now') and .autoUpdate() use one)`,
+      hint: 'declare it .nullable() without that default and set the value when you write rows, or give it a constant default',
+    };
+  }
+  const hasForeignKey = table.foreignKeys.some((fk) => fk.column === columnName);
+  if (hasForeignKey && col.default !== undefined && col.default.toUpperCase() !== 'NULL') {
+    return {
+      reason: 'it has a foreign key and a default other than NULL',
+      hint: 'declare it .nullable() without a default',
+    };
+  }
+  if (options.tableHasRows && !col.nullable && col.default === undefined) {
+    return {
+      reason: 'it is NOT NULL without a default and the table has rows',
+      hint: 'give it a .default(...) or make it .nullable()',
+    };
+  }
+  return undefined;
+}
+
+/**
  * Generate idempotent bootstrap DDL from a schema snapshot.
  *
  * Emits `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` statements
@@ -263,8 +356,7 @@ export function generateBootstrapSql(
         if (emittedEnumTypes.has(enumSnakeName)) continue;
         const values = getEnumValues(col, enums);
         if (values.length === 0) continue;
-        const valuesStr = values.map((v) => `'${escapeSqlString(v)}'`).join(', ');
-        statements.push(`CREATE TYPE "${enumSnakeName}" AS ENUM (${valuesStr});`);
+        statements.push(createEnumTypeSql(enumNameOf(col, enums), values));
         emittedEnumTypes.add(enumSnakeName);
       }
     }
@@ -279,6 +371,30 @@ export function generateBootstrapSql(
   return statements;
 }
 
+/** A database object a migration statement creates (database, i.e. snake_case, names). */
+export type CreatedObject =
+  | { kind: 'table'; table: string }
+  | { kind: 'column'; table: string; column: string }
+  | { kind: 'index'; table: string; name: string; columns: string[]; unique: boolean }
+  | { kind: 'enum'; name: string }
+  | { kind: 'enumValue'; name: string; value: string };
+
+/** One statement of a generated migration. */
+export interface MigrationStatement {
+  sql: string;
+  /**
+   * What the statement only adds. `vertz db migrate` skips it on a development database
+   * that already has the object (the dev sync added it). Statements without it (drops,
+   * renames, alters) always run.
+   */
+  creates?: CreatedObject;
+  /**
+   * The column a `RENAME COLUMN` statement renames (database names). `vertz db migrate` skips
+   * it on a development database where `from` is gone and `to` already exists.
+   */
+  renames?: { table: string; from: string; to: string };
+}
+
 /**
  * Generate migration SQL from a set of diff changes.
  */
@@ -287,7 +403,25 @@ export function generateMigrationSql(
   ctx?: SqlGeneratorContext,
   dialect: Dialect = defaultPostgresDialect,
 ): string {
-  const statements: string[] = [];
+  return generateMigrationStatements(changes, ctx, dialect)
+    .map((statement) => statement.sql)
+    .join('\n\n');
+}
+
+/**
+ * The statements of the migration for `changes`, in order. Joined with blank lines they are
+ * the migration file (`generateMigrationSql`).
+ */
+export function generateMigrationStatements(
+  changes: DiffChange[],
+  ctx?: SqlGeneratorContext,
+  dialect: Dialect = defaultPostgresDialect,
+): MigrationStatement[] {
+  const statements: MigrationStatement[] = [];
+  const add = (sql: string, tags: CreatedObject | Omit<MigrationStatement, 'sql'> = {}): void => {
+    const tag = 'kind' in tags ? { creates: tags } : tags;
+    statements.push({ sql, ...tag });
+  };
   const tables = ctx?.tables;
   const enums = ctx?.enums;
 
@@ -300,20 +434,43 @@ export function generateMigrationSql(
     }
   }
 
+  // Postgres enum types come first: new tables and columns may use them, and a new value
+  // may be a new column's default. Each type is created once.
+  const emittedEnums = new Set<string>();
+  const createEnum = (enumName: string): void => {
+    const values = enums?.[enumName];
+    const snakeName = camelToSnake(enumName);
+    if (!values || values.length === 0 || emittedEnums.has(snakeName)) return;
+    emittedEnums.add(snakeName);
+    add(createEnumTypeSql(enumName, values), { kind: 'enum', name: snakeName });
+  };
+  if (dialect.name === 'postgres') {
+    // Added values first: the runner sends this leading run of `ADD VALUE` statements on
+    // its own (see `splitLeadingEnumValues`), so they are committed before a statement in the
+    // same migration uses them (Postgres rejects an unsafe use of a new value).
+    for (const change of changes) {
+      if (change.type === 'enum_altered' && change.enumName && change.addedValues) {
+        const enumSnakeName = camelToSnake(change.enumName);
+        for (const val of change.addedValues) {
+          add(`ALTER TYPE "${enumSnakeName}" ADD VALUE IF NOT EXISTS '${escapeSqlString(val)}';`, {
+            kind: 'enumValue',
+            name: enumSnakeName,
+            value: val,
+          });
+        }
+      }
+    }
+    for (const change of changes) {
+      if (change.type === 'enum_added' && change.enumName) createEnum(change.enumName);
+    }
+  }
+
   for (const change of changes) {
     switch (change.type) {
-      case 'enum_added': {
-        if (!change.enumName) break;
-        // For Postgres: emit CREATE TYPE; SQLite uses CHECK constraints
-        if (dialect.name === 'postgres') {
-          const values = enums?.[change.enumName];
-          if (!values || values.length === 0) break;
-          const enumSnakeName = camelToSnake(change.enumName);
-          const valuesStr = values.map((v) => `'${escapeSqlString(v)}'`).join(', ');
-          statements.push(`CREATE TYPE "${enumSnakeName}" AS ENUM (${valuesStr});`);
-        }
+      case 'enum_added':
+      case 'enum_altered':
+        // Emitted above (Postgres); SQLite enums are CHECK constraints on the columns.
         break;
-      }
 
       case 'table_added': {
         if (!change.table) break;
@@ -323,23 +480,10 @@ export function generateMigrationSql(
         const cols: string[] = [];
         const primaryKeys: string[] = [];
 
-        // First, emit CREATE TYPE for Postgres enum columns
+        // Postgres enum types this table uses that no enum_added change created
         if (dialect.name === 'postgres' && enums) {
-          for (const [, col] of Object.entries(table.columns)) {
-            if (isEnumType(col, enums)) {
-              const enumValues = getEnumValues(col, enums);
-              if (enumValues.length > 0) {
-                // Check if we already emitted this enum type
-                const enumSnakeName = camelToSnake(col.type);
-                const alreadyEmitted = statements.some((s) =>
-                  s.includes(`CREATE TYPE "${enumSnakeName}"`),
-                );
-                if (!alreadyEmitted) {
-                  const valuesStr = enumValues.map((v) => `'${escapeSqlString(v)}'`).join(', ');
-                  statements.push(`CREATE TYPE "${enumSnakeName}" AS ENUM (${valuesStr});`);
-                }
-              }
-            }
+          for (const col of Object.values(table.columns)) {
+            if (isEnumType(col, enums)) createEnum(enumNameOf(col, enums));
           }
         }
 
@@ -361,7 +505,10 @@ export function generateMigrationSql(
           cols.push(`  FOREIGN KEY ("${fkCol}") REFERENCES "${fkTarget}" ("${fkTargetCol}")`);
         }
 
-        statements.push(`CREATE TABLE "${tableName}" (\n${cols.join(',\n')}\n);`);
+        add(`CREATE TABLE "${tableName}" (\n${cols.join(',\n')}\n);`, {
+          kind: 'table',
+          table: tableName,
+        });
 
         for (const idx of table.indexes) {
           const idxColsStr = idx.opclass
@@ -377,8 +524,15 @@ export function generateMigrationSql(
           if (idx.lists != null) withParts.push(`lists = ${idx.lists}`);
           const withClause = withParts.length > 0 ? ` WITH (${withParts.join(', ')})` : '';
           const where = idx.where ? ` WHERE ${idx.where}` : '';
-          statements.push(
+          add(
             `CREATE ${unique}INDEX "${idxName}" ON "${tableName}"${using} (${idxColsStr})${withClause}${where};`,
+            {
+              kind: 'index',
+              table: tableName,
+              name: idxName,
+              columns: idx.columns.map((c) => camelToSnake(c)),
+              unique: idx.unique === true,
+            },
           );
         }
         break;
@@ -386,7 +540,7 @@ export function generateMigrationSql(
 
       case 'table_removed': {
         if (!change.table) break;
-        statements.push(`DROP TABLE "${camelToSnake(change.table)}";`);
+        add(`DROP TABLE "${camelToSnake(change.table)}";`);
         break;
       }
 
@@ -394,15 +548,27 @@ export function generateMigrationSql(
         if (!change.table || !change.column) break;
         const col = tables?.[change.table]?.columns[change.column];
         if (!col) break;
-        statements.push(
-          `ALTER TABLE "${camelToSnake(change.table)}" ADD COLUMN ${columnDef(change.column, col, dialect, enums)};`,
+        if (dialect.name === 'postgres' && enums && isEnumType(col, enums)) {
+          createEnum(enumNameOf(col, enums));
+        }
+        const fk = tables?.[change.table]?.foreignKeys.find((f) => f.column === change.column);
+        const references = fk
+          ? ` REFERENCES "${camelToSnake(fk.targetTable)}" ("${camelToSnake(fk.targetColumn)}")`
+          : '';
+        add(
+          `ALTER TABLE "${camelToSnake(change.table)}" ADD COLUMN ${columnDef(change.column, col, dialect, enums)}${references};`,
+          {
+            kind: 'column',
+            table: camelToSnake(change.table),
+            column: camelToSnake(change.column),
+          },
         );
         break;
       }
 
       case 'column_removed': {
         if (!change.table || !change.column) break;
-        statements.push(
+        add(
           `ALTER TABLE "${camelToSnake(change.table)}" DROP COLUMN "${camelToSnake(change.column)}";`,
         );
         break;
@@ -414,28 +580,24 @@ export function generateMigrationSql(
         const snakeCol = camelToSnake(change.column);
 
         if (change.newType !== undefined) {
-          statements.push(
-            `ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" TYPE ${change.newType};`,
-          );
+          add(`ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" TYPE ${change.newType};`);
         }
 
         if (change.newNullable !== undefined) {
           if (change.newNullable) {
-            statements.push(
-              `ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" DROP NOT NULL;`,
-            );
+            add(`ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" DROP NOT NULL;`);
           } else {
-            statements.push(`ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" SET NOT NULL;`);
+            add(`ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" SET NOT NULL;`);
           }
         }
 
         if (change.newDefault !== undefined) {
           if (change.newDefault) {
-            statements.push(
+            add(
               `ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" SET DEFAULT ${change.newDefault};`,
             );
           } else {
-            statements.push(`ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" DROP DEFAULT;`);
+            add(`ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" DROP DEFAULT;`);
           }
         }
         break;
@@ -443,9 +605,12 @@ export function generateMigrationSql(
 
       case 'column_renamed': {
         if (!change.table || !change.oldColumn || !change.newColumn) break;
-        statements.push(
-          `ALTER TABLE "${camelToSnake(change.table)}" RENAME COLUMN "${camelToSnake(change.oldColumn)}" TO "${camelToSnake(change.newColumn)}";`,
-        );
+        const table = camelToSnake(change.table);
+        const from = camelToSnake(change.oldColumn);
+        const to = camelToSnake(change.newColumn);
+        add(`ALTER TABLE "${table}" RENAME COLUMN "${from}" TO "${to}";`, {
+          renames: { table, from, to },
+        });
         break;
       }
 
@@ -469,8 +634,15 @@ export function generateMigrationSql(
         if (change.indexLists != null) withParts.push(`lists = ${change.indexLists}`);
         const withClause = withParts.length > 0 ? ` WITH (${withParts.join(', ')})` : '';
         const where = change.indexWhere ? ` WHERE ${change.indexWhere}` : '';
-        statements.push(
+        add(
           `CREATE ${unique}INDEX "${idxName}" ON "${snakeTable}"${using} (${idxColsStr})${withClause}${where};`,
+          {
+            kind: 'index',
+            table: snakeTable,
+            name: idxName,
+            columns: change.columns.map((c) => camelToSnake(c)),
+            unique: change.indexUnique === true,
+          },
         );
         break;
       }
@@ -481,7 +653,7 @@ export function generateMigrationSql(
         const idxName =
           change.indexName ??
           `idx_${snakeTable}_${change.columns.map((c) => camelToSnake(c)).join('_')}`;
-        statements.push(`DROP INDEX "${idxName}";`);
+        add(`DROP INDEX "${idxName}";`);
         break;
       }
 
@@ -489,26 +661,14 @@ export function generateMigrationSql(
         if (!change.enumName) break;
         // Postgres: DROP TYPE; SQLite: nothing (type is not created)
         if (dialect.name === 'postgres') {
-          statements.push(`DROP TYPE "${camelToSnake(change.enumName)}";`);
-        }
-        break;
-      }
-
-      case 'enum_altered': {
-        if (!change.enumName || !change.addedValues) break;
-        // Postgres: ALTER TYPE ADD VALUE; SQLite: not applicable
-        if (dialect.name === 'postgres') {
-          const enumSnakeName = camelToSnake(change.enumName);
-          for (const val of change.addedValues) {
-            statements.push(`ALTER TYPE "${enumSnakeName}" ADD VALUE '${escapeSqlString(val)}';`);
-          }
+          add(`DROP TYPE "${camelToSnake(change.enumName)}";`);
         }
         break;
       }
     }
   }
 
-  return statements.join('\n\n');
+  return statements;
 }
 
 /**

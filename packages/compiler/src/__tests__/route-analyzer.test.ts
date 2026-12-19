@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { Project } from 'ts-morph';
 import { RouteAnalyzer } from '../analyzers/route-analyzer';
 import { resolveConfig } from '../config';

@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { d } from '@vertz/db';
 import { BadRequestError, EntityForbiddenError, EntityNotFoundError } from '@vertz/errors';
 import { createActionHandler } from '../action-pipeline';
@@ -37,11 +37,11 @@ function createStubDb() {
   };
 
   return {
-    get: mock(async (id: string) => rows[id] ?? null),
-    list: mock(async () => Object.values(rows)),
-    create: mock(async (data: Record<string, unknown>) => ({ id: 'new-id', ...data })),
-    update: mock(async (id: string, data: Record<string, unknown>) => ({ ...rows[id], ...data })),
-    delete: mock(async (id: string) => rows[id] ?? null),
+    get: vi.fn(async (id: string) => rows[id] ?? null),
+    list: vi.fn(async () => Object.values(rows)),
+    create: vi.fn(async (data: Record<string, unknown>) => ({ id: 'new-id', ...data })),
+    update: vi.fn(async (id: string, data: Record<string, unknown>) => ({ ...rows[id], ...data })),
+    delete: vi.fn(async (id: string) => rows[id] ?? null),
   };
 }
 
@@ -66,7 +66,7 @@ function makeCtx(overrides: { userId?: string | null; roles?: string[] } = {}) {
 
 describe('Feature: action pipeline', () => {
   describe('Given an entity with action "complete" and access rule', () => {
-    const completeSpy = mock(async () => ({ completedAt: '2024-01-01' }));
+    const completeSpy = vi.fn(async () => ({ completedAt: '2024-01-01' }));
     const def = entity('tasks', {
       model: tasksModel,
       access: {
@@ -152,7 +152,7 @@ describe('Feature: action pipeline', () => {
           response: {
             parse: (v: unknown) => ({ ok: true as const, data: v as { completedAt: string } }),
           },
-          handler: mock(async () => ({ completedAt: '2024-01-01' })),
+          handler: vi.fn(async () => ({ completedAt: '2024-01-01' })),
         },
       },
     });
@@ -175,7 +175,7 @@ describe('Feature: action pipeline', () => {
   });
 
   describe('Given a custom action with after hook', () => {
-    const afterCompleteSpy = mock();
+    const afterCompleteSpy = vi.fn();
     const def = entity('tasks', {
       model: tasksModel,
       access: {
@@ -210,8 +210,8 @@ describe('Feature: action pipeline', () => {
   });
 
   describe('Given an entity with a hidden field and action with after hook', () => {
-    const afterCompleteSpy = mock();
-    const handlerSpy = mock(
+    const afterCompleteSpy = vi.fn();
+    const handlerSpy = vi.fn(
       async (_input: unknown, _ctx: unknown, row: Record<string, unknown> | null) => ({
         done: true,
         passwordHash: row?.passwordHash ?? 'leaked',
@@ -273,7 +273,7 @@ describe('Feature: action pipeline', () => {
   });
 
   describe('Given a collection-level action (hasId: false)', () => {
-    const statsSpy = mock(async () => ({ total: 5, completed: 3 }));
+    const statsSpy = vi.fn(async () => ({ total: 5, completed: 3 }));
     const def = entity('tasks', {
       model: tasksModel,
       access: {

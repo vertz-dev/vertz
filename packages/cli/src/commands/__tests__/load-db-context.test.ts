@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from '@vertz/test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,14 +7,10 @@ import type { ModelDef } from '@vertz/db/internals';
 import {
   createConnection,
   extractSchemaEntries,
+  loadDbSyncContext,
   loadMigrationFiles,
   parseSqliteUrl,
 } from '../load-db-context';
-
-import { detectRuntime } from '../../utils/runtime-detect';
-
-// PGlite uses process.binding() which vtz runtime does not support
-const isVtzRuntime = detectRuntime() === 'vtz';
 
 // ---------------------------------------------------------------------------
 // extractSchemaEntries
@@ -373,6 +370,88 @@ describe('loadDbContext (happy path)', () => {
     await rm(tempDir, { recursive: true, force: true });
   });
 
+  it('reads the database URL from the project .env files, like vertz dev', async () => {
+    await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+    await writeFile(
+      join(tempDir, 'vertz.config.ts'),
+      `export default {};
+export const db = { dialect: 'sqlite', url: process.env.VERTZ_TEST_DB_URL, schema: './schema.ts' };`,
+    );
+    await writeFile(
+      join(tempDir, '.env.development'),
+      `VERTZ_TEST_DB_URL=${join(tempDir, 'dev.db')}\n`,
+    );
+    const { loadDbContext } = await import('../load-db-context');
+
+    const ctx = await loadDbContext();
+    await ctx.queryFn('SELECT 1', []);
+    await ctx.close();
+
+    expect(existsSync(join(tempDir, 'dev.db'))).toBe(true);
+    expect(process.env.VERTZ_TEST_DB_URL).toBeUndefined();
+  });
+
+  describe("Given env: 'base' (vertz db deploy and db status)", () => {
+    const config = `export default {};
+export const db = { dialect: 'sqlite', url: process.env.VERTZ_TEST_DB_URL, schema: './schema.ts' };`;
+
+    beforeEach(async () => {
+      await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+      await writeFile(join(tempDir, 'vertz.config.ts'), config);
+      await writeFile(join(tempDir, '.env'), `VERTZ_TEST_DB_URL=${join(tempDir, 'base.db')}\n`);
+      await writeFile(
+        join(tempDir, '.env.development'),
+        `VERTZ_TEST_DB_URL=${join(tempDir, 'dev.db')}\n`,
+      );
+      await writeFile(
+        join(tempDir, '.env.development.local'),
+        `VERTZ_TEST_DB_URL=${join(tempDir, 'dev-local.db')}\n`,
+      );
+    });
+
+    afterEach(() => {
+      delete process.env.VERTZ_TEST_DB_URL;
+    });
+
+    async function openedDatabase(env?: 'development' | 'base'): Promise<string[]> {
+      const { loadDbContext } = await import('../load-db-context');
+      const ctx = await loadDbContext(env ? { env } : undefined);
+      await ctx.queryFn('SELECT 1', []);
+      await ctx.close();
+      return ['base.db', 'local.db', 'dev.db', 'dev-local.db', 'shell.db'].filter((f) =>
+        existsSync(join(tempDir, f)),
+      );
+    }
+
+    it('then .env.development files are not read', async () => {
+      expect(await openedDatabase('base')).toEqual(['base.db']);
+    });
+
+    it('then .env.local wins over .env', async () => {
+      await writeFile(
+        join(tempDir, '.env.local'),
+        `VERTZ_TEST_DB_URL=${join(tempDir, 'local.db')}\n`,
+      );
+
+      expect(await openedDatabase('base')).toEqual(['local.db']);
+    });
+
+    it('then the shell wins over the files', async () => {
+      process.env.VERTZ_TEST_DB_URL = join(tempDir, 'shell.db');
+
+      expect(await openedDatabase('base')).toEqual(['shell.db']);
+    });
+
+    it('then the default (development) reads .env.development.local last', async () => {
+      await writeFile(
+        join(tempDir, '.env.local'),
+        `VERTZ_TEST_DB_URL=${join(tempDir, 'local.db')}\n`,
+      );
+
+      expect(await openedDatabase()).toEqual(['dev-local.db']);
+    });
+  });
+
   it('returns a fully populated DbCommandContext with sqlite dialect', async () => {
     await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
     await writeFile(
@@ -496,67 +575,164 @@ export const db = { dialect: 'sqlite', url: 'sqlite:${join(tempDir, 'test5.db')}
 // loadAutoMigrateContext
 // ---------------------------------------------------------------------------
 
-describe('loadAutoMigrateContext', () => {
-  const originalCwd = process.cwd;
+describe('loadDbSyncContext', () => {
   let tempDir: string;
 
   beforeEach(async () => {
     tempDir = join(
       tmpdir(),
-      `vertz-test-automigrate-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      `vertz-test-dbsync-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     );
-    await mkdir(join(tempDir, 'migrations'), { recursive: true });
-    process.cwd = () => tempDir;
+    await mkdir(tempDir, { recursive: true });
   });
 
   afterEach(async () => {
-    process.cwd = originalCwd;
     await rm(tempDir, { recursive: true, force: true });
   });
 
-  it('returns context with schema snapshot, snapshotPath, dialect, and db', async () => {
+  it('returns null when the project has no vertz.config.ts', async () => {
+    expect(await loadDbSyncContext(tempDir)).toBeNull();
+  });
+
+  it('returns null when vertz.config.ts has no db export', async () => {
+    await writeFile(join(tempDir, 'vertz.config.ts'), 'export default {};');
+
+    expect(await loadDbSyncContext(tempDir)).toBeNull();
+  });
+
+  it('resolves a relative SQLite path from the project root, not the cwd', async () => {
     await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
     await writeFile(
       join(tempDir, 'vertz.config.ts'),
       `export default {};
-export const db = { dialect: 'sqlite', url: 'sqlite:${join(tempDir, 'automig.db')}', schema: './schema.ts' };`,
+export const db = { dialect: 'sqlite', url: '.vertz/data/app.db', schema: './schema.ts' };`,
     );
 
-    const { loadAutoMigrateContext } = await import('../load-db-context');
-    const ctx = await loadAutoMigrateContext();
-
-    expect(ctx.currentSchema.version).toBe(1);
-    expect(ctx.currentSchema.tables).toHaveProperty('users');
-    expect(ctx.snapshotPath).toContain('_snapshot.json');
-    expect(ctx.dialect).toBe('sqlite');
-    expect(typeof ctx.db).toBe('function');
-    expect(typeof ctx.close).toBe('function');
-
-    await ctx.close();
+    const ctx = await loadDbSyncContext(tempDir);
+    try {
+      expect(ctx?.dialectName).toBe('sqlite');
+      expect(ctx?.dialect.name).toBe('sqlite');
+      expect(Object.keys(ctx?.currentSnapshot.tables ?? {})).toEqual(['users']);
+      await ctx?.queryFn('SELECT 1', []);
+      expect(existsSync(join(tempDir, '.vertz', 'data', 'app.db'))).toBe(true);
+    } finally {
+      await ctx?.close();
+    }
   });
 
-  it('throws when vertz.config.ts has no db export', async () => {
-    await writeFile(join(tempDir, 'vertz.config.ts'), 'export default {};');
-
-    const { loadAutoMigrateContext } = await import('../load-db-context');
-
-    await expect(loadAutoMigrateContext()).rejects.toThrow();
-  });
-
-  it('does not open a DB connection when schema loading fails', async () => {
+  it('reads the schema again on every call (no module cache)', async () => {
+    await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
     await writeFile(
       join(tempDir, 'vertz.config.ts'),
       `export default {};
-export const db = { dialect: 'sqlite', url: 'sqlite:${join(tempDir, 'noleak.db')}', schema: './nonexistent.ts' };`,
+export const db = { dialect: 'sqlite', url: ':memory:', schema: './schema.ts' };`,
     );
+    const first = await loadDbSyncContext(tempDir);
+    await first?.close();
 
-    const { loadAutoMigrateContext } = await import('../load-db-context');
+    await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS.replaceAll('users', 'members'));
+    const second = await loadDbSyncContext(tempDir);
+    await second?.close();
 
-    await expect(loadAutoMigrateContext()).rejects.toThrow();
-    // If we get here, no connection was leaked (connection is created after schema load)
+    expect(Object.keys(second?.currentSnapshot.tables ?? {})).toEqual(['members']);
   });
 
-  it('throws when dialect is not sqlite', async () => {
+  it('loads the last migration snapshot (custom snapshotPath) as previousSnapshot', async () => {
+    await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+    await writeFile(
+      join(tempDir, 'vertz.config.ts'),
+      `export default {};
+export const db = { dialect: 'sqlite', url: ':memory:', schema: './schema.ts', snapshotPath: './db/snap.json' };`,
+    );
+    const snapshot = { version: 1, tables: {}, enums: { mood: ['ok'] } };
+    await mkdir(join(tempDir, 'db'), { recursive: true });
+    await writeFile(join(tempDir, 'db', 'snap.json'), JSON.stringify(snapshot));
+
+    const ctx = await loadDbSyncContext(tempDir);
+    await ctx?.close();
+
+    expect(ctx?.previousSnapshot).toEqual(snapshot);
+  });
+
+  it('has no previousSnapshot before the first migration', async () => {
+    await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+    await writeFile(
+      join(tempDir, 'vertz.config.ts'),
+      `export default {};
+export const db = { dialect: 'sqlite', url: ':memory:', schema: './schema.ts', migrationsDir: './m' };`,
+    );
+
+    const ctx = await loadDbSyncContext(tempDir);
+    await ctx?.close();
+
+    expect(ctx && 'previousSnapshot' in ctx).toBe(false);
+  });
+
+  it('uses the Postgres dialect for a postgres config', async () => {
+    await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+    await writeFile(
+      join(tempDir, 'vertz.config.ts'),
+      `export default {};
+export const db = { dialect: 'postgres', url: 'postgres://localhost:1/none', schema: './schema.ts' };`,
+    );
+
+    const ctx = await loadDbSyncContext(tempDir);
+
+    expect(ctx?.dialectName).toBe('postgres');
+    expect(ctx?.dialect.name).toBe('postgres');
+    await ctx?.close().catch(() => {});
+  });
+
+  describe('Given the database URL comes from .env files', () => {
+    const config = `export default {};
+export const db = { dialect: 'sqlite', url: process.env.VERTZ_TEST_DB_URL, schema: './schema.ts' };`;
+
+    afterEach(() => {
+      delete process.env.VERTZ_TEST_DB_URL;
+    });
+
+    it('then the config sees the values vertz dev gives the server, .env.local winning', async () => {
+      await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+      await writeFile(join(tempDir, 'vertz.config.ts'), config);
+      await writeFile(join(tempDir, '.env'), 'VERTZ_TEST_DB_URL=from-env.db\n');
+      await writeFile(join(tempDir, '.env.local'), 'VERTZ_TEST_DB_URL=from-env-local.db\n');
+
+      const ctx = await loadDbSyncContext(tempDir);
+      await ctx?.queryFn('SELECT 1', []);
+      await ctx?.close();
+
+      expect(existsSync(join(tempDir, 'from-env-local.db'))).toBe(true);
+      expect(existsSync(join(tempDir, 'from-env.db'))).toBe(false);
+      // The values are applied only while the config loads.
+      expect(process.env.VERTZ_TEST_DB_URL).toBeUndefined();
+    });
+
+    it('then the shell environment wins over the files', async () => {
+      await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+      await writeFile(join(tempDir, 'vertz.config.ts'), config);
+      await writeFile(join(tempDir, '.env'), 'VERTZ_TEST_DB_URL=from-env.db\n');
+      process.env.VERTZ_TEST_DB_URL = join(tempDir, 'from-shell.db');
+
+      const ctx = await loadDbSyncContext(tempDir);
+      await ctx?.queryFn('SELECT 1', []);
+      await ctx?.close();
+
+      expect(existsSync(join(tempDir, 'from-shell.db'))).toBe(true);
+      expect(process.env.VERTZ_TEST_DB_URL).toBe(join(tempDir, 'from-shell.db'));
+    });
+
+    it('then a url that is set but empty is an error, not the default database', async () => {
+      await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+      await writeFile(join(tempDir, 'vertz.config.ts'), config);
+
+      await expect(loadDbSyncContext(tempDir)).rejects.toThrow(
+        /`url` in the vertz\.config\.ts db export is empty/,
+      );
+      expect(existsSync(join(tempDir, 'app.db'))).toBe(false);
+    });
+  });
+
+  it('throws instead of connecting to the default database when a postgres url is missing', async () => {
     await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
     await writeFile(
       join(tempDir, 'vertz.config.ts'),
@@ -564,58 +740,53 @@ export const db = { dialect: 'sqlite', url: 'sqlite:${join(tempDir, 'noleak.db')
 export const db = { dialect: 'postgres', schema: './schema.ts' };`,
     );
 
-    const { loadAutoMigrateContext } = await import('../load-db-context');
-
-    await expect(loadAutoMigrateContext()).rejects.toThrow('only supports sqlite');
+    await expect(loadDbSyncContext(tempDir)).rejects.toThrow(/no database `url` for postgres/);
   });
 
-  it('throws when vertz.config.ts does not exist', async () => {
-    // No config file created
-    const { loadAutoMigrateContext } = await import('../load-db-context');
+  it('throws when vertz.config.ts does not parse', async () => {
+    await writeFile(join(tempDir, 'vertz.config.ts'), 'export const db = {;');
 
-    await expect(loadAutoMigrateContext()).rejects.toThrow('Could not find vertz.config.ts');
+    await expect(loadDbSyncContext(tempDir)).rejects.toThrow('Failed to load vertz.config.ts');
   });
 
-  it('throws when schema has no table definitions', async () => {
-    await writeFile(join(tempDir, 'schema.ts'), 'export const config = { setting: true };');
+  it('throws when the db export has no valid dialect', async () => {
     await writeFile(
       join(tempDir, 'vertz.config.ts'),
-      `export default {};
-export const db = { dialect: 'sqlite', url: 'sqlite:${join(tempDir, 'empty-schema.db')}', schema: './schema.ts' };`,
+      `export const db = { dialect: 'mysql', schema: './schema.ts' };`,
     );
 
-    const { loadAutoMigrateContext } = await import('../load-db-context');
-
-    await expect(loadAutoMigrateContext()).rejects.toThrow('No table definitions found');
+    await expect(loadDbSyncContext(tempDir)).rejects.toThrow('unknown `dialect`');
   });
 
-  it('uses custom migrationsDir and snapshotPath', async () => {
-    const customDir = join(tempDir, 'custom', 'migs');
-    await mkdir(customDir, { recursive: true });
-    await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+  it('throws when the db export has no schema', async () => {
+    await writeFile(join(tempDir, 'vertz.config.ts'), `export const db = { dialect: 'sqlite' };`);
+
+    await expect(loadDbSyncContext(tempDir)).rejects.toThrow('Missing `schema`');
+  });
+
+  it('throws without opening the database when the schema file fails to load', async () => {
     await writeFile(
       join(tempDir, 'vertz.config.ts'),
-      `export default {};
-export const db = {
-  dialect: 'sqlite',
-  url: 'sqlite:${join(tempDir, 'custom-snap.db')}',
-  schema: './schema.ts',
-  migrationsDir: './custom/migs',
-  snapshotPath: './custom/snap.json',
-};`,
+      `export const db = { dialect: 'sqlite', url: './app.db', schema: './missing.ts' };`,
     );
 
-    const { loadAutoMigrateContext } = await import('../load-db-context');
-    const ctx = await loadAutoMigrateContext();
+    await expect(loadDbSyncContext(tempDir)).rejects.toThrow('Failed to load the schema file');
+    expect(existsSync(join(tempDir, 'app.db'))).toBe(false);
+  });
 
-    expect(ctx.snapshotPath).toContain('custom/snap.json');
+  it('throws when the schema has no table definitions', async () => {
+    await writeFile(join(tempDir, 'schema.ts'), 'export const setting = true;');
+    await writeFile(
+      join(tempDir, 'vertz.config.ts'),
+      `export const db = { dialect: 'sqlite', url: './app.db', schema: './schema.ts' };`,
+    );
 
-    await ctx.close();
+    await expect(loadDbSyncContext(tempDir)).rejects.toThrow('No table definitions found');
   });
 });
 
 // ---------------------------------------------------------------------------
-// createConnection — sqlite (@vertz/sqlite is available in vtz test)
+// createConnection — sqlite (better-sqlite3, via @vertz/db)
 // ---------------------------------------------------------------------------
 
 describe('createConnection', () => {
@@ -660,13 +831,49 @@ describe('createConnection', () => {
     // After close, querying should throw
     await expect(conn.queryFn('SELECT * FROM t', [])).rejects.toThrow();
   });
+
+  it('binds $1, $2 placeholders to the params by number', async () => {
+    const conn = await createConnection({
+      dialect: 'sqlite',
+      url: `sqlite:${join(tempDir, 'dollar.db')}`,
+      schema: '',
+    });
+    await conn.queryFn('CREATE TABLE t (name TEXT, checksum TEXT)', []);
+
+    await conn.queryFn('INSERT INTO t (name, checksum) VALUES ($1, $2)', ['0001_init.sql', 'abc']);
+    const result = await conn.queryFn('SELECT * FROM t WHERE name = $1', ['0001_init.sql']);
+
+    expect(result.rows).toEqual([{ name: '0001_init.sql', checksum: 'abc' }]);
+    await conn.close();
+  });
+
+  it('applies every statement of a multi-statement migration', async () => {
+    const conn = await createConnection({
+      dialect: 'sqlite',
+      url: `sqlite:${join(tempDir, 'multi.db')}`,
+      schema: '',
+    });
+
+    const result = await conn.queryFn(
+      'CREATE TABLE users (id TEXT PRIMARY KEY);\n\nCREATE TABLE posts (id TEXT PRIMARY KEY);',
+      [],
+    );
+    const tables = await conn.queryFn(
+      "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+      [],
+    );
+
+    expect(result).toEqual({ rows: [], rowCount: 0 });
+    expect(tables.rows).toEqual([{ name: 'posts' }, { name: 'users' }]);
+    await conn.close();
+  });
 });
 
 // ---------------------------------------------------------------------------
 // createConnection — postgres (via PGlite in-memory)
 // ---------------------------------------------------------------------------
 
-describe.skipIf(isVtzRuntime)('createConnection (postgres)', () => {
+describe('createConnection (postgres)', () => {
   let pg: import('@electric-sql/pglite').PGlite;
 
   beforeAll(async () => {
@@ -735,7 +942,15 @@ describe.skipIf(isVtzRuntime)('createConnection (postgres)', () => {
 // createConnection — postgres error path
 // ---------------------------------------------------------------------------
 
-describe.skipIf(isVtzRuntime)('createConnection (postgres — real import)', () => {
+describe('createConnection without a postgres url', () => {
+  it('throws instead of letting the driver fall back to the default database', async () => {
+    await expect(createConnection({ dialect: 'postgres', url: '', schema: '' })).rejects.toThrow(
+      /no database `url` for postgres/,
+    );
+  });
+});
+
+describe('createConnection (postgres — real import)', () => {
   it('creates postgres connection and exercises queryFn and close', async () => {
     // The postgres package IS available in this monorepo.
     // It creates a lazy client even for invalid URLs — errors only happen on query.
@@ -756,6 +971,35 @@ describe.skipIf(isVtzRuntime)('createConnection (postgres — real import)', () 
       await conn.close();
     } catch {
       // Expected — can't gracefully close a connection that never connected
+    }
+  });
+});
+
+describe('createConnection (postgres notices)', () => {
+  afterEach(() => {
+    vi.doUnmock('postgres');
+  });
+
+  it('does not print server notices such as "relation already exists, skipping"', async () => {
+    const calls: unknown[][] = [];
+    vi.doMock('postgres', () => ({
+      default: (...args: unknown[]) => {
+        calls.push(args);
+        return { unsafe: async () => [], end: async () => {} };
+      },
+    }));
+
+    await createConnection({ dialect: 'postgres', url: 'postgres://localhost/app', schema: '' });
+
+    const options = calls[0]?.[1] as { onnotice?: (notice: unknown) => void } | undefined;
+    expect(calls[0]?.[0]).toBe('postgres://localhost/app');
+    expect(typeof options?.onnotice).toBe('function');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      options?.onnotice?.({ severity: 'NOTICE', message: 'relation already exists, skipping' });
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
     }
   });
 });

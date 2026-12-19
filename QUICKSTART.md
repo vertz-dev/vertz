@@ -4,22 +4,23 @@ Get a working Vertz API running in under 5 minutes. Copy-paste friendly.
 
 ## Prerequisites
 
-- Node.js 22+ (to scaffold and install)
+- Node.js 22+ (Vertz apps run on Node; `vertz dev` uses it for the dev server)
 - That's it!
 
 ## Step 1: Create Your App
 
 ```bash
-npx @vertz/create-vertz-app@latest my-app
+npm create vertz@latest my-app
 cd my-app
 ```
 
 This creates a new Vertz project with:
+
 - An API server (`src/server.ts`)
-- SQLite database with auto-migrations
+- SQLite database (through `better-sqlite3`) that the dev server keeps in sync with your schema
 - A tasks CRUD entity with access rules
 - A typed SDK generated from your entities
-- TypeScript configured
+- TypeScript and Vitest configured
 
 ## Step 2: Install Dependencies
 
@@ -33,8 +34,9 @@ npm install
 npm run dev
 ```
 
-The API is served at `http://localhost:3000/api`. The dev server runs codegen and migrations
-automatically when files change.
+The API is served at `http://localhost:3000/api`. On every change the dev server restarts the
+app, regenerates the SDK and, before the restart, adds new tables and columns to the database
+(it never drops or alters existing ones).
 
 ## Step 4: Test the API
 
@@ -61,12 +63,14 @@ my-app/
 │   ├── server.ts                  # Default-exports createServer({ entities, db })
 │   ├── main.ts                    # Custom host: imports the app and calls listen()
 │   ├── schema.ts                  # Tables (d.table()) and models (d.model())
-│   ├── db.ts                      # Database client (SQLite, auto-migrations)
+│   ├── db.ts                      # Database client (SQLite, creates missing tables on start)
 │   ├── env.ts                     # Validated environment variables (createEnv())
 │   └── entities/
 │       └── tasks.entity.ts        # Tasks entity with CRUD access rules
-├── vertz.config.ts
-├── package.json
+├── vertz.config.ts                # Codegen config + the database `vertz dev` / `vertz db` manage
+├── .env                           # PORT=3000
+├── CLAUDE.md                      # Notes for AI coding agents
+├── package.json                   # dev / build / start / codegen / test (Vitest) scripts
 └── tsconfig.json
 ```
 
@@ -128,7 +132,7 @@ export default createServer({
 });
 ```
 
-The dev server picks up the change, migrates the database and regenerates the SDK. Test it:
+The dev server picks up the change, creates the `notes` table and regenerates the SDK. Test it:
 
 ```bash
 curl -X POST http://localhost:3000/api/notes \
@@ -141,8 +145,9 @@ curl http://localhost:3000/api/notes
 ## Next Steps
 
 You now have:
+
 - A type-safe API with an auto-generated SDK and OpenAPI spec
-- SQLite database with auto-migrations
+- A SQLite database the dev server keeps in sync with your schema
 - Declarative access rules on every entity
 
 **Learn more:**

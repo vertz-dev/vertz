@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { computeDiff } from '../differ';
 import type { SchemaSnapshot } from '../snapshot';
 
@@ -736,7 +736,7 @@ describe('composite primary key changes', () => {
       enums: {},
     };
 
-    const warnSpy = spyOn(console, 'warn');
+    const warnSpy = vi.spyOn(console, 'warn');
     const result = computeDiff(before, after);
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Primary key change detected'));
     // PK-only change should NOT emit a column_altered diff (no SQL generated)
@@ -775,7 +775,7 @@ describe('composite primary key changes', () => {
       enums: {},
     };
 
-    const warnSpy = spyOn(console, 'warn');
+    const warnSpy = vi.spyOn(console, 'warn');
     computeDiff(before, after);
     expect(warnSpy).not.toHaveBeenCalled();
     warnSpy.mockRestore();

@@ -1,20 +1,19 @@
-import { afterEach, describe, expect, it } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { detectRuntime } from '../runtime-detect';
 
 describe('detectRuntime', () => {
   const g = globalThis as Record<string, unknown>;
-  let savedVtz: unknown;
   let savedBun: unknown;
-  let hadVtz: boolean;
   let hadBun: boolean;
 
+  beforeEach(() => {
+    hadBun = 'Bun' in globalThis;
+    savedBun = g.Bun;
+    delete g.Bun;
+  });
+
   afterEach(() => {
-    // Restore original globalThis state
-    if (hadVtz) {
-      g.__vtz_runtime = savedVtz;
-    } else {
-      delete g.__vtz_runtime;
-    }
+    vi.unstubAllGlobals();
     if (hadBun) {
       g.Bun = savedBun;
     } else {
@@ -22,51 +21,23 @@ describe('detectRuntime', () => {
     }
   });
 
-  function saveAndClearGlobals() {
-    hadVtz = '__vtz_runtime' in globalThis;
-    hadBun = 'Bun' in globalThis;
-    savedVtz = g.__vtz_runtime;
-    savedBun = g.Bun;
-    delete g.__vtz_runtime;
-    delete g.Bun;
-  }
-
-  it('returns a valid Runtime type', () => {
-    const result = detectRuntime();
-    expect(['vtz', 'bun', 'node']).toContain(result);
-  });
-
-  it('returns vtz when __vtz_runtime is set on globalThis', () => {
-    saveAndClearGlobals();
-    g.__vtz_runtime = true;
-
-    expect(detectRuntime()).toBe('vtz');
-  });
-
-  it('returns vtz over bun when both globals are present', () => {
-    saveAndClearGlobals();
-    g.__vtz_runtime = true;
-    g.Bun = {};
-
-    expect(detectRuntime()).toBe('vtz');
-  });
-
-  it('returns bun when Bun is set but __vtz_runtime is not', () => {
-    saveAndClearGlobals();
+  it('returns bun when the Bun global is set', () => {
     g.Bun = {};
 
     expect(detectRuntime()).toBe('bun');
   });
 
-  it('returns node when neither vtz nor Bun globals are present', () => {
-    saveAndClearGlobals();
+  it('returns node when the Bun global is not set', () => {
+    expect(detectRuntime()).toBe('node');
+  });
+
+  it('returns node for a leftover __vtz_runtime global (the vtz runtime is gone)', () => {
+    vi.stubGlobal('__vtz_runtime', true);
 
     expect(detectRuntime()).toBe('node');
   });
 
   it('detects the current runtime consistently', () => {
-    const first = detectRuntime();
-    const second = detectRuntime();
-    expect(first).toBe(second);
+    expect(detectRuntime()).toBe(detectRuntime());
   });
 });

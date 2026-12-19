@@ -20,13 +20,13 @@
     "provenance": true
   },
   "scripts": {
-    "test": "vtz test"
+    "test": "vitest run"
   },
   "dependencies": {
     "@vertz/create-vertz-app": "workspace:^"
   },
   "devDependencies": {
-    "@vertz/test": "workspace:*"
+    "vitest": "4.1.4"
   },
   "engines": {
     "node": ">=22"

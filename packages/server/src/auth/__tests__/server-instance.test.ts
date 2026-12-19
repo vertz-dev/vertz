@@ -1,5 +1,5 @@
-import { Database } from '@vertz/sqlite';
-import { afterEach, describe, expect, it } from '@vertz/test';
+import Database from 'better-sqlite3';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createDb } from '@vertz/db';
 import { createServer, type ServerInstance } from '../../create-server';
 import { authModels } from '../auth-models';

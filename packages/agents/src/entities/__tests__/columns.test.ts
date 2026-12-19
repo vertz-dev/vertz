@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { agentSessionColumns, agentMessageColumns } from '../columns';
 
 // Columns are factories so callers can opt into typed `d.jsonb<T>()` for

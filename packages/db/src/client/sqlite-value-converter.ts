@@ -27,6 +27,8 @@ function isPlainJsonPayload(value: unknown): boolean {
   return proto === Object.prototype || proto === null;
 }
 
+const SQLITE_UTC_DATETIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/;
+
 /**
  * Converts SQLite values back to JavaScript types.
  * Requires column type information to know how to convert.
@@ -44,7 +46,9 @@ export function fromSqliteValue(value: unknown, columnType: string): unknown {
     (columnType === 'timestamp' || columnType === 'timestamp with time zone') &&
     typeof value === 'string'
   ) {
-    return new Date(value);
+    // `datetime('now')` (the `.default('now')` / `.autoUpdate()` default) writes UTC as
+    // `YYYY-MM-DD HH:MM:SS`, which `new Date()` would read as local time.
+    return new Date(SQLITE_UTC_DATETIME.test(value) ? `${value.replace(' ', 'T')}Z` : value);
   }
   if ((columnType === 'jsonb' || columnType === 'json') && typeof value === 'string') {
     try {
@@ -64,7 +68,7 @@ export function fromSqliteValue(value: unknown, columnType: string): unknown {
  *
  * Different SQLite bindings return different concrete types:
  *   - `Buffer` (a `Uint8Array` subclass) — better-sqlite3 / node
- *   - `Uint8Array` — bun:sqlite / @vertz/sqlite
+ *   - `Uint8Array` — bun:sqlite
  *   - `ArrayBuffer` — Cloudflare D1
  *
  * Callers always see a plain `Uint8Array` regardless of backend.

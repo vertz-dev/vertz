@@ -1,4 +1,5 @@
 import type { Result } from '@vertz/errors';
+import type { Dialect } from '../dialect';
 import type {
   AppliedMigration,
   ApplyResult,
@@ -13,6 +14,8 @@ export interface MigrateDeployOptions {
   migrationFiles: MigrationFile[];
   /** When true, return the SQL that would be executed without applying. */
   dryRun?: boolean;
+  /** The database's SQL dialect (history table DDL and parameters). Default: Postgres. */
+  dialect?: Dialect;
 }
 
 export interface MigrateDeployResult {
@@ -32,7 +35,7 @@ export interface MigrateDeployResult {
 export async function migrateDeploy(
   options: MigrateDeployOptions,
 ): Promise<Result<MigrateDeployResult, MigrationError>> {
-  const runner = createMigrationRunner();
+  const runner = createMigrationRunner({ dialect: options.dialect });
   const isDryRun = options.dryRun ?? false;
 
   if (!isDryRun) {

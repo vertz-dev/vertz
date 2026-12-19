@@ -34,7 +34,7 @@ export function assertOutputsUnderOutDir(outputs: OutputFileInfo[], outDir: stri
   for (const file of outputs) {
     const rel = relative(canonicalOutDir, canonicalize(file.path));
     // Outside outDir if rel is empty / "." (path equals outDir itself, not
-    // a file — Node returns "", the vtz runtime returns "."), starts with
+    // a file — Node returns "", other path implementations "."), starts with
     // ".." (parent traversal), or is absolute (different drive root on
     // Windows).
     const outside = rel === '' || rel === '.' || rel.startsWith('..') || isAbsolute(rel);

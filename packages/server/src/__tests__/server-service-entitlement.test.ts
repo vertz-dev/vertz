@@ -3,8 +3,8 @@
  * rules.entitlement() on service actions.
  */
 
-import { Database } from '@vertz/sqlite';
-import { afterEach, beforeEach, describe, expect, it } from '@vertz/test';
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, d } from '@vertz/db';
 import { s } from '@vertz/schema';
 import { authModels } from '../auth/auth-models';
@@ -95,7 +95,7 @@ function cookiesOf(res: Response): string {
 
 describe('Feature: service entitlements on a server without entities', () => {
   let server: ServerInstance;
-  let rawDb: Database;
+  let rawDb: Database.Database;
   let roleStore: InMemoryRoleAssignmentStore;
 
   beforeEach(async () => {
@@ -204,7 +204,7 @@ describe('Feature: service entitlements on a server without entities', () => {
 
 describe('Feature: auto-wired access stores on a server without entities', () => {
   let server: ServerInstance;
-  let rawDb: Database;
+  let rawDb: Database.Database;
 
   beforeEach(async () => {
     const sqlite = createSqliteDb();
@@ -299,7 +299,7 @@ describe('Feature: multi-level tenants on a server without entities', () => {
   });
 
   let server: ServerInstance;
-  let rawDb: Database;
+  let rawDb: Database.Database;
 
   beforeEach(async () => {
     rawDb = new Database(':memory:');

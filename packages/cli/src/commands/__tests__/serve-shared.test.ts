@@ -1,18 +1,20 @@
-import { describe, expect, it, spyOn } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateKeyPairSync } from 'node:crypto';
-import type { IncomingHttpHeaders, OutgoingHttpHeaders } from 'node:http';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createDb } from '@vertz/db';
 import { authModels, createServer } from '@vertz/server';
 import {
-  createNodeListener,
   initializeApp,
-  type NodeRequestLike,
-  type NodeResponseLike,
-  requestUrl,
+  listenApp,
+  publicUrl,
   resolveApiHandler,
-  toNodeHeaders,
+  serveApiOnly,
+  setupGracefulShutdown,
+  validateBuildOutputs,
   withErrorLogging,
-  writeWebResponse,
+  withPublicUrl,
 } from '../serve-shared';
 
 const handler = async () => new Response('handler');
@@ -57,7 +59,7 @@ describe('Feature: resolveApiHandler picks the handler that serves the whole API
 describe('Feature: withErrorLogging keeps the real cause in the server log', () => {
   describe('Given a handler that throws a non-Error value', () => {
     it('then logs the thrown value and answers a generic 500', async () => {
-      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       try {
         const thrown = { code: 'QUERY_ERROR', message: 'Failed to initialize SQLite database' };
         const safe = withErrorLogging(async () => {
@@ -80,7 +82,7 @@ describe('Feature: withErrorLogging keeps the real cause in the server log', () 
 
   describe('Given a handler that throws an Error with internal details', () => {
     it('then does not leak the message in the response', async () => {
-      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       try {
         const safe = withErrorLogging(() => {
           throw new Error('password=secret');
@@ -96,68 +98,10 @@ describe('Feature: withErrorLogging keeps the real cause in the server log', () 
   });
 });
 
-interface CapturedResponse {
-  status: number;
-  headers: OutgoingHttpHeaders;
-  chunks: Uint8Array[];
-  ended: boolean;
-  destroyed: Error | undefined;
-}
-
-function fakeNodeResponse(): { res: NodeResponseLike; captured: CapturedResponse } {
-  const captured: CapturedResponse = {
-    status: 0,
-    headers: {},
-    chunks: [],
-    ended: false,
-    destroyed: undefined,
-  };
-  const res: NodeResponseLike = {
-    get headersSent() {
-      return captured.status !== 0;
-    },
-    writeHead(status, headers) {
-      captured.status = status;
-      captured.headers = headers;
-    },
-    write(chunk) {
-      captured.chunks.push(chunk);
-    },
-    end(chunk) {
-      if (chunk !== undefined) captured.chunks.push(Buffer.from(chunk));
-      captured.ended = true;
-    },
-    destroy(error) {
-      captured.destroyed = error;
-    },
-  };
-  return { res, captured };
-}
-
-function fakeNodeRequest(init: {
-  url: string;
-  method?: string;
-  headers?: IncomingHttpHeaders;
-  body?: string;
-}): NodeRequestLike {
-  const body = init.body === undefined ? [] : [Buffer.from(init.body)];
-  return {
-    url: init.url,
-    method: init.method ?? 'GET',
-    headers: init.headers ?? {},
-    async *[Symbol.asyncIterator]() {
-      yield* body;
-    },
-  };
-}
-
-describe('Feature: requestUrl derives the public origin of a node request', () => {
-  describe('Given a Host header', () => {
-    it('then builds the URL from the Host header, not the bind address', () => {
-      const url = requestUrl(
-        fakeNodeRequest({ url: '/api/tasks?x=1', headers: { host: 'api.example.com' } }),
-        '0.0.0.0:3000',
-      );
+describe('Feature: publicUrl derives the URL the client sees', () => {
+  describe('Given a request without forwarded headers', () => {
+    it('then keeps the URL the server built from the Host header', () => {
+      const url = publicUrl(new Request('http://api.example.com/api/tasks?x=1'));
 
       expect(url).toBe('http://api.example.com/api/tasks?x=1');
     });
@@ -165,12 +109,10 @@ describe('Feature: requestUrl derives the public origin of a node request', () =
 
   describe('Given an x-forwarded-proto header with several values', () => {
     it('then uses the first value as the scheme', () => {
-      const url = requestUrl(
-        fakeNodeRequest({
-          url: '/api/tasks',
-          headers: { host: 'api.example.com', 'x-forwarded-proto': 'https, http' },
+      const url = publicUrl(
+        new Request('http://api.example.com/api/tasks', {
+          headers: { 'x-forwarded-proto': 'https, http' },
         }),
-        '0.0.0.0:3000',
       );
 
       expect(url).toBe('https://api.example.com/api/tasks');
@@ -178,13 +120,9 @@ describe('Feature: requestUrl derives the public origin of a node request', () =
   });
 
   describe('Given an x-forwarded-proto header that is not http or https', () => {
-    it('then falls back to http', () => {
-      const url = requestUrl(
-        fakeNodeRequest({
-          url: '/',
-          headers: { host: 'api.example.com', 'x-forwarded-proto': 'javascript' },
-        }),
-        '0.0.0.0:3000',
+    it('then keeps the scheme of the request', () => {
+      const url = publicUrl(
+        new Request('http://api.example.com/', { headers: { 'x-forwarded-proto': 'javascript' } }),
       );
 
       expect(url).toBe('http://api.example.com/');
@@ -193,16 +131,13 @@ describe('Feature: requestUrl derives the public origin of a node request', () =
 
   describe('Given an x-forwarded-host header with several values', () => {
     it('then uses its first value as the host instead of the Host header', () => {
-      const url = requestUrl(
-        fakeNodeRequest({
-          url: '/api/auth/signin',
+      const url = publicUrl(
+        new Request('http://app-internal:3000/api/auth/signin', {
           headers: {
-            host: 'app-internal:3000',
             'x-forwarded-host': 'api.example.com, proxy.internal',
             'x-forwarded-proto': 'https',
           },
         }),
-        '0.0.0.0:3000',
       );
 
       expect(url).toBe('https://api.example.com/api/auth/signin');
@@ -210,89 +145,53 @@ describe('Feature: requestUrl derives the public origin of a node request', () =
   });
 
   describe('Given an x-forwarded-host header that is not a valid host', () => {
-    it('then ignores it and uses the Host header', () => {
-      const url = requestUrl(
-        fakeNodeRequest({
-          url: '/health',
-          headers: { host: 'api.example.com', 'x-forwarded-host': 'evil.com/path' },
+    it('then ignores it and keeps the host of the request', () => {
+      const url = publicUrl(
+        new Request('http://api.example.com/health', {
+          headers: { 'x-forwarded-host': 'evil.com/path' },
         }),
-        '0.0.0.0:3000',
       );
 
       expect(url).toBe('http://api.example.com/health');
     });
   });
+});
 
-  describe('Given no Host header', () => {
-    it('then falls back to the bind address and listening port', () => {
-      const url = requestUrl(fakeNodeRequest({ url: '/health' }), '0.0.0.0:41234');
+describe('Feature: withPublicUrl hands the app the URL the client sees', () => {
+  describe('Given a request without forwarded headers', () => {
+    it('then passes the same Request through', async () => {
+      let received: Request | undefined;
+      const request = new Request('http://api.example.com/');
 
-      expect(url).toBe('http://0.0.0.0:41234/health');
+      await withPublicUrl(async (req) => {
+        received = req;
+        return new Response('ok');
+      })(request);
+
+      expect(received).toBe(request);
     });
   });
 
-  describe('Given a Host header that is not a valid host', () => {
-    it('then falls back to the bind address', () => {
-      const url = requestUrl(
-        fakeNodeRequest({ url: '/health', headers: { host: 'evil.com/path' } }),
-        '127.0.0.1:3000',
+  describe('Given a POST behind a proxy that sets x-forwarded-host and x-forwarded-proto', () => {
+    it('then the app sees the public URL with the same method, headers and body', async () => {
+      const handler = withPublicUrl(
+        async (req) =>
+          new Response(`${req.method} ${req.url} ${req.headers.get('x-a')} ${await req.text()}`),
       );
 
-      expect(url).toBe('http://127.0.0.1:3000/health');
-    });
-  });
-});
+      const response = await handler(
+        new Request('http://app-internal:3000/api/tasks?x=1', {
+          method: 'POST',
+          headers: {
+            'x-a': '1',
+            'x-forwarded-host': 'api.example.com',
+            'x-forwarded-proto': 'https',
+          },
+          body: 'payload',
+        }),
+      );
 
-describe('Feature: toNodeHeaders keeps every Set-Cookie header', () => {
-  describe('Given a response with two Set-Cookie headers', () => {
-    it('then returns both cookies as an array', () => {
-      const headers = new Headers({ 'content-type': 'application/json' });
-      headers.append('set-cookie', 'a=1; Path=/');
-      headers.append('set-cookie', 'b=2; Path=/');
-
-      const nodeHeaders = toNodeHeaders(headers);
-
-      expect(nodeHeaders['set-cookie']).toEqual(['a=1; Path=/', 'b=2; Path=/']);
-      expect(nodeHeaders['content-type']).toBe('application/json');
-    });
-  });
-});
-
-describe('Feature: writeWebResponse streams the body to the node response', () => {
-  describe('Given a response body', () => {
-    it('then writes status, headers and the body', async () => {
-      const { res, captured } = fakeNodeResponse();
-
-      await writeWebResponse(new Response('hello', { status: 201 }), res);
-
-      expect(captured.status).toBe(201);
-      expect(Buffer.concat(captured.chunks).toString()).toBe('hello');
-      expect(captured.ended).toBe(true);
-    });
-  });
-
-  describe('Given a body write that fails after the headers were sent', () => {
-    it('then destroys the socket instead of writing an error body', async () => {
-      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
-      try {
-        const failure = new Error('socket write failed');
-        const listener = createNodeListener(
-          async () => new Response('partial body'),
-          () => '127.0.0.1:3000',
-        );
-        const { res, captured } = fakeNodeResponse();
-        res.write = () => {
-          throw failure;
-        };
-
-        await listener(fakeNodeRequest({ url: '/' }), res);
-
-        expect(captured.status).toBe(200);
-        expect(captured.destroyed).toBe(failure);
-        expect(captured.ended).toBe(false);
-      } finally {
-        errorSpy.mockRestore();
-      }
+      expect(await response.text()).toBe('POST https://api.example.com/api/tasks?x=1 1 payload');
     });
   });
 });
@@ -343,6 +242,288 @@ describe('Feature: initializeApp prepares the app before serving', () => {
   });
 });
 
+describe('Feature: listenApp serves an app module through a server adapter', () => {
+  function fakeAdapter(options: { fail?: Error } = {}) {
+    const close = vi.fn(async () => {});
+    const listen = vi.fn(
+      async (
+        port: number,
+        _handler: (request: Request) => Promise<Response>,
+        _options?: { hostname?: string },
+      ) => {
+        if (options.fail) throw options.fail;
+        return { port: port === 0 ? 4567 : port, hostname: 'localhost', close };
+      },
+    );
+    return { adapter: { listen }, listen, close };
+  }
+
+  describe('Given an app with a handler', () => {
+    it('then listens on the given port and host and returns the bound port', async () => {
+      const { adapter, listen } = fakeAdapter();
+
+      const result = await listenApp(
+        { default: { handler } },
+        { port: 0, host: '127.0.0.1' },
+        async () => adapter,
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.data.port).toBe(4567);
+      expect(listen).toHaveBeenCalledWith(0, expect.any(Function), { hostname: '127.0.0.1' });
+    });
+
+    it('then the listening handler answers through the app handler', async () => {
+      const { adapter, listen } = fakeAdapter();
+      await listenApp(
+        { default: { handler } },
+        { port: 0, host: 'localhost' },
+        async () => adapter,
+      );
+
+      const served = listen.mock.calls[0]?.[1];
+      const response = await served?.(new Request('http://localhost/api/tasks'));
+
+      expect(await response?.text()).toBe('handler');
+    });
+
+    it('then close() closes the server', async () => {
+      const { adapter, close } = fakeAdapter();
+      const result = await listenApp(
+        { default: { handler } },
+        { port: 0, host: 'localhost' },
+        async () => adapter,
+      );
+      if (!result.ok) throw result.error;
+
+      await result.data.close();
+
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Given a module without a handler', () => {
+    it('then returns the resolveApiHandler error without listening', async () => {
+      const { adapter, listen } = fakeAdapter();
+
+      const result = await listenApp(
+        { default: {} },
+        { port: 0, host: 'localhost' },
+        async () => adapter,
+      );
+
+      expect(result.ok).toBe(false);
+      expect(listen).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Given an app whose initialize() rejects', () => {
+    it('then returns the initialize error without listening', async () => {
+      const { adapter, listen } = fakeAdapter();
+      const app = {
+        handler,
+        initialize: async () => {
+          throw new Error('no such table');
+        },
+      };
+
+      const result = await listenApp(
+        { default: app },
+        { port: 0, host: 'localhost' },
+        async () => adapter,
+      );
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.message).toContain('no such table');
+      expect(listen).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Given the port is already in use', () => {
+    it('then returns an error naming the address', async () => {
+      const { adapter } = fakeAdapter({
+        fail: new Error('listen EADDRINUSE: address already in use'),
+      });
+
+      const result = await listenApp(
+        { default: { handler } },
+        { port: 3000, host: 'localhost' },
+        async () => adapter,
+      );
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.message).toBe(
+        'Failed to listen on localhost:3000: listen EADDRINUSE: address already in use',
+      );
+    });
+  });
+});
+
+describe('Feature: serveApiOnly serves the API build', () => {
+  let projectRoot: string;
+
+  beforeEach(() => {
+    projectRoot = mkdtempSync(join(tmpdir(), 'vertz-serve-'));
+  });
+
+  afterEach(() => {
+    rmSync(projectRoot, { recursive: true, force: true });
+  });
+
+  function writeBuild(content: string) {
+    mkdirSync(join(projectRoot, '.vertz', 'build'), { recursive: true });
+    writeFileSync(join(projectRoot, '.vertz', 'build', 'index.js'), content);
+  }
+
+  function fakeAdapter() {
+    const close = vi.fn(async () => {});
+    return {
+      close,
+      loadAdapter: async () => ({
+        listen: vi.fn(async (port: number) => ({
+          port: port === 0 ? 4568 : port,
+          hostname: 'localhost',
+          close,
+        })),
+      }),
+    };
+  }
+
+  describe('Given no .vertz/build/index.js', () => {
+    it('then validateBuildOutputs returns an error telling to run vertz build', () => {
+      const result = validateBuildOutputs(projectRoot);
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.message).toContain('Run "vertz build" first.');
+    });
+  });
+
+  describe('Given .vertz/build/index.js exists', () => {
+    it('then validateBuildOutputs succeeds', () => {
+      writeBuild('export default {};');
+
+      expect(validateBuildOutputs(projectRoot).ok).toBe(true);
+    });
+  });
+
+  describe('Given a built module with a handler', () => {
+    it('then it listens and reports localhost for 0.0.0.0', async () => {
+      writeBuild('export default { handler: () => new Response("ok") };');
+      const { loadAdapter, close } = fakeAdapter();
+
+      const result = await serveApiOnly({
+        projectRoot,
+        port: 0,
+        host: '0.0.0.0',
+        verbose: false,
+        loadAdapter,
+      });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.data.url).toBe('http://localhost:4568');
+      await result.data.server.stop();
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Given a built module that fails to import', () => {
+    it('then it returns an import error', async () => {
+      writeBuild('this is not javascript }{');
+
+      const result = await serveApiOnly({
+        projectRoot,
+        port: 0,
+        host: 'localhost',
+        verbose: false,
+      });
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.message).toContain('Failed to import API module');
+    });
+  });
+
+  describe('Given a built module without a handler', () => {
+    it('then it returns the handler error', async () => {
+      writeBuild('export default {};');
+      const { loadAdapter } = fakeAdapter();
+
+      const result = await serveApiOnly({
+        projectRoot,
+        port: 0,
+        host: 'localhost',
+        verbose: false,
+        loadAdapter,
+      });
+
+      expect(result.ok).toBe(false);
+    });
+  });
+});
+
+describe('Feature: setupGracefulShutdown', () => {
+  it('then SIGINT, SIGTERM and SIGHUP stop the server and exit with code 0', async () => {
+    const handlers = new Map<string, () => Promise<void>>();
+    const onSpy = vi.spyOn(process, 'on').mockImplementation(((
+      event: string,
+      handler: () => Promise<void>,
+    ) => {
+      handlers.set(event, handler);
+      return process;
+    }) as typeof process.on);
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const stop = vi.fn(async () => {});
+      setupGracefulShutdown({ stop });
+
+      expect([...handlers.keys()]).toEqual(['SIGINT', 'SIGTERM', 'SIGHUP']);
+      await handlers.get('SIGINT')?.();
+
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(exitSpy).toHaveBeenCalledWith(0);
+    } finally {
+      onSpy.mockRestore();
+      exitSpy.mockRestore();
+      logSpy.mockRestore();
+    }
+  });
+
+  describe('Given a second signal while the server is still draining', () => {
+    it('then it exits at once with code 1 instead of waiting for the drain', async () => {
+      const handlers = new Map<string, () => Promise<void>>();
+      const onSpy = vi.spyOn(process, 'on').mockImplementation(((
+        event: string,
+        handler: () => Promise<void>,
+      ) => {
+        handlers.set(event, handler);
+        return process;
+      }) as typeof process.on);
+      const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        const stop = vi.fn(() => new Promise<void>(() => {}));
+        setupGracefulShutdown({ stop });
+
+        void handlers.get('SIGINT')?.();
+        void handlers.get('SIGINT')?.();
+
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(exitSpy).toHaveBeenCalledWith(1);
+      } finally {
+        onSpy.mockRestore();
+        exitSpy.mockRestore();
+        logSpy.mockRestore();
+      }
+    });
+  });
+});
+
 const { publicKey, privateKey } = generateKeyPairSync('rsa', {
   modulusLength: 2048,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -350,7 +531,7 @@ const { publicKey, privateKey } = generateKeyPairSync('rsa', {
 });
 
 describe('Feature: the serve path answers auth requests of a createServer({ auth }) app', () => {
-  describe('Given a production auth app served through the node listener', () => {
+  describe('Given a production auth app served behind a TLS-terminating proxy', () => {
     describe('When a sign-up POST arrives with an Origin matching the Host', () => {
       it('then succeeds and sends both session cookies', async () => {
         const db = createDb({ models: { ...authModels }, dialect: 'sqlite', path: ':memory:' });
@@ -372,15 +553,13 @@ describe('Feature: the serve path answers auth requests of a createServer({ auth
         expect(initialized.ok).toBe(true);
         const resolved = resolveApiHandler(mod);
         if (!resolved.ok) throw resolved.error;
-        const listener = createNodeListener(withErrorLogging(resolved.data), () => '0.0.0.0:3000');
-        const { res, captured } = fakeNodeResponse();
+        const serve = withPublicUrl(withErrorLogging(resolved.data));
 
-        await listener(
-          fakeNodeRequest({
-            url: '/api/auth/signup',
+        // The adapter builds the URL from the Host header; the proxy terminated TLS.
+        const response = await serve(
+          new Request('http://api.example.com/api/auth/signup', {
             method: 'POST',
             headers: {
-              host: 'api.example.com',
               origin: 'https://api.example.com',
               'x-forwarded-proto': 'https',
               'x-vtz-request': '1',
@@ -388,11 +567,10 @@ describe('Feature: the serve path answers auth requests of a createServer({ auth
             },
             body: JSON.stringify({ email: 'serve@example.com', password: 'password123' }),
           }),
-          res,
         );
 
-        expect(captured.status).toBe(201);
-        expect(captured.headers['set-cookie']).toHaveLength(2);
+        expect(response.status).toBe(201);
+        expect(response.headers.getSetCookie()).toHaveLength(2);
       });
     });
   });

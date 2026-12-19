@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { Ipv4Schema } from '../ipv4';
 
 describe('Ipv4Schema', () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { encodeVertzQL, resolveVertzQL } from './vertzql';
 
 function decodeBase64url(encoded: string): unknown {

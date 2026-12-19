@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it } from '@vertz/test';
+import { afterEach, describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { generateFromOpenAPI } from '../generate';
 
-const tmpDir = join(import.meta.dir, '__tmp_generate_test__');
+const tmpDir = join(import.meta.dirname, '__tmp_generate_test__');
 
 function writeSpec(filename: string, spec: Record<string, unknown>): string {
   mkdirSync(tmpDir, { recursive: true });

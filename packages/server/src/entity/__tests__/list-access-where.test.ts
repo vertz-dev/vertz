@@ -3,7 +3,7 @@
  * row-level conditions from the entity's access rules.
  */
 
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { d } from '@vertz/db';
 import { rules } from '../../auth/rules';
 import { mergeWhere } from '../where-merge';

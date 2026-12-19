@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from '@vertz/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adapter } from '../runtime-adapters/index';
 import { createIntegrationServer, type TestServer } from './create-app';
 

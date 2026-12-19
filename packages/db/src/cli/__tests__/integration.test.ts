@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, mock } from '@vertz/test';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { d } from '../../d';
 import type { MigrationQueryFn } from '../../migration';
@@ -47,7 +47,7 @@ describe('CLI Integration Tests', () => {
       migrationName: 'create_cli_users',
       existingFiles: [],
       migrationsDir: '/tmp/test-migrations',
-      writeFile: mock().mockImplementation(async (path: string, content: string) => {
+      writeFile: vi.fn().mockImplementation(async (path: string, content: string) => {
         writtenFiles.push({ path, content });
       }),
       dryRun: false,

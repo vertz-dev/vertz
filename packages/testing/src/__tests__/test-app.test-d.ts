@@ -1,4 +1,4 @@
-import { describe, it } from '@vertz/test';
+import { describe, it } from 'vitest';
 import { createMiddleware } from '@vertz/server';
 
 import { createTestApp, type RouteMapEntry, type TestResponse } from '../test-app';

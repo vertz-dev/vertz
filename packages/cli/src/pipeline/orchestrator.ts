@@ -5,7 +5,8 @@
  * 1. Analyze - runs @vertz/compiler to produce AppIR
  * 2. Generate - runs @vertz/codegen to emit types, route map, DB client
  * 3. OpenAPI - emits the OpenAPI spec
- * 4. DB sync - auto-migrates the dev database
+ *
+ * The dev database schema is synced by the `vertz dev` loop (`dev-server/db-sync.ts`).
  */
 
 import type { CodegenConfig, GenerateResult } from '@vertz/codegen';
@@ -24,14 +25,10 @@ export interface PipelineConfig {
   outputDir: string;
   /** Whether to enable type checking */
   typecheck: boolean;
-  /** Whether to auto-sync DB schema in dev mode */
-  autoSyncDb: boolean;
   /** Whether to open browser on start */
   open: boolean;
   /** Port for dev server */
   port: number;
-  /** @internal — override for testing */
-  _dbSyncRunner?: () => Promise<{ run: () => Promise<void>; close: () => Promise<void> }>;
   /** Host for dev server */
   host: string;
 }
@@ -65,7 +62,6 @@ export const defaultPipelineConfig: PipelineConfig = {
   sourceDir: 'src',
   outputDir: '.vertz/generated',
   typecheck: true,
-  autoSyncDb: true,
   open: false,
   port: 3000,
   host: 'localhost',
@@ -76,9 +72,8 @@ export const defaultPipelineConfig: PipelineConfig = {
  *
  * Coordinates the full development pipeline:
  * 1. Analyze (compiler → AppIR)
- * 2. DB sync (auto-migrate before codegen)
- * 3. Generate (codegen → types, route map, DB client)
- * 4. OpenAPI (spec from the AppIR)
+ * 2. Generate (codegen → types, route map, DB client)
+ * 3. OpenAPI (spec from the AppIR)
  */
 export class PipelineOrchestrator {
   private config: PipelineConfig;
@@ -133,16 +128,7 @@ export class PipelineOrchestrator {
         success = false;
       }
 
-      // Stage 2: DB sync (auto-migrate before codegen so DB schema is current)
-      if (success) {
-        const dbSyncResult = await this.runDbSync();
-        stages.push(dbSyncResult);
-        if (!dbSyncResult.success) {
-          success = false;
-        }
-      }
-
-      // Stage 3: Generate code (types, route map, DB client)
+      // Stage 2: Generate code (types, route map, DB client)
       // OpenAPI depends on the IR being ready from codegen
       if (success && this.appIR) {
         const generateResult = await this.runCodegen();
@@ -152,7 +138,7 @@ export class PipelineOrchestrator {
         }
       }
 
-      // Stage 4: Generate OpenAPI spec (only if codegen succeeded)
+      // Stage 3: Generate OpenAPI spec (only if codegen succeeded)
       if (success && this.appIR) {
         const openapiResult = await this.runOpenAPIGenerate();
         stages.push(openapiResult);
@@ -197,9 +183,6 @@ export class PipelineOrchestrator {
           break;
         case 'codegen':
           result = await this.runCodegen();
-          break;
-        case 'db-sync':
-          result = await this.runDbSync();
           break;
         default:
           continue;
@@ -331,75 +314,6 @@ export class PipelineOrchestrator {
         durationMs: performance.now() - startTime,
         error: error instanceof Error ? error : new Error(String(error)),
       };
-    }
-  }
-
-  /**
-   * Run the DB sync stage
-   */
-  private async runDbSync(): Promise<StageResult> {
-    const startTime = performance.now();
-
-    if (!this.config.autoSyncDb) {
-      return {
-        stage: 'db-sync',
-        success: true,
-        durationMs: performance.now() - startTime,
-        output: 'DB sync skipped (disabled)',
-      };
-    }
-
-    let runner: { run: () => Promise<void>; close: () => Promise<void> } | undefined;
-    try {
-      if (this.config._dbSyncRunner) {
-        runner = await this.config._dbSyncRunner();
-      } else {
-        const { loadAutoMigrateContext } = await import('../commands/load-db-context');
-        const ctx = await loadAutoMigrateContext();
-        const { autoMigrate } = await import('@vertz/db/internals');
-        runner = {
-          run: () =>
-            autoMigrate({
-              currentSchema: ctx.currentSchema,
-              snapshotPath: ctx.snapshotPath,
-              dialect: ctx.dialect,
-              db: ctx.db,
-            }),
-          close: ctx.close,
-        };
-      }
-    } catch {
-      // No db config or schema — skip gracefully
-      return {
-        stage: 'db-sync',
-        success: true,
-        durationMs: performance.now() - startTime,
-        output: 'DB sync skipped (no db config)',
-      };
-    }
-
-    try {
-      await runner.run();
-
-      return {
-        stage: 'db-sync',
-        success: true,
-        durationMs: performance.now() - startTime,
-        output: 'DB sync complete',
-      };
-    } catch (error) {
-      return {
-        stage: 'db-sync',
-        success: false,
-        durationMs: performance.now() - startTime,
-        error: error instanceof Error ? error : new Error(String(error)),
-      };
-    } finally {
-      try {
-        await runner.close();
-      } catch {
-        // Connection cleanup failure should not mask migration errors
-      }
     }
   }
 

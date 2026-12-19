@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BadRequestException,
   ConflictException,
@@ -157,10 +157,10 @@ describe('entityErrorHandler', () => {
   // ---------------------------------------------------------------------------
 
   describe('Feature: unknown errors are logged with their real cause', () => {
-    let errorSpy: ReturnType<typeof spyOn>;
+    let errorSpy: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
-      errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     });
 
     afterEach(() => {

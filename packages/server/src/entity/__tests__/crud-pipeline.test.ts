@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { d } from '@vertz/db';
 import {
   EntityForbiddenError,
@@ -69,7 +69,7 @@ function createStubDb() {
   }
 
   return {
-    get: mock(
+    get: vi.fn(
       async (id: string, options?: { where?: Record<string, unknown>; include?: unknown }) => {
         const row = rows[id] ?? null;
         if (!row) return null;
@@ -78,7 +78,7 @@ function createStubDb() {
         return row;
       },
     ),
-    list: mock(
+    list: vi.fn(
       async (options?: { where?: Record<string, unknown>; limit?: number; after?: string }) => {
         let result = Object.values(rows);
         const where = options?.where;
@@ -96,14 +96,14 @@ function createStubDb() {
         return { data: result, total };
       },
     ),
-    create: mock(async (data: Record<string, unknown>) => ({
+    create: vi.fn(async (data: Record<string, unknown>) => ({
       id: 'new-id',
       ...data,
       passwordHash: 'generated-hash',
       createdAt: '2024-01-01',
       updatedAt: '2024-01-01',
     })),
-    update: mock(
+    update: vi.fn(
       async (
         id: string,
         data: Record<string, unknown>,
@@ -121,7 +121,7 @@ function createStubDb() {
         };
       },
     ),
-    delete: mock(async (id: string, options?: { where?: Record<string, unknown> }) => {
+    delete: vi.fn(async (id: string, options?: { where?: Record<string, unknown> }) => {
       const row = rows[id];
       // Defense-in-depth: if where conditions don't match, throw
       if (row && options?.where && !matchesWhere(row, options.where)) {
@@ -320,7 +320,7 @@ describe('Feature: CRUD pipeline', () => {
   // --- After hooks ---
 
   describe('Given an entity with after.create hook', () => {
-    const afterSpy = mock();
+    const afterSpy = vi.fn();
     const def = entity('users', {
       model: usersModel,
       access: { create: () => true },
@@ -424,7 +424,7 @@ describe('Feature: CRUD pipeline', () => {
   });
 
   describe('Given an entity with after.update hook', () => {
-    const afterUpdateSpy = mock();
+    const afterUpdateSpy = vi.fn();
     const def = entity('users', {
       model: usersModel,
       access: { update: () => true },
@@ -477,7 +477,7 @@ describe('Feature: CRUD pipeline', () => {
   });
 
   describe('Given an entity with after.delete hook', () => {
-    const afterDeleteSpy = mock();
+    const afterDeleteSpy = vi.fn();
     const def = entity('users', {
       model: usersModel,
       access: { delete: () => true },
@@ -792,8 +792,8 @@ describe('Feature: CRUD pipeline', () => {
           },
         };
         const db = {
-          get: mock(async (id: string) => rows[id] ?? null),
-          list: mock(
+          get: vi.fn(async (id: string) => rows[id] ?? null),
+          list: vi.fn(
             async (options?: {
               where?: Record<string, unknown>;
               limit?: number;
@@ -817,9 +817,9 @@ describe('Feature: CRUD pipeline', () => {
               return { data: result, total };
             },
           ),
-          create: mock(async (data: Record<string, unknown>) => data),
-          update: mock(async (_id: string, data: Record<string, unknown>) => data),
-          delete: mock(async () => null),
+          create: vi.fn(async (data: Record<string, unknown>) => data),
+          update: vi.fn(async (_id: string, data: Record<string, unknown>) => data),
+          delete: vi.fn(async () => null),
         };
         const handlers = createCrudHandlers(def, db);
         const ctx = makeCtx();
@@ -1034,14 +1034,14 @@ describe('Feature: CRUD pipeline', () => {
         },
       };
       return {
-        get: mock(async (id: string) => rows[id] ?? null),
-        list: mock(async () => ({
+        get: vi.fn(async (id: string) => rows[id] ?? null),
+        list: vi.fn(async () => ({
           data: Object.values(rows),
           total: Object.values(rows).length,
         })),
-        create: mock(async (data: Record<string, unknown>) => data),
-        update: mock(async (_id: string, data: Record<string, unknown>) => data),
-        delete: mock(async () => null),
+        create: vi.fn(async (data: Record<string, unknown>) => data),
+        update: vi.fn(async (_id: string, data: Record<string, unknown>) => data),
+        delete: vi.fn(async () => null),
       };
     }
 
@@ -1099,14 +1099,14 @@ describe('Feature: CRUD pipeline', () => {
         },
       };
       return {
-        get: mock(async (id: string) => rows[id] ?? null),
-        list: mock(async () => ({
+        get: vi.fn(async (id: string) => rows[id] ?? null),
+        list: vi.fn(async () => ({
           data: Object.values(rows),
           total: Object.values(rows).length,
         })),
-        create: mock(async (data: Record<string, unknown>) => data),
-        update: mock(async (_id: string, data: Record<string, unknown>) => data),
-        delete: mock(async () => null),
+        create: vi.fn(async (data: Record<string, unknown>) => data),
+        update: vi.fn(async (_id: string, data: Record<string, unknown>) => data),
+        delete: vi.fn(async () => null),
       };
     }
 
@@ -1178,13 +1178,13 @@ describe('Feature: CRUD pipeline', () => {
       }
 
       return {
-        get: mock(async (id: string, options?: { where?: Record<string, unknown> }) => {
+        get: vi.fn(async (id: string, options?: { where?: Record<string, unknown> }) => {
           const row = rows[id] ?? null;
           if (!row) return null;
           if (options?.where && !matchesWhere(row, options.where)) return null;
           return row;
         }),
-        list: mock(
+        list: vi.fn(
           async (options?: { where?: Record<string, unknown>; limit?: number; after?: string }) => {
             let result = Object.values(rows);
             const where = options?.where;
@@ -1198,11 +1198,11 @@ describe('Feature: CRUD pipeline', () => {
             return { data: result, total };
           },
         ),
-        create: mock(async (data: Record<string, unknown>) => ({
+        create: vi.fn(async (data: Record<string, unknown>) => ({
           id: 'new-id',
           ...data,
         })),
-        update: mock(
+        update: vi.fn(
           async (
             id: string,
             data: Record<string, unknown>,
@@ -1215,7 +1215,7 @@ describe('Feature: CRUD pipeline', () => {
             return { ...row, ...data };
           },
         ),
-        delete: mock(async (id: string, options?: { where?: Record<string, unknown> }) => {
+        delete: vi.fn(async (id: string, options?: { where?: Record<string, unknown> }) => {
           const row = rows[id];
           if (row && options?.where && !matchesWhere(row, options.where)) {
             throw new Error('Delete matched 0 rows');
@@ -1354,13 +1354,13 @@ describe('Feature: CRUD pipeline', () => {
       }
 
       return {
-        get: mock(async (id: string, options?: { where?: Record<string, unknown> }) => {
+        get: vi.fn(async (id: string, options?: { where?: Record<string, unknown> }) => {
           const row = rows[id] ?? null;
           if (!row) return null;
           if (options?.where && !matchesWhere(row, options.where)) return null;
           return row;
         }),
-        list: mock(
+        list: vi.fn(
           async (options?: { where?: Record<string, unknown>; limit?: number; after?: string }) => {
             let result = Object.values(rows);
             const where = options?.where;
@@ -1374,11 +1374,11 @@ describe('Feature: CRUD pipeline', () => {
             return { data: result, total };
           },
         ),
-        create: mock(async (data: Record<string, unknown>) => ({
+        create: vi.fn(async (data: Record<string, unknown>) => ({
           id: 'new-id',
           ...data,
         })),
-        update: mock(
+        update: vi.fn(
           async (
             id: string,
             data: Record<string, unknown>,
@@ -1391,7 +1391,7 @@ describe('Feature: CRUD pipeline', () => {
             return { ...row, ...data };
           },
         ),
-        delete: mock(async (id: string, options?: { where?: Record<string, unknown> }) => {
+        delete: vi.fn(async (id: string, options?: { where?: Record<string, unknown> }) => {
           const row = rows[id];
           if (row && options?.where && !matchesWhere(row, options.where)) {
             throw new Error('Delete matched 0 rows');
@@ -1510,11 +1510,11 @@ describe('Feature: CRUD pipeline', () => {
           'task-2': { id: 'task-2', title: 'Task B', tenantId: 'tenant-b' },
         };
         const db = {
-          get: mock(async (id: string) => rows[id] ?? null),
-          list: mock(async () => ({ data: Object.values(rows), total: 2 })),
-          create: mock(async (data: Record<string, unknown>) => data),
-          update: mock(async (_id: string, data: Record<string, unknown>) => data),
-          delete: mock(async () => null),
+          get: vi.fn(async (id: string) => rows[id] ?? null),
+          list: vi.fn(async () => ({ data: Object.values(rows), total: 2 })),
+          create: vi.fn(async (data: Record<string, unknown>) => data),
+          update: vi.fn(async (_id: string, data: Record<string, unknown>) => data),
+          delete: vi.fn(async () => null),
         };
         const handlers = createCrudHandlers(def, db);
         const ctx = makeCtx({ tenantId: 'tenant-a' });
@@ -1544,11 +1544,11 @@ describe('Feature: CRUD pipeline', () => {
     describe('When list is called', () => {
       it('Then the static where conditions are merged into the DB query', async () => {
         const db = {
-          get: mock(async () => null),
-          list: mock(async () => ({ data: [], total: 0 })),
-          create: mock(async (data: Record<string, unknown>) => data),
-          update: mock(async (_id: string, data: Record<string, unknown>) => data),
-          delete: mock(async () => null),
+          get: vi.fn(async () => null),
+          list: vi.fn(async () => ({ data: [], total: 0 })),
+          create: vi.fn(async (data: Record<string, unknown>) => data),
+          update: vi.fn(async (_id: string, data: Record<string, unknown>) => data),
+          delete: vi.fn(async () => null),
         };
         const handlers = createCrudHandlers(def, db);
         const ctx = makeCtx();
@@ -1580,11 +1580,11 @@ describe('Feature: CRUD pipeline', () => {
     describe('When list is called by an authenticated user', () => {
       it('Then user markers are resolved and merged into the DB query', async () => {
         const db = {
-          get: mock(async () => null),
-          list: mock(async () => ({ data: [], total: 0 })),
-          create: mock(async (data: Record<string, unknown>) => data),
-          update: mock(async (_id: string, data: Record<string, unknown>) => data),
-          delete: mock(async () => null),
+          get: vi.fn(async () => null),
+          list: vi.fn(async () => ({ data: [], total: 0 })),
+          create: vi.fn(async (data: Record<string, unknown>) => data),
+          update: vi.fn(async (_id: string, data: Record<string, unknown>) => data),
+          delete: vi.fn(async () => null),
         };
         const handlers = createCrudHandlers(def, db);
         const ctx = makeCtx({ userId: 'user-42' });
@@ -1617,11 +1617,11 @@ describe('Feature: CRUD pipeline', () => {
     describe('When an authenticated user calls list', () => {
       it('Then where conditions are extracted from the all() composition', async () => {
         const db = {
-          get: mock(async () => null),
-          list: mock(async () => ({ data: [], total: 0 })),
-          create: mock(async (data: Record<string, unknown>) => data),
-          update: mock(async (_id: string, data: Record<string, unknown>) => data),
-          delete: mock(async () => null),
+          get: vi.fn(async () => null),
+          list: vi.fn(async () => ({ data: [], total: 0 })),
+          create: vi.fn(async (data: Record<string, unknown>) => data),
+          update: vi.fn(async (_id: string, data: Record<string, unknown>) => data),
+          delete: vi.fn(async () => null),
         };
         const handlers = createCrudHandlers(def, db);
         const ctx = makeCtx({ userId: 'user-99' });
@@ -1637,11 +1637,11 @@ describe('Feature: CRUD pipeline', () => {
     describe('When an unauthenticated user calls list', () => {
       it('Then access is denied (authenticated rule still enforced)', async () => {
         const db = {
-          get: mock(async () => null),
-          list: mock(async () => ({ data: [], total: 0 })),
-          create: mock(async (data: Record<string, unknown>) => data),
-          update: mock(async (_id: string, data: Record<string, unknown>) => data),
-          delete: mock(async () => null),
+          get: vi.fn(async () => null),
+          list: vi.fn(async () => ({ data: [], total: 0 })),
+          create: vi.fn(async (data: Record<string, unknown>) => data),
+          update: vi.fn(async (_id: string, data: Record<string, unknown>) => data),
+          delete: vi.fn(async () => null),
         };
         const handlers = createCrudHandlers(def, db);
         const ctx = makeCtx({ userId: null });
@@ -1751,13 +1751,13 @@ describe('Feature: CRUD pipeline', () => {
       }
 
       return {
-        get: mock(async (id: string, options?: { where?: Record<string, unknown> }) => {
+        get: vi.fn(async (id: string, options?: { where?: Record<string, unknown> }) => {
           const row = rows.find((r) => r.id === id) ?? null;
           if (!row) return null;
           if (options?.where && !matchesWhere(row, options.where)) return null;
           return row;
         }),
-        list: mock(
+        list: vi.fn(
           async (options?: { where?: Record<string, unknown>; limit?: number; after?: string }) => {
             let result = [...rows];
             const where = options?.where;
@@ -1767,8 +1767,8 @@ describe('Feature: CRUD pipeline', () => {
             return { data: result, total: result.length };
           },
         ),
-        create: mock(async (data: Record<string, unknown>) => ({ id: 'new-id', ...data })),
-        update: mock(
+        create: vi.fn(async (data: Record<string, unknown>) => ({ id: 'new-id', ...data })),
+        update: vi.fn(
           async (
             id: string,
             data: Record<string, unknown>,
@@ -1781,7 +1781,7 @@ describe('Feature: CRUD pipeline', () => {
             return { id, ...data };
           },
         ),
-        delete: mock(async (id: string, options?: { where?: Record<string, unknown> }) => {
+        delete: vi.fn(async (id: string, options?: { where?: Record<string, unknown> }) => {
           const row = rows.find((r) => r.id === id);
           if (row && options?.where && !matchesWhere(row, options.where)) {
             throw new Error('Delete matched 0 rows');
@@ -2166,21 +2166,21 @@ describe('Feature: CRUD pipeline', () => {
       }
 
       return {
-        get: mock(async (id: string, options?: { where?: Record<string, unknown> }) => {
+        get: vi.fn(async (id: string, options?: { where?: Record<string, unknown> }) => {
           const row = rows[id] ?? null;
           if (!row) return null;
           if (options?.where && !matchesWhere(row, options.where)) return null;
           return row;
         }),
-        list: mock(async (options?: { where?: Record<string, unknown> }) => {
+        list: vi.fn(async (options?: { where?: Record<string, unknown> }) => {
           let result = Object.values(rows);
           if (options?.where) {
             result = result.filter((row) => matchesWhere(row, options.where!));
           }
           return { data: result, total: result.length };
         }),
-        create: mock(async (data: Record<string, unknown>) => ({ id: 'new-id', ...data })),
-        update: mock(
+        create: vi.fn(async (data: Record<string, unknown>) => ({ id: 'new-id', ...data })),
+        update: vi.fn(
           async (
             id: string,
             data: Record<string, unknown>,
@@ -2193,7 +2193,7 @@ describe('Feature: CRUD pipeline', () => {
             return { ...row, ...data };
           },
         ),
-        delete: mock(async (id: string, options?: { where?: Record<string, unknown> }) => {
+        delete: vi.fn(async (id: string, options?: { where?: Record<string, unknown> }) => {
           const row = rows[id];
           if (row && options?.where && !matchesWhere(row, options.where)) {
             throw new Error('Delete matched 0 rows');
@@ -2606,21 +2606,21 @@ describe('Feature: CRUD pipeline', () => {
         }
 
         return {
-          get: mock(async (id: string, options?: { where?: Record<string, unknown> }) => {
+          get: vi.fn(async (id: string, options?: { where?: Record<string, unknown> }) => {
             const row = rows[id] ?? null;
             if (!row) return null;
             if (options?.where && !matchesWhere(row, options.where)) return null;
             return row;
           }),
-          list: mock(async (options?: { where?: Record<string, unknown> }) => {
+          list: vi.fn(async (options?: { where?: Record<string, unknown> }) => {
             let result = Object.values(rows);
             if (options?.where) {
               result = result.filter((row) => matchesWhere(row, options.where!));
             }
             return { data: result, total: result.length };
           }),
-          create: mock(async (data: Record<string, unknown>) => ({ id: 'new-id', ...data })),
-          update: mock(
+          create: vi.fn(async (data: Record<string, unknown>) => ({ id: 'new-id', ...data })),
+          update: vi.fn(
             async (
               id: string,
               data: Record<string, unknown>,
@@ -2633,7 +2633,7 @@ describe('Feature: CRUD pipeline', () => {
               return { ...row, ...data };
             },
           ),
-          delete: mock(async (id: string, options?: { where?: Record<string, unknown> }) => {
+          delete: vi.fn(async (id: string, options?: { where?: Record<string, unknown> }) => {
             const row = rows[id];
             if (row && options?.where && !matchesWhere(row, options.where)) {
               throw new Error('Delete matched 0 rows');
@@ -2759,13 +2759,13 @@ describe('composite primary key guard', () => {
       }
 
       return {
-        get: mock(
+        get: vi.fn(
           async (
             id: string | Record<string, string>,
             options?: { where?: Record<string, unknown> },
           ) => findRow(id, options?.where),
         ),
-        list: mock(async (options?: { where?: Record<string, unknown>; limit?: number }) => {
+        list: vi.fn(async (options?: { where?: Record<string, unknown>; limit?: number }) => {
           let result = Object.values(rows);
           if (options?.where) {
             result = result.filter((r) => matchesWhere(r, options.where));
@@ -2775,8 +2775,8 @@ describe('composite primary key guard', () => {
           }
           return { data: result, total: result.length };
         }),
-        create: mock(async (data: Record<string, unknown>) => ({ ...data })),
-        update: mock(
+        create: vi.fn(async (data: Record<string, unknown>) => ({ ...data })),
+        update: vi.fn(
           async (
             id: string | Record<string, string>,
             data: Record<string, unknown>,
@@ -2787,7 +2787,7 @@ describe('composite primary key guard', () => {
             return { ...row, ...data };
           },
         ),
-        delete: mock(
+        delete: vi.fn(
           async (
             id: string | Record<string, string>,
             options?: { where?: Record<string, unknown> },

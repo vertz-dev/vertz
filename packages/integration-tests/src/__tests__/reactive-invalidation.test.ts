@@ -10,7 +10,7 @@
  *
  * Uses public package imports only (@vertz/server).
  */
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { createPublicKey, generateKeyPairSync } from 'node:crypto';
 import type { AccessEvent, ResourceRef } from '@vertz/server';
 import {

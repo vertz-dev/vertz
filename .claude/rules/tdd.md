@@ -6,9 +6,9 @@ All framework development follows strict Test-Driven Development.
 
 1. **Red** — Write exactly ONE failing test (`it()` block) that describes a single behavior
 2. **Green** — Write the MINIMAL code to make that one test pass. **Green means ALL of:**
-   - Tests pass (`vtz test`)
-   - Typecheck passes (`vtz run typecheck` on changed packages)
-   - Lint/format passes (`vtzx oxlint --fix <files> && vtzx oxfmt <files>`)
+   - Tests pass (`pnpm --filter <pkg> test`, or `pnpm --filter <pkg> exec vitest run <file>` for one file)
+   - Typecheck passes (`pnpm turbo run typecheck --filter <pkg>` on changed packages)
+   - Lint/format passes (`pnpm exec oxlint --fix <files> && pnpm exec oxfmt <files>`)
    - If any of these fail, you are NOT green. Fix before proceeding.
 3. **Refactor** — Clean up while keeping all checks green
 4. **Repeat** — Go back to step 1 with the next behavior
@@ -46,11 +46,11 @@ Every phase with generic type parameters MUST include:
 
 Positive type tests are NOT valid RED tests — loose signatures already accept them. Write negative tests first.
 
-After GREEN, run `vtz run typecheck` — `@ts-expect-error` only verifies interface signatures, not implementation body types.
+After GREEN, run `pnpm turbo run typecheck --filter <pkg>` — `@ts-expect-error` only verifies interface signatures, not implementation body types.
 
 ## Code Coverage
 
-- **Target: 95%+ line coverage for every source file (aim for 100%).** Run `vtz test --coverage` to verify.
+- **Target: 95%+ line coverage for every source file (aim for 100%).** Run `pnpm --filter <pkg> exec vitest run --coverage` to verify.
 - Before pushing, check that all changed source files meet the 95% threshold.
 - If a file drops below 95%, add tests for uncovered branches before merging.
 - Coverage is measured per-file, not per-package — no file gets a free pass because the aggregate is high.
@@ -60,4 +60,4 @@ After GREEN, run `vtz run typecheck` — `@ts-expect-error` only verifies interf
 - Never skip linting rules — fix the code, not the rule
 - Never skip type checking — no `@ts-ignore`, no `as any`
 - Never skip tests — no `.skip`, no commenting out
-- Never skip pre-commit hooks — no `--no-verify`, no `--force`
+- Never skip git hooks (lefthook `pre-push`) — no `--no-verify`, no `--force`

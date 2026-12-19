@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { CodegenEntityModule, CodegenIR, GeneratorConfig } from '../../types';
 import { EntitySchemaManifestGenerator } from '../entity-schema-manifest-generator';
 

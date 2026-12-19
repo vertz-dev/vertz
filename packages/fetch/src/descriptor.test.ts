@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { FetchNetworkError, ok } from '@vertz/errors';
 import {
   createDescriptor,
@@ -13,14 +13,14 @@ import type { FetchResponse, OptimisticHandler } from './types';
 
 describe('createDescriptor', () => {
   it('produces correct key from method + path', () => {
-    const fetchFn = mock() as unknown as () => Promise<FetchResponse<string>>;
+    const fetchFn = vi.fn() as unknown as () => Promise<FetchResponse<string>>;
     const descriptor = createDescriptor('GET', '/tasks', fetchFn);
 
     expect(descriptor._key).toBe('GET:/tasks');
   });
 
   it('produces sorted deterministic key with query params', () => {
-    const fetchFn = mock() as unknown as () => Promise<FetchResponse<string>>;
+    const fetchFn = vi.fn() as unknown as () => Promise<FetchResponse<string>>;
     const descriptor = createDescriptor('GET', '/tasks', fetchFn, {
       status: 'active',
       page: 1,
@@ -30,7 +30,7 @@ describe('createDescriptor', () => {
   });
 
   it('excludes null and undefined query values from key', () => {
-    const fetchFn = mock() as unknown as () => Promise<FetchResponse<string>>;
+    const fetchFn = vi.fn() as unknown as () => Promise<FetchResponse<string>>;
     const descriptor = createDescriptor('GET', '/tasks', fetchFn, {
       page: 1,
       filter: undefined,
@@ -41,7 +41,7 @@ describe('createDescriptor', () => {
   });
 
   it('produces key without query string when query is empty after filtering', () => {
-    const fetchFn = mock() as unknown as () => Promise<FetchResponse<string>>;
+    const fetchFn = vi.fn() as unknown as () => Promise<FetchResponse<string>>;
     const descriptor = createDescriptor('GET', '/tasks', fetchFn, {
       filter: undefined,
     });
@@ -50,9 +50,11 @@ describe('createDescriptor', () => {
   });
 
   it('await descriptor resolves to Ok<T> on success', async () => {
-    const fetchFn = mock().mockResolvedValue(
-      ok({ data: { id: 1, title: 'Test' }, status: 200, headers: new Headers() }),
-    );
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(
+        ok({ data: { id: 1, title: 'Test' }, status: 200, headers: new Headers() }),
+      );
     const descriptor = createDescriptor('GET', '/tasks/1', fetchFn);
 
     const result = await descriptor;
@@ -62,7 +64,7 @@ describe('createDescriptor', () => {
 
   it('await descriptor resolves to Err<FetchError> on error result', async () => {
     const error = new FetchNetworkError('Network failure');
-    const fetchFn = mock().mockResolvedValue({ ok: false, error });
+    const fetchFn = vi.fn().mockResolvedValue({ ok: false, error });
     const descriptor = createDescriptor('GET', '/tasks/1', fetchFn);
 
     const result = await descriptor;
@@ -75,12 +77,12 @@ describe('createDescriptor', () => {
   });
 
   it('Promise.all works with multiple descriptors', async () => {
-    const fetchFn1 = mock().mockResolvedValue(
-      ok({ data: 'result-1', status: 200, headers: new Headers() }),
-    );
-    const fetchFn2 = mock().mockResolvedValue(
-      ok({ data: 'result-2', status: 200, headers: new Headers() }),
-    );
+    const fetchFn1 = vi
+      .fn()
+      .mockResolvedValue(ok({ data: 'result-1', status: 200, headers: new Headers() }));
+    const fetchFn2 = vi
+      .fn()
+      .mockResolvedValue(ok({ data: 'result-2', status: 200, headers: new Headers() }));
 
     const d1 = createDescriptor('GET', '/a', fetchFn1);
     const d2 = createDescriptor('GET', '/b', fetchFn2);
@@ -93,7 +95,7 @@ describe('createDescriptor', () => {
   });
 
   it('includes entity metadata when provided', () => {
-    const fetchFn = mock() as unknown as () => Promise<FetchResponse<string>>;
+    const fetchFn = vi.fn() as unknown as () => Promise<FetchResponse<string>>;
     const descriptor = createDescriptor('GET', '/todos/1', fetchFn, undefined, {
       entityType: 'todos',
       kind: 'get',
@@ -104,16 +106,16 @@ describe('createDescriptor', () => {
   });
 
   it('omits entity metadata when not provided', () => {
-    const fetchFn = mock() as unknown as () => Promise<FetchResponse<string>>;
+    const fetchFn = vi.fn() as unknown as () => Promise<FetchResponse<string>>;
     const descriptor = createDescriptor('GET', '/tasks', fetchFn);
 
     expect(descriptor._entity).toBeUndefined();
   });
 
   it('204 DELETE resolves to Ok<undefined>', async () => {
-    const fetchFn = mock().mockResolvedValue(
-      ok({ data: undefined, status: 204, headers: new Headers() }),
-    );
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(ok({ data: undefined, status: 204, headers: new Headers() }));
     const descriptor = createDescriptor<void>('DELETE', '/tasks/1', fetchFn);
 
     const result = await descriptor;
@@ -123,7 +125,7 @@ describe('createDescriptor', () => {
 
 describe('isQueryDescriptor', () => {
   it('returns true for descriptors', () => {
-    const fetchFn = mock() as unknown as () => Promise<FetchResponse<string>>;
+    const fetchFn = vi.fn() as unknown as () => Promise<FetchResponse<string>>;
     const descriptor = createDescriptor('GET', '/tasks', fetchFn);
 
     expect(isQueryDescriptor(descriptor)).toBe(true);
@@ -148,9 +150,9 @@ describe('isQueryDescriptor', () => {
 
 describe('createMutationDescriptor', () => {
   it('creates a MutationDescriptor with correct tag and key', () => {
-    const fetchFn = mock().mockResolvedValue(
-      ok({ data: { id: '1' }, status: 200, headers: new Headers() }),
-    );
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(ok({ data: { id: '1' }, status: 200, headers: new Headers() }));
     const descriptor = createMutationDescriptor('PATCH', '/todos/1', fetchFn, {
       entityType: 'todos',
       kind: 'update',
@@ -165,9 +167,11 @@ describe('createMutationDescriptor', () => {
   });
 
   it('await resolves to Ok<T> on success', async () => {
-    const fetchFn = mock().mockResolvedValue(
-      ok({ data: { id: '1', completed: true }, status: 200, headers: new Headers() }),
-    );
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(
+        ok({ data: { id: '1', completed: true }, status: 200, headers: new Headers() }),
+      );
     const descriptor = createMutationDescriptor('PATCH', '/todos/1', fetchFn, {
       entityType: 'todos',
       kind: 'update',
@@ -182,7 +186,7 @@ describe('createMutationDescriptor', () => {
 
   it('calls handler.apply before fetch and handler.commit on success', async () => {
     const callOrder: string[] = [];
-    const fetchFn = mock(() => {
+    const fetchFn = vi.fn(() => {
       callOrder.push('fetch');
       return Promise.resolve(
         ok({ data: { id: '1', completed: true }, status: 200, headers: new Headers() }),
@@ -215,13 +219,13 @@ describe('createMutationDescriptor', () => {
 
   it('calls rollback on fetch error result', async () => {
     const error = new FetchNetworkError('Network failure');
-    const rollbackCalled = mock();
-    const fetchFn = mock().mockResolvedValue({ ok: false, error });
+    const rollbackCalled = vi.fn();
+    const fetchFn = vi.fn().mockResolvedValue({ ok: false, error });
     const handler: OptimisticHandler = {
       apply() {
         return rollbackCalled;
       },
-      commit: mock(),
+      commit: vi.fn(),
     };
 
     const descriptor = createMutationDescriptor(
@@ -241,13 +245,13 @@ describe('createMutationDescriptor', () => {
 
   it('calls rollback and re-throws when fetch rejects without onRejected', async () => {
     const fetchError = new Error('Connection refused');
-    const rollbackCalled = mock();
-    const fetchFn = mock().mockRejectedValue(fetchError);
+    const rollbackCalled = vi.fn();
+    const fetchFn = vi.fn().mockRejectedValue(fetchError);
     const handler: OptimisticHandler = {
       apply() {
         return rollbackCalled;
       },
-      commit: mock(),
+      commit: vi.fn(),
     };
 
     const descriptor = createMutationDescriptor(
@@ -272,13 +276,13 @@ describe('createMutationDescriptor', () => {
 
   it('calls rollback and delegates to onRejected when fetch rejects with handler', async () => {
     const fetchError = new Error('Connection refused');
-    const rollbackCalled = mock();
-    const fetchFn = mock().mockRejectedValue(fetchError);
+    const rollbackCalled = vi.fn();
+    const fetchFn = vi.fn().mockRejectedValue(fetchError);
     const handler: OptimisticHandler = {
       apply() {
         return rollbackCalled;
       },
-      commit: mock(),
+      commit: vi.fn(),
     };
 
     const descriptor = createMutationDescriptor(
@@ -301,13 +305,13 @@ describe('createMutationDescriptor', () => {
 
   it('re-throws when fetch rejects and .then() called without onRejected', async () => {
     const fetchError = new Error('Connection refused');
-    const rollbackCalled = mock();
-    const fetchFn = mock().mockRejectedValue(fetchError);
+    const rollbackCalled = vi.fn();
+    const fetchFn = vi.fn().mockRejectedValue(fetchError);
     const handler: OptimisticHandler = {
       apply() {
         return rollbackCalled;
       },
-      commit: mock(),
+      commit: vi.fn(),
     };
 
     const descriptor = createMutationDescriptor(
@@ -333,9 +337,9 @@ describe('createMutationDescriptor', () => {
 
 describe('isMutationDescriptor', () => {
   it('returns true for MutationDescriptor', () => {
-    const fetchFn = mock().mockResolvedValue(
-      ok({ data: { id: '1' }, status: 200, headers: new Headers() }),
-    );
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(ok({ data: { id: '1' }, status: 200, headers: new Headers() }));
     const descriptor = createMutationDescriptor('PATCH', '/todos/1', fetchFn, {
       entityType: 'todos',
       kind: 'update',
@@ -346,7 +350,7 @@ describe('isMutationDescriptor', () => {
   });
 
   it('returns false for QueryDescriptor', () => {
-    const fetchFn = mock() as unknown as () => Promise<FetchResponse<string>>;
+    const fetchFn = vi.fn() as unknown as () => Promise<FetchResponse<string>>;
     const descriptor = createDescriptor('GET', '/tasks', fetchFn);
 
     expect(isMutationDescriptor(descriptor)).toBe(false);
@@ -391,7 +395,7 @@ describe('createStreamDescriptor', () => {
   });
 
   it('cache key matches createDescriptor for the same method/path/args', () => {
-    const fetchFn = mock() as unknown as () => Promise<FetchResponse<string>>;
+    const fetchFn = vi.fn() as unknown as () => Promise<FetchResponse<string>>;
     const queryDesc = createDescriptor('GET', '/events', fetchFn, { topic: 'deploys' });
     const streamDesc = createStreamDescriptor('GET', '/events', async function* () {}, {
       topic: 'deploys',
@@ -439,7 +443,7 @@ describe('isStreamDescriptor', () => {
   });
 
   it('returns false for QueryDescriptor', () => {
-    const fetchFn = mock() as unknown as () => Promise<FetchResponse<string>>;
+    const fetchFn = vi.fn() as unknown as () => Promise<FetchResponse<string>>;
     const desc = createDescriptor('GET', '/tasks', fetchFn);
     expect(isStreamDescriptor(desc)).toBe(false);
   });

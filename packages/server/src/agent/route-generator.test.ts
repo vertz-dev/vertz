@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { NotFoundException } from '@vertz/core';
 import { rules } from '../auth/rules';
 import { generateAgentRoutes } from './route-generator';
@@ -43,7 +43,7 @@ function makeCtx(overrides: Record<string, unknown> = {}): Record<string, unknow
   };
 }
 
-const okRunner: AgentRunnerFn = mock(async () => ({
+const okRunner: AgentRunnerFn = vi.fn(async () => ({
   status: 'complete',
   response: 'Done.',
 }));
@@ -70,7 +70,7 @@ describe('generateAgentRoutes()', () => {
     describe('When the route handler is called', () => {
       it('Then calls the runner and returns the result as JSON', async () => {
         const agent = makeAgent({ access: { invoke: rules.authenticated() } });
-        const runner: AgentRunnerFn = mock(async () => ({
+        const runner: AgentRunnerFn = vi.fn(async () => ({
           status: 'complete',
           response: 'The answer is 42.',
         }));
@@ -292,7 +292,7 @@ describe('generateAgentRoutes()', () => {
     describe('When an unauthenticated user invokes it', () => {
       it('Then allows access and calls the runner', async () => {
         const agent = makeAgent({ access: { invoke: rules.public } });
-        const runner: AgentRunnerFn = mock(async () => ({
+        const runner: AgentRunnerFn = vi.fn(async () => ({
           status: 'complete',
           response: 'Public agent response',
         }));
@@ -316,7 +316,7 @@ describe('generateAgentRoutes()', () => {
       it('Then passes sessionId to the runner as part of options bag', async () => {
         const agent = makeAgent({ access: { invoke: rules.public } });
         let capturedOptions: { message: string; sessionId?: string } | undefined;
-        const runner: AgentRunnerFn = mock(async (_name, opts) => {
+        const runner: AgentRunnerFn = vi.fn(async (_name, opts) => {
           capturedOptions = opts;
           return { status: 'complete', response: 'ok', sessionId: 'sess_abc' };
         });
@@ -338,7 +338,7 @@ describe('generateAgentRoutes()', () => {
     describe('When the route handler returns the result', () => {
       it('Then includes sessionId in the response body', async () => {
         const agent = makeAgent({ access: { invoke: rules.public } });
-        const runner: AgentRunnerFn = mock(async () => ({
+        const runner: AgentRunnerFn = vi.fn(async () => ({
           status: 'complete',
           response: 'ok',
           sessionId: 'sess_new-123',

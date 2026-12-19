@@ -1,8 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBunAdapter } from '../bun-adapter';
-
-// This test requires the Bun runtime — skip when running under vtz
-const hasBun = typeof globalThis.Bun !== 'undefined';
 
 // Types for Bun.serve
 type BunServeOptions = {
@@ -17,37 +14,30 @@ type BunServer = {
   stop: (closeActiveConnections?: boolean) => void;
 };
 
-// Mock the global Bun.serve that the adapter depends on
-const mockStop = mock<(closeActiveConnections?: boolean) => void>(() => {});
+// The adapter calls the global Bun.serve; tests run on Node, so a fake Bun global stands in.
+const mockStop = vi.fn<(closeActiveConnections?: boolean) => void>(() => {});
 const mockServer: BunServer = {
   port: 0,
   hostname: '',
   stop: mockStop,
 };
-const mockServe = mock<(options: BunServeOptions) => BunServer>(() => mockServer);
-
-// Save original so we can restore after tests (only when Bun is available)
-const originalServe = hasBun ? Bun.serve : undefined;
+const mockServe = vi.fn<(options: BunServeOptions) => BunServer>(() => mockServer);
 
 beforeEach(() => {
-  if (!hasBun) return;
-  // Override Bun.serve with our mock (Bun.serve is writable)
-  (Bun as Record<string, unknown>).serve = mockServe;
+  vi.stubGlobal('Bun', { serve: mockServe });
 });
 
 afterEach(() => {
-  if (!hasBun) return;
   mockServe.mockClear();
   mockStop.mockClear();
-  // Restore original Bun.serve
-  (Bun as Record<string, unknown>).serve = originalServe;
+  vi.unstubAllGlobals();
 });
 
-describe.skipIf(!hasBun)('createBunAdapter', () => {
+describe('createBunAdapter', () => {
   describe('listen', () => {
     it('passes the port and handler to Bun.serve', async () => {
       const adapter = createBunAdapter();
-      const handler = mock(() => new Response());
+      const handler = vi.fn(() => new Response());
 
       mockServer.port = 4000;
       mockServer.hostname = 'localhost';
@@ -62,7 +52,7 @@ describe.skipIf(!hasBun)('createBunAdapter', () => {
 
     it('passes hostname from options to Bun.serve', async () => {
       const adapter = createBunAdapter();
-      const handler = mock(() => new Response());
+      const handler = vi.fn(() => new Response());
 
       mockServer.port = 3000;
       mockServer.hostname = '0.0.0.0';
@@ -75,7 +65,7 @@ describe.skipIf(!hasBun)('createBunAdapter', () => {
 
     it('passes undefined hostname when no options are provided', async () => {
       const adapter = createBunAdapter();
-      const handler = mock(() => new Response());
+      const handler = vi.fn(() => new Response());
 
       mockServer.port = 3000;
       mockServer.hostname = 'localhost';
@@ -88,7 +78,7 @@ describe.skipIf(!hasBun)('createBunAdapter', () => {
 
     it('passes undefined hostname when options exist but hostname is omitted', async () => {
       const adapter = createBunAdapter();
-      const handler = mock(() => new Response());
+      const handler = vi.fn(() => new Response());
 
       mockServer.port = 3000;
       mockServer.hostname = 'localhost';
@@ -106,7 +96,7 @@ describe.skipIf(!hasBun)('createBunAdapter', () => {
       // non-default hostname ensures a broken implementation like `options?.hostname ?? '0.0.0.0'`
       // would fail this test.
       const adapter = createBunAdapter();
-      const handler = mock(() => new Response());
+      const handler = vi.fn(() => new Response());
 
       mockServer.port = 3000;
       mockServer.hostname = '192.168.1.100'; // server returns this even though no hostname option was provided
@@ -118,7 +108,7 @@ describe.skipIf(!hasBun)('createBunAdapter', () => {
 
     it('propagates errors thrown by Bun.serve to the caller', async () => {
       const adapter = createBunAdapter();
-      const handler = mock(() => new Response());
+      const handler = vi.fn(() => new Response());
 
       mockServe.mockImplementationOnce(() => {
         throw new Error('address already in use');
@@ -129,7 +119,7 @@ describe.skipIf(!hasBun)('createBunAdapter', () => {
 
     it('returns a ServerHandle whose close() stops the server with active connections closed', async () => {
       const adapter = createBunAdapter();
-      const handler = mock(() => new Response());
+      const handler = vi.fn(() => new Response());
 
       mockServer.port = 3000;
       mockServer.hostname = 'localhost';
@@ -146,7 +136,7 @@ describe.skipIf(!hasBun)('createBunAdapter', () => {
 
     it('reflects the actual port Bun.serve binds to (e.g. when Bun picks a different port)', async () => {
       const adapter = createBunAdapter();
-      const handler = mock(() => new Response());
+      const handler = vi.fn(() => new Response());
 
       // Simulate Bun picking a different port than requested (e.g. port 0 → random port)
       mockServer.port = 54321;

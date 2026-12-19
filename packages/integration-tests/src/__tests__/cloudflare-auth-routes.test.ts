@@ -7,7 +7,7 @@
  *
  * Uses public package imports only.
  */
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { generateKeyPairSync } from 'node:crypto';
 import { createHandler } from '@vertz/cloudflare';
 import { createDb, d } from '@vertz/db';

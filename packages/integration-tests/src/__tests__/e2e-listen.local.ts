@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from '@vertz/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type ServerHandle } from '@vertz/core';
 import { createRoutes } from '../app/create-app';
 import { authMiddleware } from '../app/middleware/auth';
@@ -13,7 +13,8 @@ beforeAll(async () => {
     authMiddleware,
   ]);
 
-  handle = await app.listen(0);
+  // An explicit IPv4 host: Node's default bind is `::`, which is not a usable URL host.
+  handle = await app.listen(0, { hostname: '127.0.0.1' });
   baseUrl = `http://${handle.hostname}:${handle.port}`;
 });
 

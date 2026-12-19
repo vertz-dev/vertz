@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryMFAStore } from '../mfa-store';
 
 describe('InMemoryMFAStore', () => {

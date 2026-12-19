@@ -20,11 +20,23 @@ import {
   migrateDeploy,
   migrateDev,
   migrateStatus,
-  push,
   reset,
 } from '@vertz/db';
 import { err, ok, type Result } from '@vertz/errors';
+import { type LeftoverColumn, type SkippedColumn, syncSchema } from '../dev-server/db-sync';
 import type { IntrospectContext } from './load-db-context';
+
+/**
+ * A command's error, keeping the database's own message (the `cause`), e.g.
+ * `Failed to apply migration: 0002_x.sql: no such table: nope`.
+ */
+function withCause(error: { message: string; cause?: unknown }): Error {
+  const { cause } = error;
+  if (!(cause instanceof Error) || error.message.includes(cause.message)) {
+    return new Error(error.message, cause === undefined ? undefined : { cause });
+  }
+  return new Error(`${error.message}: ${cause.message}`, { cause });
+}
 
 // ---------------------------------------------------------------------------
 // Shared context — assembled by loadDbContext() in cli.ts
@@ -56,14 +68,36 @@ export interface DbPushOptions {
   ctx: DbCommandContext;
 }
 
-export async function dbPushAction(options: DbPushOptions): Promise<Result<PushResult, Error>> {
+export interface DbPushResult extends PushResult {
+  /** Columns the database has but the schema no longer declares (push never drops them). */
+  leftovers: LeftoverColumn[];
+  /** New columns push did not add (SQLite cannot add them in place). */
+  skipped: SkippedColumn[];
+}
+
+/**
+ * Diff the schema against the live database, not against `migrations/_snapshot.json`: push
+ * writes no snapshot, and the app (`autoApply`) or `vertz dev` may have created tables the
+ * snapshot doesn't know. Like the `vertz dev` sync, it only adds tables and columns (and skips
+ * columns SQLite cannot add in place); drops, renames and type changes go through
+ * `vertz db migrate`.
+ */
+export async function dbPushAction(options: DbPushOptions): Promise<Result<DbPushResult, Error>> {
+  const { ctx } = options;
   try {
-    const data = await push({
-      queryFn: options.ctx.queryFn,
-      currentSnapshot: options.ctx.currentSnapshot,
-      previousSnapshot: options.ctx.previousSnapshot,
+    const { sql, additions, leftovers, skipped } = await syncSchema({
+      dialectName: ctx.dialect.name,
+      dialect: ctx.dialect,
+      currentSnapshot: ctx.currentSnapshot,
+      previousSnapshot: ctx.savedSnapshot,
+      queryFn: ctx.queryFn,
+      close: ctx.close,
     });
-    return ok(data);
+    // `table <name>` or `<table>.<column>`.
+    const tablesAffected = [
+      ...new Set(additions.map((a) => (a.startsWith('table ') ? a.slice(6) : a.split('.')[0]))),
+    ].filter((t): t is string => t !== undefined);
+    return ok({ sql, tablesAffected, leftovers, skipped });
   } catch (error) {
     return err(new Error(error instanceof Error ? error.message : String(error)));
   }
@@ -93,6 +127,7 @@ export async function dbMigrateAction(
       writeFile: options.ctx.writeFile,
       readFile: options.ctx.readFile,
       dryRun: options.dryRun,
+      dialect: options.ctx.dialect,
     });
     return ok(data);
   } catch (error) {
@@ -116,9 +151,10 @@ export async function dbDeployAction(
     queryFn: options.ctx.queryFn,
     migrationFiles: options.ctx.migrationFiles,
     dryRun: options.dryRun,
+    dialect: options.ctx.dialect,
   });
   if (!result.ok) {
-    return err(new Error(result.error.message));
+    return err(withCause(result.error));
   }
   return ok(result.data);
 }
@@ -142,7 +178,7 @@ export async function dbStatusAction(
     dialect: options.ctx.dialect,
   });
   if (!result.ok) {
-    return err(new Error(result.error.message));
+    return err(withCause(result.error));
   }
   return ok(result.data);
 }
@@ -162,7 +198,7 @@ export async function dbResetAction(options: DbResetOptions): Promise<Result<Res
     dialect: options.ctx.dialect,
   });
   if (!result.ok) {
-    return err(new Error(result.error.message));
+    return err(withCause(result.error));
   }
   return ok(result.data);
 }
@@ -184,7 +220,7 @@ export async function dbBaselineAction(
     dialect: options.ctx.dialect,
   });
   if (!result.ok) {
-    return err(new Error(result.error.message));
+    return err(withCause(result.error));
   }
   return ok(result.data);
 }

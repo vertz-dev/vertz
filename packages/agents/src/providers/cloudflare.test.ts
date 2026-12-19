@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock } from '@vertz/test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { s } from '@vertz/schema';
 import { tool } from '../tool';
 import { createCloudflareAdapter } from './cloudflare';
@@ -11,7 +11,7 @@ const originalFetch = globalThis.fetch;
 const originalEnv = { ...process.env };
 
 function mockFetch(response: unknown, status = 200) {
-  globalThis.fetch = mock(async () => new Response(JSON.stringify(response), { status }));
+  globalThis.fetch = vi.fn(async () => new Response(JSON.stringify(response), { status }));
 }
 
 afterEach(() => {
@@ -58,7 +58,7 @@ describe.skipIf(!process.env.CLOUDFLARE_ACCOUNT_ID)('createCloudflareAdapter()',
         expect(result.toolCalls).toEqual([]);
 
         // Verify the fetch call
-        const fetchMock = globalThis.fetch as ReturnType<typeof mock>;
+        const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
         expect(fetchMock).toHaveBeenCalledTimes(1);
 
         const [url, options] = fetchMock.mock.calls[0];
@@ -185,7 +185,7 @@ describe.skipIf(!process.env.CLOUDFLARE_ACCOUNT_ID)('createCloudflareAdapter()',
 
         await adapter.chat([{ role: 'user', content: 'Hi' }]);
 
-        const fetchMock = globalThis.fetch as ReturnType<typeof mock>;
+        const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
         const body = JSON.parse(fetchMock.mock.calls[0][1].body);
         expect(body.tools).toBeUndefined();
       });

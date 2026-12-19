@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock } from '@vertz/test';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { d } from '@vertz/db';
 import type { TenantLevel } from '@vertz/db';
 import { InMemoryClosureStore } from '../../auth/closure-store';
@@ -55,14 +55,14 @@ const tenantLevels: readonly TenantLevel[] = [
 
 function createStubDb() {
   return {
-    get: mock(async () => null),
-    list: mock(async () => ({ data: [], total: 0 })),
-    create: mock(async (data: Record<string, unknown>) => ({
+    get: vi.fn(async () => null),
+    list: vi.fn(async () => ({ data: [], total: 0 })),
+    create: vi.fn(async (data: Record<string, unknown>) => ({
       id: 'new-id',
       ...data,
     })),
-    update: mock(async () => ({})),
-    delete: mock(async () => null),
+    update: vi.fn(async () => ({})),
+    delete: vi.fn(async () => null),
   };
 }
 

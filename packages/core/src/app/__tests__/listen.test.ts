@@ -1,10 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ServerHandle } from '../../types/server-adapter';
 import { createApp } from '../app-builder';
 
-const hasBun = 'Bun' in globalThis;
-
-describe.skipIf(!hasBun)('app.listen', () => {
+describe('app.listen', () => {
   let handle: ServerHandle | undefined;
 
   afterEach(async () => {
@@ -85,10 +83,10 @@ describe.skipIf(!hasBun)('app.listen', () => {
   });
 
   describe('startup route log', () => {
-    let logSpy: ReturnType<typeof spyOn>;
+    let logSpy: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
-      logSpy = spyOn(console, 'log').mockImplementation(() => {});
+      logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     });
 
     afterEach(async () => {

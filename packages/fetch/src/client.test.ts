@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import {
   FetchError,
   FetchNetworkError,
@@ -20,7 +20,7 @@ describe('FetchClient', () => {
 
 describe('FetchClient.request', () => {
   it('makes a GET request to the correct URL', async () => {
-    const mockFetch = mock().mockResolvedValue(
+    const mockFetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ id: 1 }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -44,7 +44,7 @@ describe('FetchClient.request', () => {
   });
 
   it('sends JSON body with POST request', async () => {
-    const mockFetch = mock().mockResolvedValue(
+    const mockFetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ id: 1, name: 'Alice' }), {
         status: 201,
         headers: { 'Content-Type': 'application/json' },
@@ -71,7 +71,7 @@ describe('FetchClient.request', () => {
   });
 
   it('appends query parameters to the URL', async () => {
-    const mockFetch = mock().mockResolvedValue(
+    const mockFetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ items: [] }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -95,7 +95,7 @@ describe('FetchClient.request', () => {
   });
 
   it('returns FetchNotFoundError for 404 response', async () => {
-    const mockFetch = mock().mockImplementation(() =>
+    const mockFetch = vi.fn().mockImplementation(() =>
       Promise.resolve(
         new Response(JSON.stringify({ error: 'not_found' }), {
           status: 404,
@@ -119,7 +119,7 @@ describe('FetchClient.request', () => {
   });
 
   it('merges config headers with per-request headers', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -138,7 +138,7 @@ describe('FetchClient.request', () => {
   });
 
   it('applies bearer auth strategy with static token', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -153,8 +153,8 @@ describe('FetchClient.request', () => {
   });
 
   it('applies bearer auth with dynamic token function', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
-    const tokenFn = mock().mockResolvedValue('dynamic-token');
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    const tokenFn = vi.fn().mockResolvedValue('dynamic-token');
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -170,7 +170,7 @@ describe('FetchClient.request', () => {
   });
 
   it('applies basic auth strategy', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -186,7 +186,7 @@ describe('FetchClient.request', () => {
   });
 
   it('applies apiKey strategy to header', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -203,7 +203,7 @@ describe('FetchClient.request', () => {
   });
 
   it('applies apiKey strategy to query', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -219,7 +219,7 @@ describe('FetchClient.request', () => {
   });
 
   it('applies custom auth strategy', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -243,7 +243,7 @@ describe('FetchClient.request', () => {
 
   it('retries on 503 with exponential backoff', async () => {
     let callCount = 0;
-    const mockFetch = mock().mockImplementation(() => {
+    const mockFetch = vi.fn().mockImplementation(() => {
       callCount++;
       if (callCount < 3) {
         return Promise.resolve(
@@ -272,7 +272,7 @@ describe('FetchClient.request', () => {
   });
 
   it('throws after exhausting all retries', async () => {
-    const mockFetch = mock(() =>
+    const mockFetch = vi.fn(() =>
       Promise.resolve(
         new Response('Service Unavailable', { status: 503, statusText: 'Service Unavailable' }),
       ),
@@ -293,7 +293,7 @@ describe('FetchClient.request', () => {
   });
 
   it('does not retry non-retryable status codes', async () => {
-    const mockFetch = mock().mockImplementation(() =>
+    const mockFetch = vi.fn().mockImplementation(() =>
       Promise.resolve(
         new Response(JSON.stringify({ error: 'bad request' }), {
           status: 400,
@@ -319,7 +319,7 @@ describe('FetchClient.request', () => {
 
   it('uses custom backoff function', async () => {
     let callCount = 0;
-    const mockFetch = mock().mockImplementation(() => {
+    const mockFetch = vi.fn().mockImplementation(() => {
       callCount++;
       if (callCount < 2) {
         return Promise.resolve(
@@ -329,7 +329,7 @@ describe('FetchClient.request', () => {
       return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
     });
 
-    const customBackoff = mock().mockReturnValue(1);
+    const customBackoff = vi.fn().mockReturnValue(1);
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -347,11 +347,11 @@ describe('FetchClient.request', () => {
 describe('FetchClient hooks', () => {
   it('calls beforeRequest hook before making the request', async () => {
     const callOrder: string[] = [];
-    const mockFetch = mock(() => {
+    const mockFetch = vi.fn(() => {
       callOrder.push('fetch');
       return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
     });
-    const beforeRequest = mock(() => {
+    const beforeRequest = vi.fn(() => {
       callOrder.push('beforeRequest');
     });
 
@@ -370,8 +370,8 @@ describe('FetchClient hooks', () => {
   });
 
   it('calls afterResponse hook after successful response', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
-    const afterResponse = mock();
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    const afterResponse = vi.fn();
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -387,10 +387,10 @@ describe('FetchClient hooks', () => {
   });
 
   it('calls onError hook when request fails', async () => {
-    const mockFetch = mock(() =>
+    const mockFetch = vi.fn(() =>
       Promise.resolve(new Response('Not Found', { status: 404, statusText: 'Not Found' })),
     );
-    const onError = mock();
+    const onError = vi.fn();
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -408,14 +408,14 @@ describe('FetchClient hooks', () => {
 
   it('calls beforeRetry hook before each retry attempt', async () => {
     let callCount = 0;
-    const mockFetch = mock().mockImplementation(() => {
+    const mockFetch = vi.fn().mockImplementation(() => {
       callCount++;
       if (callCount < 3) {
         return Promise.resolve(new Response('Error', { status: 500, statusText: 'Error' }));
       }
       return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
     });
-    const beforeRetry = mock();
+    const beforeRetry = vi.fn();
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -434,7 +434,7 @@ describe('FetchClient hooks', () => {
 
 describe('FetchClient timeout', () => {
   it('aborts request after configured timeout', async () => {
-    const mockFetch = mock().mockImplementation(
+    const mockFetch = vi.fn().mockImplementation(
       (request: Request) =>
         new Promise((_resolve, reject) => {
           const timer = setTimeout(() => reject(new Error('should not resolve')), 5000);
@@ -466,7 +466,7 @@ describe('FetchClient timeout', () => {
 
 describe('FetchClient edge cases', () => {
   it('skips null and undefined query values', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -485,7 +485,7 @@ describe('FetchClient edge cases', () => {
   });
 
   it('does not set Content-Type when body is not provided', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -499,8 +499,8 @@ describe('FetchClient edge cases', () => {
   });
 
   it('applies apiKey strategy with dynamic key function', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
-    const keyFn = mock().mockResolvedValue('dynamic-key');
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    const keyFn = vi.fn().mockResolvedValue('dynamic-key');
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -516,7 +516,7 @@ describe('FetchClient edge cases', () => {
   });
 
   it('applies multiple auth strategies in order', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -535,7 +535,7 @@ describe('FetchClient edge cases', () => {
   });
 
   it('handles non-JSON error responses gracefully', async () => {
-    const mockFetch = mock().mockImplementation(() =>
+    const mockFetch = vi.fn().mockImplementation(() =>
       Promise.resolve(
         new Response('Internal Server Error', {
           status: 500,
@@ -558,7 +558,7 @@ describe('FetchClient edge cases', () => {
   });
 
   it('works without baseURL when full URL is provided', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 }));
 
     const client = new FetchClient({ fetch: mockFetch });
 
@@ -569,7 +569,7 @@ describe('FetchClient edge cases', () => {
   });
 
   it('does not retry when retries is 0', async () => {
-    const mockFetch = mock(() =>
+    const mockFetch = vi.fn(() =>
       Promise.resolve(new Response('Error', { status: 500, statusText: 'Error' })),
     );
 
@@ -584,7 +584,7 @@ describe('FetchClient edge cases', () => {
   });
 
   it('passes response headers in the result', async () => {
-    const mockFetch = mock().mockResolvedValue(
+    const mockFetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({}), {
         status: 200,
         headers: { 'X-Request-Id': 'req-123', 'X-RateLimit-Remaining': '99' },
@@ -606,9 +606,9 @@ describe('FetchClient edge cases', () => {
 
 describe('FetchClient convenience methods', () => {
   it('get() delegates to request with GET method', async () => {
-    const mockFetch = mock().mockResolvedValue(
-      new Response(JSON.stringify({ users: [] }), { status: 200 }),
-    );
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ users: [] }), { status: 200 }));
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
       fetch: mockFetch,
@@ -624,9 +624,9 @@ describe('FetchClient convenience methods', () => {
   });
 
   it('post() sends body with POST method', async () => {
-    const mockFetch = mock().mockResolvedValue(
-      new Response(JSON.stringify({ id: 1 }), { status: 201 }),
-    );
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ id: 1 }), { status: 201 }));
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
       fetch: mockFetch,
@@ -643,9 +643,9 @@ describe('FetchClient convenience methods', () => {
   });
 
   it('patch() sends body with PATCH method', async () => {
-    const mockFetch = mock().mockResolvedValue(
-      new Response(JSON.stringify({ id: 1, name: 'Bob' }), { status: 200 }),
-    );
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ id: 1, name: 'Bob' }), { status: 200 }));
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
       fetch: mockFetch,
@@ -662,9 +662,9 @@ describe('FetchClient convenience methods', () => {
   });
 
   it('put() sends body with PUT method', async () => {
-    const mockFetch = mock().mockResolvedValue(
-      new Response(JSON.stringify({ id: 1 }), { status: 200 }),
-    );
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ id: 1 }), { status: 200 }));
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
       fetch: mockFetch,
@@ -681,9 +681,9 @@ describe('FetchClient convenience methods', () => {
   });
 
   it('delete() delegates to request with DELETE method', async () => {
-    const mockFetch = mock().mockResolvedValue(
-      new Response(JSON.stringify({ success: true }), { status: 200 }),
-    );
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200 }));
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
       fetch: mockFetch,
@@ -699,7 +699,7 @@ describe('FetchClient convenience methods', () => {
   });
 
   it('post() passes options like headers through', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify({}), { status: 201 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 201 }));
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
       fetch: mockFetch,
@@ -715,7 +715,7 @@ describe('FetchClient convenience methods', () => {
 
 describe('FetchClient network error handling', () => {
   it('should return FetchNetworkError when network fails', async () => {
-    const mockFetch = mock().mockRejectedValue(new Error('Network failure'));
+    const mockFetch = vi.fn().mockRejectedValue(new Error('Network failure'));
     const client = new FetchClient({ baseURL: 'http://localhost', fetch: mockFetch });
     const result = await client.get('/test');
     expect(result.ok).toBe(false);
@@ -725,9 +725,11 @@ describe('FetchClient network error handling', () => {
   });
 
   it('should parse serverCode from error response', async () => {
-    const mockFetch = mock().mockResolvedValue(
-      new Response(JSON.stringify({ error: { code: 'USER_NOT_FOUND' } }), { status: 404 }),
-    );
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ error: { code: 'USER_NOT_FOUND' } }), { status: 404 }),
+      );
     const client = new FetchClient({ baseURL: 'http://localhost', fetch: mockFetch });
     const result = await client.get('/test');
     expect(result.ok).toBe(false);
@@ -740,9 +742,9 @@ describe('FetchClient network error handling', () => {
 
 describe('FetchClient buildURL', () => {
   it('preserves base path when path starts with /', async () => {
-    const mockFetch = mock().mockResolvedValue(
-      new Response(JSON.stringify({ ok: true }), { status: 200 }),
-    );
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000/api',
@@ -756,9 +758,9 @@ describe('FetchClient buildURL', () => {
   });
 
   it('preserves base path when path has no leading /', async () => {
-    const mockFetch = mock().mockResolvedValue(
-      new Response(JSON.stringify({ ok: true }), { status: 200 }),
-    );
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000/api',
@@ -774,7 +776,7 @@ describe('FetchClient buildURL', () => {
 
 describe('FetchClient 204 No Content', () => {
   it('returns ok with undefined data for 204 response', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(null, { status: 204 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -790,7 +792,7 @@ describe('FetchClient 204 No Content', () => {
   });
 
   it('returns ok with undefined data for 205 response', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response(null, { status: 205 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(null, { status: 205 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -818,7 +820,7 @@ describe('FetchClient fetch binding', () => {
 
 describe('FetchClient parse and validation errors', () => {
   it('should return ParseError for invalid JSON', async () => {
-    const mockFetch = mock().mockResolvedValue(new Response('not json', { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response('not json', { status: 200 }));
     const client = new FetchClient({ baseURL: 'http://localhost', fetch: mockFetch });
     const result = await client.get('/test');
     expect(result.ok).toBe(false);
@@ -835,7 +837,9 @@ describe('FetchClient parse and validation errors', () => {
         details: [{ path: 'email', message: 'Invalid email' }],
       },
     };
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify(body), { status: 422 }));
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify(body), { status: 422 }));
     const client = new FetchClient({ baseURL: 'http://localhost', fetch: mockFetch });
     const result = await client.get('/test');
     expect(result.ok).toBe(false);
@@ -858,7 +862,9 @@ describe('FetchClient parse and validation errors', () => {
         ],
       },
     };
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify(body), { status: 422 }));
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify(body), { status: 422 }));
     const client = new FetchClient({ baseURL: 'http://localhost', fetch: mockFetch });
     const result = await client.get('/test');
     expect(result.ok).toBe(false);
@@ -880,9 +886,11 @@ describe('FetchClient parse and validation errors', () => {
         details: [],
       },
     };
-    const mockFetch = mock().mockResolvedValue(
-      new Response(JSON.stringify(body), { status: 422, statusText: 'Unprocessable Entity' }),
-    );
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify(body), { status: 422, statusText: 'Unprocessable Entity' }),
+      );
     const client = new FetchClient({ baseURL: 'http://localhost', fetch: mockFetch });
     const result = await client.get('/test');
     expect(result.ok).toBe(false);
@@ -906,7 +914,9 @@ describe('FetchClient parse and validation errors', () => {
         ],
       },
     };
-    const mockFetch = mock().mockResolvedValue(new Response(JSON.stringify(body), { status: 422 }));
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify(body), { status: 422 }));
     const client = new FetchClient({ baseURL: 'http://localhost', fetch: mockFetch });
     const result = await client.get('/test');
     expect(result.ok).toBe(false);
@@ -923,9 +933,9 @@ describe('FetchClient parse and validation errors', () => {
 
 describe('FetchClient credentials', () => {
   it('passes credentials to fetch for relative URL requests', async () => {
-    const mockFetch = mock().mockResolvedValue(
-      new Response(JSON.stringify({ id: 1 }), { status: 200 }),
-    );
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ id: 1 }), { status: 200 }));
 
     const client = new FetchClient({
       baseURL: '/api',
@@ -940,9 +950,9 @@ describe('FetchClient credentials', () => {
   });
 
   it('passes credentials to fetch for absolute URL requests', async () => {
-    const mockFetch = mock().mockResolvedValue(
-      new Response(JSON.stringify({ id: 1 }), { status: 200 }),
-    );
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ id: 1 }), { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -957,9 +967,9 @@ describe('FetchClient credentials', () => {
   });
 
   it('does not set credentials when not configured', async () => {
-    const mockFetch = mock().mockResolvedValue(
-      new Response(JSON.stringify({ id: 1 }), { status: 200 }),
-    );
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ id: 1 }), { status: 200 }));
 
     const client = new FetchClient({
       baseURL: '/api',
@@ -975,7 +985,7 @@ describe('FetchClient credentials', () => {
 
 describe('FetchClient relative URL handling', () => {
   it('passes relative URL string to fetch instead of Request object', async () => {
-    const mockFetch = mock().mockResolvedValue(
+    const mockFetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ id: 1 }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -994,7 +1004,7 @@ describe('FetchClient relative URL handling', () => {
   });
 
   it('passes serialized body string (not ReadableStream) for POST with relative URL', async () => {
-    const mockFetch = mock().mockResolvedValue(
+    const mockFetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ id: 1, title: 'Test' }), {
         status: 201,
         headers: { 'Content-Type': 'application/json' },
@@ -1013,7 +1023,7 @@ describe('FetchClient relative URL handling', () => {
   });
 
   it('passes Request object for absolute URL (not decomposed)', async () => {
-    const mockFetch = mock().mockResolvedValue(
+    const mockFetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ id: 1 }), {
         status: 201,
         headers: { 'Content-Type': 'application/json' },
@@ -1034,7 +1044,7 @@ describe('FetchClient relative URL handling', () => {
   });
 
   it('sends correct Content-Type header for POST with relative URL', async () => {
-    const mockFetch = mock().mockResolvedValue(
+    const mockFetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ id: 1 }), {
         status: 201,
         headers: { 'Content-Type': 'application/json' },
@@ -1050,7 +1060,7 @@ describe('FetchClient relative URL handling', () => {
   });
 
   it('omits body for GET with relative URL', async () => {
-    const mockFetch = mock().mockResolvedValue(
+    const mockFetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify([]), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },

@@ -3,7 +3,7 @@
  * evaluation as the CRUD routes.
  */
 
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { d } from '@vertz/db';
 import { s } from '@vertz/schema';
 import { InMemoryClosureStore } from '../../auth/closure-store';

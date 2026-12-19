@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { CodegenAuthOperation, CodegenIR } from '../../types';
 import { AuthSdkGenerator } from '../auth-sdk-generator';
 

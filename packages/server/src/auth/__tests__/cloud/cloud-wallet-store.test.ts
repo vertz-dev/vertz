@@ -1,29 +1,26 @@
-import { afterEach, beforeEach, describe, expect, it } from '@vertz/test';
-import type { Server } from 'bun';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { type MockServer, serveMock } from '../test-mock-server';
 import { CloudWalletStore } from '../../cloud/cloud-wallet-store';
 
 // ============================================================================
 // Mock cloud server
 // ============================================================================
 
-let mockServer: Server | null = null;
+let mockServer: MockServer | null = null;
 let lastRequest: { method: string; url: string; body: unknown; headers: Headers } | null = null;
 let mockResponse: { status: number; body: unknown } = { status: 200, body: {} };
 
-function startMockServer(): number {
-  mockServer = Bun.serve({
-    port: 0,
-    fetch: async (req) => {
-      const url = new URL(req.url);
-      const body = req.method !== 'GET' ? await req.json() : null;
-      lastRequest = { method: req.method, url: url.pathname, body, headers: req.headers };
-      return new Response(JSON.stringify(mockResponse.body), {
-        status: mockResponse.status,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    },
+async function startMockServer(): Promise<string> {
+  mockServer = await serveMock(async (req) => {
+    const url = new URL(req.url);
+    const body = req.method !== 'GET' ? await req.json() : null;
+    lastRequest = { method: req.method, url: url.pathname, body, headers: req.headers };
+    return new Response(JSON.stringify(mockResponse.body), {
+      status: mockResponse.status,
+      headers: { 'Content-Type': 'application/json' },
+    });
   });
-  return mockServer.port;
+  return mockServer.url;
 }
 
 beforeEach(() => {
@@ -31,9 +28,9 @@ beforeEach(() => {
   mockResponse = { status: 200, body: {} };
 });
 
-afterEach(() => {
+afterEach(async () => {
   if (mockServer) {
-    mockServer.stop(true);
+    await mockServer.stop();
     mockServer = null;
   }
 });
@@ -46,7 +43,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
   describe('Given a CloudWalletStore connected to the cloud API', () => {
     describe('When calling getConsumption()', () => {
       it('Then calls POST /api/v1/wallet/check with correct payload', async () => {
-        const port = startMockServer();
+        const baseUrl = await startMockServer();
         mockResponse = {
           status: 200,
           body: { allowed: true, consumed: 47, max: 100, remaining: 53 },
@@ -54,7 +51,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
 
         const store = new CloudWalletStore({
           apiKey: 'vtz_live_test123',
-          baseUrl: `http://localhost:${port}`,
+          baseUrl,
         });
 
         const periodStart = new Date('2026-03-01T00:00:00Z');
@@ -81,7 +78,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
       });
 
       it('Then includes the API key in Authorization header', async () => {
-        const port = startMockServer();
+        const baseUrl = await startMockServer();
         mockResponse = {
           status: 200,
           body: { allowed: true, consumed: 0, max: 100, remaining: 100 },
@@ -89,7 +86,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
 
         const store = new CloudWalletStore({
           apiKey: 'vtz_live_secret',
-          baseUrl: `http://localhost:${port}`,
+          baseUrl,
         });
 
         await store.getConsumption(
@@ -106,7 +103,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
 
     describe('When calling consume()', () => {
       it('Then calls POST /api/v1/wallet/consume and returns ConsumeResult', async () => {
-        const port = startMockServer();
+        const baseUrl = await startMockServer();
         mockResponse = {
           status: 200,
           body: { consumed: true, newCount: 48, max: 100, remaining: 52 },
@@ -114,7 +111,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
 
         const store = new CloudWalletStore({
           apiKey: 'vtz_live_test123',
-          baseUrl: `http://localhost:${port}`,
+          baseUrl,
         });
 
         const periodStart = new Date('2026-03-01T00:00:00Z');
@@ -149,7 +146,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
       });
 
       it('Then returns failure when cloud reports limit reached', async () => {
-        const port = startMockServer();
+        const baseUrl = await startMockServer();
         mockResponse = {
           status: 200,
           body: {
@@ -163,7 +160,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
 
         const store = new CloudWalletStore({
           apiKey: 'vtz_live_test123',
-          baseUrl: `http://localhost:${port}`,
+          baseUrl,
         });
 
         const result = await store.consume(
@@ -187,12 +184,12 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
 
     describe('When calling unconsume()', () => {
       it('Then calls POST /api/v1/wallet/unconsume', async () => {
-        const port = startMockServer();
+        const baseUrl = await startMockServer();
         mockResponse = { status: 200, body: { success: true } };
 
         const store = new CloudWalletStore({
           apiKey: 'vtz_live_test123',
-          baseUrl: `http://localhost:${port}`,
+          baseUrl,
         });
 
         const periodStart = new Date('2026-03-01T00:00:00Z');
@@ -216,7 +213,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
   describe('Given a CloudWalletStore for getBatchConsumption', () => {
     describe('When calling getBatchConsumption()', () => {
       it('Then calls POST /api/v1/wallet/batch-check with correct payload', async () => {
-        const port = startMockServer();
+        const baseUrl = await startMockServer();
         mockResponse = {
           status: 200,
           body: { consumption: { 'prompt:create': 42, 'task:create': 7 } },
@@ -224,7 +221,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
 
         const store = new CloudWalletStore({
           apiKey: 'vtz_live_test123',
-          baseUrl: `http://localhost:${port}`,
+          baseUrl,
         });
 
         const periodStart = new Date('2026-03-01T00:00:00Z');
@@ -253,7 +250,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
       });
 
       it('Then returns an empty Map when no limit keys provided', async () => {
-        const port = startMockServer();
+        const baseUrl = await startMockServer();
         mockResponse = {
           status: 200,
           body: { consumption: {} },
@@ -261,7 +258,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
 
         const store = new CloudWalletStore({
           apiKey: 'vtz_live_test123',
-          baseUrl: `http://localhost:${port}`,
+          baseUrl,
         });
 
         const result = await store.getBatchConsumption(
@@ -280,7 +277,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
   describe('Given the cloud API returns an error', () => {
     describe('When calling any wallet method', () => {
       it('Then throws an error with the response details', async () => {
-        const port = startMockServer();
+        const baseUrl = await startMockServer();
         mockResponse = {
           status: 500,
           body: { error: 'Internal server error' },
@@ -288,7 +285,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
 
         const store = new CloudWalletStore({
           apiKey: 'vtz_live_test123',
-          baseUrl: `http://localhost:${port}`,
+          baseUrl,
         });
 
         await expect(
@@ -308,33 +305,26 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('Feature: CloudWalletStore', () 
     describe('When calling a wallet method', () => {
       it('Then throws a timeout error', async () => {
         // Slow server that takes 5 seconds
-        const slowServer = Bun.serve({
-          port: 0,
-          fetch: async () => {
-            await new Promise((resolve) => setTimeout(resolve, 5000));
-            return new Response('{}');
-          },
+        mockServer = await serveMock(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 5000));
+          return new Response('{}');
         });
 
         const store = new CloudWalletStore({
           apiKey: 'vtz_live_test123',
-          baseUrl: `http://localhost:${slowServer.port}`,
+          baseUrl: mockServer.url,
           timeoutMs: 100, // 100ms timeout for test speed
         });
 
-        try {
-          await expect(
-            store.getConsumption(
-              'tenant',
-              'tenant_abc',
-              'prompt:create',
-              new Date('2026-03-01'),
-              new Date('2026-04-01'),
-            ),
-          ).rejects.toThrow();
-        } finally {
-          slowServer.stop(true);
-        }
+        await expect(
+          store.getConsumption(
+            'tenant',
+            'tenant_abc',
+            'prompt:create',
+            new Date('2026-03-01'),
+            new Date('2026-04-01'),
+          ),
+        ).rejects.toThrow();
       });
     });
   });

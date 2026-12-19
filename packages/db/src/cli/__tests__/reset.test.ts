@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { unwrap } from '@vertz/errors';
 import { defaultSqliteDialect } from '../../dialect';
 import type { MigrationFile, MigrationQueryFn } from '../../migration';
@@ -12,7 +12,7 @@ describe('reset', () => {
     ];
 
     const executedSql: string[] = [];
-    const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+    const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
       executedSql.push(sql);
       // Return tables for the introspection query
       if (sql.includes('sqlite_master')) {
@@ -45,7 +45,7 @@ describe('reset', () => {
       { name: '0001_init.sql', sql: 'CREATE TABLE a (id int);', timestamp: 1 },
     ];
 
-    const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+    const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
       // No tables exist
       if (sql.includes('sqlite_master')) {
         return { rows: [], rowCount: 0 };
@@ -70,7 +70,7 @@ describe('reset', () => {
       { name: '0001_init.sql', sql: 'CREATE TABLE a (id int);', timestamp: 1 },
     ];
 
-    const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+    const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
       // Return internal tables alongside user tables
       if (sql.includes('sqlite_master')) {
         return {
@@ -99,7 +99,7 @@ describe('reset', () => {
     ];
 
     const executedSql: string[] = [];
-    const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+    const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
       executedSql.push(sql);
       if (sql.includes('pg_tables')) {
         return {
@@ -123,7 +123,7 @@ describe('reset', () => {
 
   describe('error handling', () => {
     it('returns error when listing tables fails', async () => {
-      const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+      const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
         if (sql.includes('sqlite_master') || sql.includes('pg_tables')) {
           throw new Error('connection refused');
         }
@@ -143,7 +143,7 @@ describe('reset', () => {
     });
 
     it('returns error when dropping a table fails', async () => {
-      const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+      const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
         if (sql.includes('sqlite_master')) {
           return { rows: [{ name: 'locked_table' }], rowCount: 1 };
         }
@@ -166,7 +166,7 @@ describe('reset', () => {
     });
 
     it('returns error when dropping history table fails', async () => {
-      const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+      const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
         if (sql.includes('sqlite_master')) {
           return { rows: [], rowCount: 0 };
         }
@@ -189,7 +189,7 @@ describe('reset', () => {
     });
 
     it('returns error when re-applying a migration fails', async () => {
-      const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+      const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
         if (sql.includes('sqlite_master')) return { rows: [], rowCount: 0 };
         if (sql.includes('DROP TABLE')) return { rows: [], rowCount: 0 };
         if (sql.includes('CREATE TABLE') && sql.includes('_vertz_migrations'))
@@ -209,7 +209,7 @@ describe('reset', () => {
     });
 
     it('returns error when creating history table fails after reset', async () => {
-      const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+      const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
         if (sql.includes('sqlite_master')) {
           return { rows: [], rowCount: 0 };
         }

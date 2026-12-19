@@ -1,6 +1,7 @@
-import { Database } from '@vertz/sqlite';
+import type BetterSqlite3 from 'better-sqlite3';
 import type { Message } from '../loop/react-loop';
 import type { AgentSession, AgentStore, ListSessionsFilter } from './types';
+import { SqliteDriverUnavailableError } from './errors';
 
 // ---------------------------------------------------------------------------
 // Schema
@@ -100,23 +101,43 @@ function rowToMessage(row: MessageRow): Message {
   };
 }
 
+function nodeRequire(id: string): unknown {
+  const { createRequire } = process.getBuiltinModule('node:module');
+  return createRequire(import.meta.url)(id);
+}
+
+/**
+ * Load better-sqlite3 (an optional peer dependency) on demand. A static import would make
+ * bundlers resolve it for every `@vertz/agents` consumer, including Cloudflare Workers.
+ * @internal — `requireFn` is replaceable for tests.
+ */
+export function loadBetterSqlite3(
+  requireFn: (id: string) => unknown = nodeRequire,
+): typeof BetterSqlite3 {
+  try {
+    return requireFn('better-sqlite3') as typeof BetterSqlite3;
+  } catch (error) {
+    throw new SqliteDriverUnavailableError(error);
+  }
+}
+
 /**
  * SQLite-backed store for agent sessions and messages.
- * Uses @vertz/sqlite for persistence. Supports both file-based and :memory: databases.
+ * Uses better-sqlite3 for persistence. Supports both file-based and :memory: databases.
  */
 export function sqliteStore(options: SqliteStoreOptions): AgentStore {
+  const Database = loadBetterSqlite3();
   const db = new Database(options.path);
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(SCHEMA);
 
   // Prepared statements
-  const loadSessionStmt = db.prepare<SessionRow, [string]>(
+  const loadSessionStmt = db.prepare<[string], SessionRow>(
     'SELECT * FROM agent_sessions WHERE id = ?',
   );
 
   const upsertSessionStmt = db.prepare<
-    void,
     [string, string, string | null, string | null, string, string, string]
   >(
     `INSERT INTO agent_sessions (id, agent_name, user_id, tenant_id, state, created_at, updated_at)
@@ -128,18 +149,17 @@ export function sqliteStore(options: SqliteStoreOptions): AgentStore {
        updated_at = excluded.updated_at`,
   );
 
-  const deleteSessionStmt = db.prepare<void, [string]>('DELETE FROM agent_sessions WHERE id = ?');
+  const deleteSessionStmt = db.prepare<[string]>('DELETE FROM agent_sessions WHERE id = ?');
 
-  const loadMessagesStmt = db.prepare<MessageRow, [string]>(
+  const loadMessagesStmt = db.prepare<[string], MessageRow>(
     'SELECT * FROM agent_messages WHERE session_id = ? ORDER BY seq ASC',
   );
 
-  const maxSeqStmt = db.prepare<{ max_seq: number | null }, [string]>(
+  const maxSeqStmt = db.prepare<[string], { max_seq: number | null }>(
     'SELECT MAX(seq) as max_seq FROM agent_messages WHERE session_id = ?',
   );
 
   const insertMessageStmt = db.prepare<
-    void,
     [
       string,
       number,
@@ -207,7 +227,7 @@ export function sqliteStore(options: SqliteStoreOptions): AgentStore {
     },
 
     async pruneMessages(sessionId, keepCount) {
-      const pruneStmt = db.prepare<void, [string, string, number]>(
+      const pruneStmt = db.prepare<[string, string, number]>(
         `DELETE FROM agent_messages
          WHERE session_id = ?
            AND seq NOT IN (
@@ -244,7 +264,7 @@ export function sqliteStore(options: SqliteStoreOptions): AgentStore {
         params.push(filter.limit);
       }
 
-      const rows = db.prepare<SessionRow, (string | number)[]>(query).all(...params);
+      const rows = db.prepare<(string | number)[], SessionRow>(query).all(...params);
       return rows.map(rowToSession);
     },
 

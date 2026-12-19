@@ -143,7 +143,7 @@ Based on the ticket/design, the reviewer should expect:
 - [ ] **Naming:** Follows project conventions **AND** names are clear/unambiguous (no `data`, `temp`, `helper`)
 - [ ] **Error handling:** Errors handled per project pattern **AND** all error paths return Result (no hidden throws)
 - [ ] **Documentation:** Public APIs have TSDoc **AND** examples are correct/tested (not outdated)
-- [ ] **Performance:** No obvious issues **AND** no O(n²) loops, unnecessary re-renders, or blocking operations
+- [ ] **Performance:** No obvious issues **AND** no O(n²) loops, unnecessary work, or blocking operations
 - [ ] **Security:** No secrets **AND** no SQL injection, XSS, command injection, or unsafe deserialization
 - [ ] **Design compliance:** Implementation matches design doc **approach** (not just outcome) **AND** doesn't take shortcuts
 - [ ] **Breaking changes:** Checked for unintended API breakage **AND** semver compliance
@@ -155,9 +155,9 @@ Based on the ticket/design, the reviewer should expect:
 
 Verify these gates passed in CI:
 
-- [ ] `vtz run typecheck` passed
-- [ ] `vtz run lint` passed
-- [ ] `vtz test` passed
+- [ ] `pnpm turbo run typecheck` passed
+- [ ] `pnpm exec oxlint packages/ && pnpm exec oxfmt --check packages/` passed
+- [ ] `pnpm turbo run test` passed
 - [ ] No unrelated files changed (check git diff)
 
 ---

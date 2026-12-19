@@ -38,3 +38,18 @@ export class MemoryStoreNotDurableError extends Error {
     this.name = 'MemoryStoreNotDurableError';
   }
 }
+
+/** Thrown when `sqliteStore()` cannot load its optional peer dependency, better-sqlite3. */
+export class SqliteDriverUnavailableError extends Error {
+  readonly code = 'SQLITE_DRIVER_UNAVAILABLE' as const;
+
+  constructor(cause: unknown) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    super(
+      `sqliteStore() could not load better-sqlite3: ${message}\n\n` +
+        'sqliteStore() needs the better-sqlite3 package: npm install better-sqlite3',
+      { cause },
+    );
+    this.name = 'SqliteDriverUnavailableError';
+  }
+}

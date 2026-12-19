@@ -7,7 +7,7 @@ End-to-end tests verify your whole stack — your frontend talking to the Vertz 
 
 <Note>
   This page covers **browser-based E2E tests** with Playwright. For unit and integration tests, see
-  the [Test Runner](/guides/testing-unit) guide. For type-safe server tests without a browser, see
+  the [Unit Testing](/guides/testing-unit) guide. For type-safe server tests without a browser, see
   [Server Testing](/guides/testing-server).
 </Note>
 
@@ -16,8 +16,8 @@ End-to-end tests verify your whole stack — your frontend talking to the Vertz 
 Install Playwright and its browser binaries:
 
 ```bash
-vtz add -d @playwright/test
-vtzx playwright install chromium
+npm install -D @playwright/test
+npx playwright install chromium
 ```
 
 ## Playwright configuration
@@ -43,7 +43,7 @@ export default defineConfig({
 
   // Playwright starts your dev server automatically
   webServer: {
-    command: 'vtz dev',
+    command: 'npm run dev',
     url: 'http://localhost:3000',
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,
@@ -61,13 +61,8 @@ For E2E tests, use a **file-based SQLite** database. Each dev server run creates
 
 ```ts
 // src/api/db.ts
-import { Database } from 'vertz:sqlite';
 import { createDb } from '@vertz/db';
 import { authModels } from '@vertz/server';
-
-const sqlite = new Database('./data/app.db');
-sqlite.exec('PRAGMA journal_mode=WAL');
-sqlite.exec('PRAGMA foreign_keys=ON');
 
 export const db = createDb({
   models: {
@@ -75,7 +70,8 @@ export const db = createDb({
     // ... your app models
   },
   dialect: 'sqlite',
-  d1: createBunD1(sqlite), // D1-compatible wrapper
+  path: './data/app.db', // opened through better-sqlite3 (npm install better-sqlite3)
+  migrations: { autoApply: true },
 });
 ```
 
@@ -106,7 +102,7 @@ export async function seedDatabase() {
 To reset the database between test runs, delete the file and restart:
 
 ```bash
-rm -f ./data/app.db && vtz dev
+rm -f ./data/app.db && npm run dev
 ```
 
 ## Authenticating test users
@@ -331,9 +327,9 @@ Add scripts to your `package.json`:
 ```
 
 ```bash
-vtz run e2e              # Run all E2E tests (headless)
-vtz run e2e:headed       # Run with browser visible (for debugging)
-vtz run e2e -- --ui      # Open Playwright's interactive UI
+npm run e2e              # Run all E2E tests (headless)
+npm run e2e:headed       # Run with browser visible (for debugging)
+npm run e2e -- --ui      # Open Playwright's interactive UI
 ```
 
 In CI, tests run headless with a single worker for stability. The `webServer` config ensures the dev server starts fresh.
@@ -341,8 +337,8 @@ In CI, tests run headless with a single worker for stability. The `webServer` co
 ## Next steps
 
 <CardGroup cols={2}>
-  <Card title="Test Runner" icon="play" href="/guides/testing-unit">
-    Built-in test runner with Vitest-compatible API, watch mode, and coverage.
+  <Card title="Unit Testing" icon="play" href="/guides/testing-unit">
+    Vitest setup, SQLite test databases, and coverage.
   </Card>
   <Card title="Server Testing" icon="flask-vial" href="/guides/testing-server">
     Type-safe test client for entity CRUD, service actions, and raw HTTP requests.

@@ -1,4 +1,4 @@
-import { describe, it } from '@vertz/test';
+import { describe, it } from 'vitest';
 import { d, type DbExpr } from '@vertz/db';
 import { createEntityContext } from '../context';
 import type { EntityOperations } from '../entity-operations';

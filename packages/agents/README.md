@@ -15,7 +15,7 @@ Declarative AI agent framework for Vertz — define agents, tools, and workflows
 ## Installation
 
 ```bash
-vtz add @vertz/agents
+npm install @vertz/agents
 ```
 
 ## Quick Start

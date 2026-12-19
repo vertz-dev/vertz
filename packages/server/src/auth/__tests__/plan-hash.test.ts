@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { computePlanHash } from '../plan-hash';
 
 describe('Feature: Plan version hash computation', () => {

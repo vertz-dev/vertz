@@ -1,5 +1,5 @@
-import { Database } from '@vertz/sqlite';
-import { afterEach, beforeEach, describe, expect, it } from '@vertz/test';
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, d } from '@vertz/db';
 import { s as schema } from '@vertz/schema';
 import { createServer, type ServerInstance } from '../../create-server';
@@ -114,8 +114,8 @@ function createSqliteDb() {
   };
 }
 
-function createTasksTable(rawDb: Database) {
-  rawDb.run(`
+function createTasksTable(rawDb: Database.Database) {
+  rawDb.exec(`
     CREATE TABLE IF NOT EXISTS tasks (
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
@@ -124,8 +124,8 @@ function createTasksTable(rawDb: Database) {
   `);
 }
 
-function createPagesTable(rawDb: Database) {
-  rawDb.run(`
+function createPagesTable(rawDb: Database.Database) {
+  rawDb.exec(`
     CREATE TABLE IF NOT EXISTS pages (
       tenant_id TEXT NOT NULL,
       slug TEXT NOT NULL,
@@ -133,13 +133,13 @@ function createPagesTable(rawDb: Database) {
       PRIMARY KEY (tenant_id, slug)
     )
   `);
-  rawDb.run(`INSERT INTO pages (tenant_id, slug, body) VALUES ('tenant-a', 'home', 'A home')`);
-  rawDb.run(`INSERT INTO pages (tenant_id, slug, body) VALUES ('tenant-b', 'secret', 'B only')`);
+  rawDb.exec(`INSERT INTO pages (tenant_id, slug, body) VALUES ('tenant-a', 'home', 'A home')`);
+  rawDb.exec(`INSERT INTO pages (tenant_id, slug, body) VALUES ('tenant-b', 'secret', 'B only')`);
 }
 
-function seedTasks(rawDb: Database) {
-  rawDb.run(`INSERT INTO tasks (id, title, tenant_id) VALUES ('1', 'Task A', 'tenant-a')`);
-  rawDb.run(`INSERT INTO tasks (id, title, tenant_id) VALUES ('2', 'Task B', 'tenant-b')`);
+function seedTasks(rawDb: Database.Database) {
+  rawDb.exec(`INSERT INTO tasks (id, title, tenant_id) VALUES ('1', 'Task A', 'tenant-a')`);
+  rawDb.exec(`INSERT INTO tasks (id, title, tenant_id) VALUES ('2', 'Task B', 'tenant-b')`);
 }
 
 // ---------------------------------------------------------------------------
@@ -200,7 +200,7 @@ function getCookies(res: Response): string {
 
 describe('createServer auto-wires auth session into entity context', () => {
   let server: ServerInstance;
-  let rawDb: Database;
+  let rawDb: Database.Database;
 
   beforeEach(async () => {
     const sqlite = createSqliteDb();
@@ -414,7 +414,7 @@ describe('createServer auto-wires auth session into entity context', () => {
         );
 
         expect(res.status).toBe(204);
-        expect(rawDb.prepare(`SELECT 1 FROM pages WHERE slug = 'home'`).get()).toBeNull();
+        expect(rawDb.prepare(`SELECT 1 FROM pages WHERE slug = 'home'`).get()).toBeUndefined();
       });
     });
 

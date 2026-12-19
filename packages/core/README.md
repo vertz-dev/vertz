@@ -598,10 +598,8 @@ interface CorsConfig {
 
 ## Examples
 
-See the [examples/](./examples) directory for complete working examples:
-
-- **[basic-api](./examples/basic-api)** — Simple REST API with CRUD operations
-- (More examples coming soon)
+See [`examples/contacts-api`](../../examples/contacts-api) in the repository for a complete
+app: entities, a SQLite database, `vertz dev`/`build`/`start` and a generated client SDK.
 
 ## Advanced Topics
 

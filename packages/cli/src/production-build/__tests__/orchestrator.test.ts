@@ -8,16 +8,7 @@
  * - Manifest generation
  */
 
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  type MockFunction,
-  vi,
-  mock,
-} from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, type Mock as MockFunction, vi } from 'vitest';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BuildOrchestrator, createBuildOrchestrator } from '../orchestrator';
@@ -29,17 +20,17 @@ import type { BuildConfig, BuildManifest } from '../types';
 // drops to `undefined`, but `mock(() => Promise.resolve(x))` retains its impl).
 vi.mock('@vertz/compiler', () => {
   return {
-    createCompiler: mock(() => ({
-      analyze: mock(async () => ({
+    createCompiler: vi.fn(() => ({
+      analyze: vi.fn(async () => ({
         modules: [{ name: 'test', services: [], routes: [], schemas: [] }],
         routes: [],
         schemas: [],
         env: { variables: [] },
         middlewares: [],
       })),
-      validate: mock(async () => []),
-      compile: mock(async () => ({ success: true, diagnostics: [] })),
-      getConfig: mock(() => ({
+      validate: vi.fn(async () => []),
+      compile: vi.fn(async () => ({ success: true, diagnostics: [] })),
+      getConfig: vi.fn(() => ({
         strict: false,
         forceGenerate: false,
         compiler: {
@@ -60,26 +51,26 @@ vi.mock('@vertz/compiler', () => {
         },
       })),
     })),
-    Compiler: mock(),
+    Compiler: vi.fn(),
     OpenAPIGenerator: class {
-      generate = mock(async () => undefined);
+      generate = vi.fn(async () => undefined);
     },
   };
 });
 
 vi.mock('@vertz/codegen', () => ({
-  createCodegenPipeline: mock(() => ({
-    validate: mock(() => []),
-    generate: mock(async () => ({
+  createCodegenPipeline: vi.fn(() => ({
+    validate: vi.fn(() => []),
+    generate: vi.fn(async () => ({
       files: [{ path: 'test.ts', content: 'export type Test = string;' }],
       fileCount: 1,
       generators: ['typescript'],
       incremental: { written: ['test.ts'], skipped: [], removed: [] },
     })),
-    resolveOutputDir: mock(() => '.vertz/generated'),
-    resolveConfig: mock((config) => config),
+    resolveOutputDir: vi.fn(() => '.vertz/generated'),
+    resolveConfig: vi.fn((config) => config),
   })),
-  generate: mock(async () => ({
+  generate: vi.fn(async () => ({
     files: [{ path: 'test.ts', content: 'export type Test = string;' }],
     fileCount: 1,
     generators: ['typescript'],
@@ -88,7 +79,7 @@ vi.mock('@vertz/codegen', () => ({
 
 // Mock esbuild — factory impl so default behavior survives restoreAllMocks.
 vi.mock('esbuild', () => ({
-  build: mock(async () => ({
+  build: vi.fn(async () => ({
     errors: [],
     warnings: [],
     metafile: {
@@ -117,6 +108,9 @@ describe('BuildOrchestrator', () => {
   };
 
   beforeEach(async () => {
+    // vi.restoreAllMocks() only restores vi.spyOn spies; the module-level vi.mock() mocks
+    // keep their call history across tests unless it is cleared here.
+    vi.clearAllMocks();
     // Get the mocked esbuild module and reset its implementation
     const esbuild = await import('esbuild');
     const mockBuild = esbuild.build as Mock;
@@ -333,7 +327,7 @@ describe('BuildOrchestrator', () => {
 
       await orchestrator.build();
 
-      expect(mockBuild).toHaveBeenCalled();
+      expect(mockBuild).toHaveBeenCalledTimes(1);
       const buildOptions = mockBuild.mock.calls[0][0];
       expect(buildOptions.external).toContain('vertz');
     });
@@ -461,8 +455,8 @@ describe('BuildOrchestrator', () => {
           return originalImpl ? originalImpl(...args) : mockCreate.mock.results[0]?.value;
         }
         return {
-          analyze: mock().mockResolvedValue({ modules: [] }),
-          validate: mock().mockResolvedValue([
+          analyze: vi.fn().mockResolvedValue({ modules: [] }),
+          validate: vi.fn().mockResolvedValue([
             {
               severity: 'error',
               message: 'Type mismatch',

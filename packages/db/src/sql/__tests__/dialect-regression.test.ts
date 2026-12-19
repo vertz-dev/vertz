@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { defaultPostgresDialect } from '../../dialect';
 import { buildDelete } from '../delete';
 import { buildInsert } from '../insert';

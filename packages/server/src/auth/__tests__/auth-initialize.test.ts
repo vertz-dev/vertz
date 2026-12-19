@@ -1,5 +1,5 @@
-import { Database } from '@vertz/sqlite';
-import { afterEach, describe, expect, it } from '@vertz/test';
+import Database from 'better-sqlite3';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { D1Database } from '@vertz/db';
 import { createDb } from '@vertz/db';
 import { authModels } from '../auth-models';
@@ -23,6 +23,12 @@ describe('initializeAuthTables', () => {
           },
           async all() {
             try {
+              // D1's all() also runs statements that return no rows (DDL);
+              // better-sqlite3's all() throws on those, so run them instead.
+              if (!stmt.reader) {
+                stmt.run();
+                return { results: [], success: true };
+              }
               const results = stmt.all() as Record<string, unknown>[];
               return { results, success: true };
             } catch {

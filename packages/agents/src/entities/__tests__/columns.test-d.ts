@@ -1,4 +1,4 @@
-import { describe, it } from '@vertz/test';
+import { describe, it } from 'vitest';
 import type { InferColumnType } from '@vertz/db';
 import { agentSessionColumns, agentMessageColumns } from '../columns';
 

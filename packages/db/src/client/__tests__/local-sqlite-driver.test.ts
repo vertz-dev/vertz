@@ -1,9 +1,13 @@
-import { afterEach, describe, expect, it } from '@vertz/test';
+import { afterEach, describe, expect, it } from 'vitest';
 import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TableSchemaRegistry } from '../sqlite-driver';
-import { createLocalSqliteDriver, resolveLocalSqliteDatabase } from '../sqlite-driver';
+import {
+  createLocalSqliteDriver,
+  resolveLocalSqliteDatabase,
+  sqliteMigrationQueryFn,
+} from '../sqlite-driver';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -135,6 +139,148 @@ describe('createLocalSqliteDriver', () => {
     });
   });
 
+  describe('Given SQL with $N placeholders (what sql`` and the auth stores emit)', () => {
+    describe('When executing and querying with positional params', () => {
+      it('Then binds $1, $2 to the params in order', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+        await driver.execute('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL)');
+
+        await driver.execute('INSERT INTO items (id, name) VALUES ($1, $2)', [1, 'first']);
+        const rows = await driver.query<{ id: number; name: string }>(
+          'SELECT id, name FROM items WHERE id = $1',
+          [1],
+        );
+
+        expect(rows).toEqual([{ id: 1, name: 'first' }]);
+        await driver.close();
+      });
+
+      it('Then binds repeated and out-of-order $N by number, not by position', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        const rows = await driver.query<{ b: string; a: string; again: string }>(
+          'SELECT $2 AS b, $1 AS a, $1 AS again',
+          ['one', 'two'],
+        );
+
+        expect(rows).toEqual([{ b: 'two', a: 'one', again: 'one' }]);
+        await driver.close();
+      });
+
+      it('Then a "$1" inside a string literal is not treated as a placeholder', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        const rows = await driver.query<{ literal: string; value: string }>(
+          "SELECT '$1' AS literal, ? AS value",
+          ['bound'],
+        );
+
+        expect(rows).toEqual([{ literal: '$1', value: 'bound' }]);
+        await driver.close();
+      });
+
+      it.each([
+        { kind: 'backtick', alias: '`col$1`' },
+        { kind: 'bracket', alias: '[col$1]' },
+      ])('Then a "$1" inside a $kind-quoted identifier is not a placeholder', async ({ alias }) => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        const rows = await driver.query<Record<string, string>>(`SELECT ? AS ${alias}`, ['bound']);
+
+        expect(rows).toEqual([{ col$1: 'bound' }]);
+        await driver.close();
+      });
+    });
+
+    describe('When more params are passed than the $N placeholders use', () => {
+      it('Then rejects like positional binding does', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        await expect(driver.query('SELECT $1 AS a', ['one', 'two'])).rejects.toThrow(
+          /Too many parameter values/,
+        );
+        await driver.close();
+      });
+    });
+  });
+
+  describe('Given a statement that returns no rows', () => {
+    describe('When running it through query()', () => {
+      it('Then returns [] and applies the statement', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        const created = await driver.query('CREATE TABLE items (id INTEGER PRIMARY KEY)');
+        const inserted = await driver.query('INSERT INTO items (id) VALUES ($1)', [7]);
+        const rows = await driver.query<{ id: number }>('SELECT id FROM items');
+
+        expect(created).toEqual([]);
+        expect(inserted).toEqual([]);
+        expect(rows).toEqual([{ id: 7 }]);
+        await driver.close();
+      });
+    });
+  });
+
+  describe('Given SQL with several statements and no params (a migration file)', () => {
+    describe('When running it through query()', () => {
+      it('Then rejects and points to exec(), running none of the statements', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        await expect(driver.query('CREATE TABLE a (id INTEGER);\n\nSELECT 1;')).rejects.toThrow(
+          /one statement.*exec\(\)/s,
+        );
+        const tables = await driver.query("SELECT name FROM sqlite_master WHERE type = 'table'");
+
+        expect(tables).toEqual([]);
+        await driver.close();
+      });
+    });
+
+    describe('When running it through exec()', () => {
+      it('Then runs every statement', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        await driver.exec('CREATE TABLE a (id INTEGER);\n\nCREATE TABLE b (id INTEGER);');
+        const tables = await driver.query<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+        );
+
+        expect(tables).toEqual([{ name: 'a' }, { name: 'b' }]);
+        await driver.close();
+      });
+    });
+
+    describe('When a script that opened a transaction fails part-way', () => {
+      it('Then rolls the transaction back and leaves the foreign_keys setting alone', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+        await driver.exec('PRAGMA foreign_keys = OFF');
+
+        await expect(
+          driver.exec(
+            'BEGIN;\nCREATE TABLE a (id INTEGER);\nINSERT INTO missing VALUES (1);\nCOMMIT;',
+          ),
+        ).rejects.toThrow(/no such table: missing/);
+
+        expect(await driver.query("SELECT name FROM sqlite_master WHERE name = 'a'")).toEqual([]);
+        expect(await driver.query('PRAGMA foreign_keys')).toEqual([{ foreign_keys: 0 }]);
+        // No transaction left open, or this fails with "cannot start a transaction within a transaction".
+        await driver.exec('BEGIN; COMMIT;');
+        await driver.close();
+      });
+    });
+
+    describe('When the statements come with params', () => {
+      it('Then rejects instead of running them unbound', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        await expect(
+          driver.query('CREATE TABLE a (id INTEGER); INSERT INTO a (id) VALUES (?);', [1]),
+        ).rejects.toThrow(/more than one statement/);
+        await driver.close();
+      });
+    });
+  });
+
   describe('Given a driver without table schema', () => {
     describe('When querying', () => {
       it('Then returns raw values without conversion', async () => {
@@ -161,24 +307,21 @@ describe('createLocalSqliteDriver', () => {
 // ---------------------------------------------------------------------------
 
 describe('resolveLocalSqliteDatabase', () => {
-  describe('Given both @vertz/sqlite and better-sqlite3 are unavailable', () => {
+  describe('Given better-sqlite3 is unavailable', () => {
     describe('When resolving the database', () => {
-      it('Then throws an error mentioning both backends and the db path', async () => {
-        const bunError = new Error('@vertz/sqlite not available');
-        const betterError = new Error('Could not locate the bindings file');
-
+      it('Then throws an error naming better-sqlite3 and how to install it', async () => {
         const failingImport = (_mod: string) => {
-          throw _mod === '@vertz/sqlite' ? bunError : betterError;
+          throw new Error('Could not locate the bindings file');
         };
 
         await expect(resolveLocalSqliteDatabase(':memory:', failingImport)).rejects.toThrow(
           /Failed to initialize SQLite/,
         );
         await expect(resolveLocalSqliteDatabase(':memory:', failingImport)).rejects.toThrow(
-          /@vertz\/sqlite/,
+          /Could not locate the bindings file/,
         );
         await expect(resolveLocalSqliteDatabase(':memory:', failingImport)).rejects.toThrow(
-          /better-sqlite3/,
+          /npm install better-sqlite3/,
         );
       });
 
@@ -194,39 +337,67 @@ describe('resolveLocalSqliteDatabase', () => {
     });
   });
 
-  describe('Given @vertz/sqlite succeeds', () => {
+  describe('Given better-sqlite3 is available', () => {
     describe('When resolving the database', () => {
-      it('Then returns the database from @vertz/sqlite', async () => {
+      it('Then loads only better-sqlite3 and returns its database', async () => {
         const mockDb = { prepare: () => {}, exec: () => {}, close: () => {} };
         function MockDatabase() {
           return mockDb;
         }
+        const requested: string[] = [];
         const mockImport = (mod: string) => {
-          if (mod === '@vertz/sqlite') return { Database: MockDatabase };
-          throw new Error('should not reach better-sqlite3');
-        };
-
-        const db = await resolveLocalSqliteDatabase(':memory:', mockImport);
-        expect(db).toBe(mockDb);
-      });
-    });
-  });
-
-  describe('Given @vertz/sqlite fails but better-sqlite3 succeeds', () => {
-    describe('When resolving the database', () => {
-      it('Then returns the database from better-sqlite3', async () => {
-        const mockDb = { prepare: () => {}, exec: () => {}, close: () => {} };
-        function MockDatabase() {
-          return mockDb;
-        }
-        const mockImport = (mod: string) => {
-          if (mod === '@vertz/sqlite') throw new Error('not available');
+          requested.push(mod);
           return { default: MockDatabase };
         };
 
         const db = await resolveLocalSqliteDatabase(':memory:', mockImport);
         expect(db).toBe(mockDb);
+        expect(requested).toEqual(['better-sqlite3']);
       });
+
+      it('Then accepts a module that is the constructor itself (CJS interop)', async () => {
+        const mockDb = { prepare: () => {}, exec: () => {}, close: () => {} };
+        function MockDatabase() {
+          return mockDb;
+        }
+
+        const db = await resolveLocalSqliteDatabase(':memory:', () => MockDatabase);
+        expect(db).toBe(mockDb);
+      });
+    });
+  });
+});
+
+describe('sqliteMigrationQueryFn', () => {
+  describe('Given a migration file with several statements', () => {
+    it('Then runs every statement and returns no rows', async () => {
+      const driver = await createLocalSqliteDriver(':memory:');
+      const queryFn = sqliteMigrationQueryFn(driver);
+
+      const result = await queryFn(
+        "CREATE TABLE a (id INTEGER);\n-- a; comment\nCREATE TABLE b (note TEXT DEFAULT 'x;y');",
+        [],
+      );
+      const tables = await queryFn(
+        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+        [],
+      );
+
+      expect(result).toEqual({ rows: [], rowCount: 0 });
+      expect(tables).toEqual({ rows: [{ name: 'a' }, { name: 'b' }], rowCount: 2 });
+      await driver.close();
+    });
+  });
+
+  describe('Given a single statement with params and a trailing semicolon', () => {
+    it('Then binds the params and returns the rows', async () => {
+      const driver = await createLocalSqliteDriver(':memory:');
+      const queryFn = sqliteMigrationQueryFn(driver);
+
+      const result = await queryFn('SELECT $1 AS name;', ['0001_init.sql']);
+
+      expect(result).toEqual({ rows: [{ name: '0001_init.sql' }], rowCount: 1 });
+      await driver.close();
     });
   });
 });

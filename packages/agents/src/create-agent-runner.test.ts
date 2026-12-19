@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { s } from '@vertz/schema';
 import { agent } from './agent';
 import { createAgentRunner } from './create-agent-runner';
@@ -86,7 +86,7 @@ describe('createAgentRunner()', () => {
   describe('Given a createAdapter factory instead of a shared LLM', () => {
     describe('When the runner is called', () => {
       it('Then creates an adapter with model config and tools', async () => {
-        const factoryFn = mock(() => mockLLM('Adapter created.'));
+        const factoryFn = vi.fn(() => mockLLM('Adapter created.'));
         const runner = createAgentRunner([testAgent], { createAdapter: factoryFn });
 
         const result = await runner('test-agent', { message: 'Hi' }, makeCtx());

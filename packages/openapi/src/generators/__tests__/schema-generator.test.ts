@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { ParsedResource, ParsedSchema } from '../../parser/types';
 import { jsonSchemaToZod } from '../json-schema-to-zod';
 import { generateSchemas } from '../schema-generator';

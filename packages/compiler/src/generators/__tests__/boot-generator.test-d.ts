@@ -1,4 +1,4 @@
-import { describe, it } from '@vertz/test';
+import { describe, it } from 'vitest';
 import type { Generator } from '../base-generator';
 import type { BootGenerator, BootManifest, BootModuleEntry } from '../boot-generator';
 

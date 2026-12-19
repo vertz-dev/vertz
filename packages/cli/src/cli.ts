@@ -18,6 +18,8 @@ import {
   dbStatusAction,
 } from './commands/db';
 import { devAction } from './commands/dev';
+import { describeSkipped } from './dev-server/db-sync';
+import type { EnvFileSet } from './dev-server/dev-env';
 import { generateAction } from './commands/generate';
 import { loadDbContext, loadIntrospectContext } from './commands/load-db-context';
 import { previewAction } from './commands/preview';
@@ -85,21 +87,28 @@ export function createCLI(): Command {
       }
     });
 
-  // Unified dev command - Phase 1 implementation
   program
     .command('dev')
-    .description('Start development server with hot reload (unified pipeline)')
-    .option('-p, --port <port>', 'Server port', '3000')
+    .description(
+      'Start the development server: on Node it restarts on file changes, on Cloudflare it runs wrangler dev; codegen reruns on every change',
+    )
+    .option('-p, --port <port>', 'Server port (default: PORT env or 3000)')
     .option('--host <host>', 'Server host', 'localhost')
-    .option('--open', 'Open browser on start')
-    .option('--no-typecheck', 'Disable background type checking')
+    .option(
+      '-t, --target <target>',
+      'node or cloudflare (default: cloudflare when a wrangler config exists, else node)',
+    )
+    .option(
+      '--inspect [address]',
+      'Run the server process under the Node inspector ([host:]port, default 127.0.0.1:9229)',
+    )
     .option('-v, --verbose', 'Verbose output')
     .action(async (opts) => {
       const result = await devAction({
-        port: parseInt(opts.port, 10),
+        port: opts.port !== undefined ? Number(opts.port) : undefined,
         host: opts.host,
-        open: opts.open,
-        typecheck: opts.typecheck !== false && !opts.noTypecheck,
+        target: opts.target,
+        inspect: opts.inspect,
         verbose: opts.verbose,
       });
       if (!result.ok) {
@@ -291,15 +300,30 @@ export function createCLI(): Command {
     .option('--format <format>', 'Output format (table, json)', 'table');
 
   // Database commands
-  const dbCommand = program.command('db').description('Database management commands');
+  const dbCommand = program
+    .command('db')
+    .description('Database management commands')
+    .addHelpText(
+      'after',
+      `
+Environment files: vertz.config.ts is evaluated with the project's .env files applied
+(a variable set in the shell always wins; later files override earlier ones):
+  migrate, push, reset, pull   .env, .env.development, .env.local, .env.development.local
+  deploy, status, baseline     .env, .env.local (never .env.development*)`,
+    );
 
-  /** Run a db action with proper error handling and connection cleanup. */
+  /**
+   * Run a db action with proper error handling and connection cleanup. `env`: the .env files
+   * `vertz.config.ts` is evaluated with (`development` for the development-database commands,
+   * `base` = `.env` + `.env.local` for deploy/status/baseline; the shell always wins).
+   */
   async function withDbContext<T>(
+    env: EnvFileSet,
     fn: (ctx: DbCommandContext) => Promise<{ ok: true; data: T } | { ok: false; error: Error }>,
   ): Promise<T> {
     let ctx: DbCommandContext;
     try {
-      ctx = await loadDbContext();
+      ctx = await loadDbContext({ env });
     } catch (error) {
       console.error(
         `Configuration error: ${error instanceof Error ? error.message : String(error)}`,
@@ -328,7 +352,7 @@ export function createCLI(): Command {
     .option('-n, --name <name>', 'Migration name')
     .option('--dry-run', 'Preview SQL without writing or applying')
     .action(async (opts) => {
-      const result = await withDbContext((ctx) =>
+      const result = await withDbContext('development', (ctx) =>
         dbMigrateAction({
           ctx,
           name: opts.name ?? undefined,
@@ -341,26 +365,38 @@ export function createCLI(): Command {
       } else {
         console.log(`Migration applied: ${result.migrationFile}`);
       }
+      for (const warning of result.warnings ?? []) console.warn(`Warning: ${warning}`);
     });
 
   dbCommand
     .command('push')
-    .description('Push schema changes directly (no migration file)')
+    .description(
+      'Add the tables and columns the database lacks (no migration file; never drops anything)',
+    )
     .action(async () => {
-      const result = await withDbContext((ctx) => dbPushAction({ ctx }));
+      const result = await withDbContext('development', (ctx) => dbPushAction({ ctx }));
       if (result.tablesAffected.length === 0) {
         console.log('No changes to push.');
       } else {
         console.log(`Pushed changes to: ${result.tablesAffected.join(', ')}`);
       }
+      for (const { table, column } of result.leftovers) {
+        console.warn(
+          `${table}.${column} is no longer in the schema; db push never drops columns. ` +
+            'Use `vertz db migrate` to drop or rename it.',
+        );
+      }
+      for (const skipped of result.skipped) {
+        console.warn(describeSkipped(skipped, 'db push'));
+      }
     });
 
   dbCommand
     .command('deploy')
-    .description('Apply pending migration files (production)')
+    .description('Apply pending migration files (production; reads .env and .env.local only)')
     .option('--dry-run', 'Preview SQL without applying')
     .action(async (opts) => {
-      const data = await withDbContext((ctx) =>
+      const data = await withDbContext('base', (ctx) =>
         dbDeployAction({ ctx, dryRun: opts.dryRun ?? false }),
       );
       if (data.applied.length === 0) {
@@ -369,13 +405,16 @@ export function createCLI(): Command {
         const prefix = data.dryRun ? '[dry-run] Would apply' : 'Applied';
         console.log(`${prefix}: ${data.applied.join(', ')}`);
       }
+      for (const migration of data.migrations ?? []) {
+        for (const warning of migration.warnings ?? []) console.warn(`Warning: ${warning}`);
+      }
     });
 
   dbCommand
     .command('status')
-    .description('Show migration status and drift report')
+    .description('Show migration status and drift report (reads .env and .env.local only)')
     .action(async () => {
-      const data = await withDbContext((ctx) => dbStatusAction({ ctx }));
+      const data = await withDbContext('base', (ctx) => dbStatusAction({ ctx }));
       console.log(`Applied: ${data.applied.length}`);
       console.log(`Pending: ${data.pending.length}`);
       if (data.pending.length > 0) {
@@ -423,16 +462,16 @@ export function createCLI(): Command {
           return;
         }
       }
-      const data = await withDbContext((ctx) => dbResetAction({ ctx }));
+      const data = await withDbContext('development', (ctx) => dbResetAction({ ctx }));
       console.log(`Dropped: ${data.tablesDropped.length} table(s)`);
       console.log(`Applied: ${data.migrationsApplied.length} migration(s)`);
     });
 
   dbCommand
     .command('baseline')
-    .description('Mark existing database as migrated')
+    .description('Mark existing database as migrated (reads .env and .env.local only)')
     .action(async () => {
-      const data = await withDbContext((ctx) => dbBaselineAction({ ctx }));
+      const data = await withDbContext('base', (ctx) => dbBaselineAction({ ctx }));
       if (data.recorded.length === 0) {
         console.log('All migrations already recorded.');
       } else {

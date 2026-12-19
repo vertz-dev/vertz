@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { ok } from '@vertz/schema';
 import type { DatabaseClient, ModelDelegate } from '../../client/database';
 import { d } from '../../d';

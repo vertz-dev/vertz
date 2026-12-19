@@ -8,7 +8,7 @@
  * 4. matchError exhaustive handling
  */
 
-import { afterAll, beforeAll, describe, expect, it, mock } from '@vertz/test';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   BadRequestError,
   EntityConflictError,
@@ -157,7 +157,7 @@ describe('Fetch client → Result flow', () => {
     it('produces err Result with FetchNotFoundError and serverCode', async () => {
       // Server returns { error: { code: 'NotFound', message: '...' } }
       // Client parses error.code into serverCode on HttpError
-      const mockFetch = mock().mockResolvedValue(
+      const mockFetch = vi.fn().mockResolvedValue(
         new Response(JSON.stringify({ error: { code: 'NotFound', message: 'Not found' } }), {
           status: 404,
           statusText: 'Not Found',
@@ -184,7 +184,7 @@ describe('Fetch client → Result flow', () => {
   describe('401 returns err Result with FetchUnauthorizedError', () => {
     it('produces err Result with FetchUnauthorizedError and serverCode', async () => {
       // Server returns { error: { code: 'Unauthorized', message: '...' } }
-      const mockFetch = mock().mockResolvedValue(
+      const mockFetch = vi.fn().mockResolvedValue(
         new Response(JSON.stringify({ error: { code: 'Unauthorized', message: 'Unauthorized' } }), {
           status: 401,
           statusText: 'Unauthorized',
@@ -228,7 +228,7 @@ describe('Fetch client → Result flow', () => {
   describe('Timeout returns err Result with FetchTimeoutError', () => {
     it('produces err Result with FetchTimeoutError', async () => {
       // Mock a timeout using AbortSignal
-      const mockFetch = mock().mockImplementation(() => {
+      const mockFetch = vi.fn().mockImplementation(() => {
         const cause = new Error('Timeout');
         cause.name = 'TimeoutError';
         const e = new DOMException('The operation was aborted', 'AbortError');
@@ -253,7 +253,7 @@ describe('Fetch client → Result flow', () => {
 
   describe('Validation error returns err Result with FetchValidationError', () => {
     it('produces err Result with FetchValidationError', async () => {
-      const mockFetch = mock().mockResolvedValue(
+      const mockFetch = vi.fn().mockResolvedValue(
         new Response(
           JSON.stringify({
             error: {
@@ -295,7 +295,7 @@ describe('Fetch client → Result flow', () => {
 
   describe('Result pattern matching', () => {
     it('allows handling ok and err cases with match()', async () => {
-      const mockFetch = mock().mockResolvedValue(
+      const mockFetch = vi.fn().mockResolvedValue(
         new Response(JSON.stringify({ id: 1, name: 'Test' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
@@ -319,7 +319,7 @@ describe('Fetch client → Result flow', () => {
 
     it('handles error case with match()', async () => {
       // Server returns { error: { code: 'NotFound', message: '...' } }
-      const mockFetch = mock().mockResolvedValue(
+      const mockFetch = vi.fn().mockResolvedValue(
         new Response(JSON.stringify({ error: { code: 'NotFound', message: 'Not found' } }), {
           status: 404,
           statusText: 'Not Found',

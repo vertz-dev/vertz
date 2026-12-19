@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from '@vertz/test';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AppIR } from '@vertz/compiler';
@@ -322,7 +322,7 @@ describe('mergeImportsToPackageJson', () => {
     expect(result).toBe(true);
 
     // Verify the imports were written
-    const pkg = JSON.parse(await Bun.file(join(tmpDir, 'package.json')).text());
+    const pkg = JSON.parse(readFileSync(join(tmpDir, 'package.json'), 'utf8'));
     expect(pkg.imports).toEqual({ '#gen': './index.ts' });
   });
 

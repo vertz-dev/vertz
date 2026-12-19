@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi, mock } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DbCommandContext } from '../commands/db';
 import {
   dbBaselineAction,
   dbDeployAction,
   dbMigrateAction,
-  dbPushAction,
   dbResetAction,
   dbStatusAction,
 } from '../commands/db';
@@ -13,15 +12,13 @@ import {
 // Mock @vertz/db
 // ---------------------------------------------------------------------------
 
-const pushMock = mock();
-const migrateDevMock = mock();
-const migrateDeployMock = mock();
-const migrateStatusMock = mock();
-const resetMock = mock();
-const baselineMock = mock();
+const migrateDevMock = vi.fn();
+const migrateDeployMock = vi.fn();
+const migrateStatusMock = vi.fn();
+const resetMock = vi.fn();
+const baselineMock = vi.fn();
 
 vi.mock('@vertz/db', () => ({
-  push: (...args: unknown[]) => pushMock(...args),
   migrateDev: (...args: unknown[]) => migrateDevMock(...args),
   migrateDeploy: (...args: unknown[]) => migrateDeployMock(...args),
   migrateStatus: (...args: unknown[]) => migrateStatusMock(...args),
@@ -35,13 +32,14 @@ vi.mock('@vertz/db', () => ({
 
 function createMockContext(overrides?: Partial<DbCommandContext>): DbCommandContext {
   return {
-    queryFn: mock(),
+    queryFn: vi.fn(),
     currentSnapshot: { version: 1, tables: {}, enums: {} },
     previousSnapshot: { version: 1, tables: {}, enums: {} },
     migrationFiles: [],
     migrationsDir: '/tmp/migrations',
     existingFiles: [],
-    writeFile: mock(),
+    writeFile: vi.fn(),
+    dialect: { name: 'sqlite' } as DbCommandContext['dialect'],
     ...overrides,
   };
 }
@@ -57,25 +55,6 @@ describe('db command actions', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-  });
-
-  describe('dbPushAction', () => {
-    it('calls push with queryFn and snapshots', async () => {
-      const ctx = createMockContext();
-      pushMock.mockResolvedValue({ sql: 'CREATE TABLE ...', tablesAffected: ['users'] });
-
-      const result = await dbPushAction({ ctx });
-
-      expect(pushMock).toHaveBeenCalledWith({
-        queryFn: ctx.queryFn,
-        currentSnapshot: ctx.currentSnapshot,
-        previousSnapshot: ctx.previousSnapshot,
-      });
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.data.tablesAffected).toEqual(['users']);
-      }
-    });
   });
 
   describe('dbMigrateAction', () => {
@@ -100,6 +79,7 @@ describe('db command actions', () => {
         writeFile: ctx.writeFile,
         readFile: undefined,
         dryRun: true,
+        dialect: ctx.dialect,
       });
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -142,6 +122,7 @@ describe('db command actions', () => {
         queryFn: ctx.queryFn,
         migrationFiles: ctx.migrationFiles,
         dryRun: false,
+        dialect: ctx.dialect,
       });
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -177,6 +158,35 @@ describe('db command actions', () => {
     });
   });
 
+  describe.each([
+    [
+      'dbDeployAction',
+      () => migrateDeployMock,
+      () => dbDeployAction({ ctx: createMockContext(), dryRun: false }),
+    ],
+    ['dbStatusAction', () => migrateStatusMock, () => dbStatusAction({ ctx: createMockContext() })],
+    ['dbResetAction', () => resetMock, () => dbResetAction({ ctx: createMockContext() })],
+    ['dbBaselineAction', () => baselineMock, () => dbBaselineAction({ ctx: createMockContext() })],
+  ] as const)('%s with an error caused by the database', (_, mock, run) => {
+    it("then the message keeps the database's own message", async () => {
+      const cause = new Error('no such table: nope');
+      mock().mockResolvedValue({
+        ok: false,
+        error: { message: 'Failed to apply migration: 0002_x.sql', cause },
+      });
+
+      const result = await run();
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.message).toBe(
+          'Failed to apply migration: 0002_x.sql: no such table: nope',
+        );
+        expect(result.error.cause).toBe(cause);
+      }
+    });
+  });
+
   describe('dbStatusAction', () => {
     it('calls migrateStatus with context fields', async () => {
       const ctx = createMockContext({
@@ -199,7 +209,7 @@ describe('db command actions', () => {
         migrationFiles: ctx.migrationFiles,
         currentSnapshot: ctx.currentSnapshot,
         savedSnapshot: ctx.savedSnapshot,
-        dialect: undefined,
+        dialect: ctx.dialect,
       });
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -236,7 +246,7 @@ describe('db command actions', () => {
       expect(resetMock).toHaveBeenCalledWith({
         queryFn: ctx.queryFn,
         migrationFiles: ctx.migrationFiles,
-        dialect: undefined,
+        dialect: ctx.dialect,
       });
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -274,7 +284,7 @@ describe('db command actions', () => {
       expect(baselineMock).toHaveBeenCalledWith({
         queryFn: ctx.queryFn,
         migrationFiles: ctx.migrationFiles,
-        dialect: undefined,
+        dialect: ctx.dialect,
       });
       expect(result.ok).toBe(true);
       if (result.ok) {

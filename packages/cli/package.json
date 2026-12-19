@@ -9,10 +9,11 @@
     "directory": "packages/cli"
   },
   "bin": {
-    "vertz": "./dist/vertz.js"
+    "vertz": "bin/vertz.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "bin"
   ],
   "type": "module",
   "main": "dist/index.js",
@@ -28,19 +29,19 @@
     "provenance": true
   },
   "scripts": {
-    "build": "vtzx vertz-build && chmod +x dist/vertz.js",
-    "test": "vtz test",
-    "test:integration": "bun test 'src/commands/__tests__/start.local.ts'",
-    "test:watch": "vtz test --watch",
+    "build": "vertz-build && chmod +x dist/vertz.js",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:watch": "vitest",
     "typecheck": "tsgo --noEmit -p tsconfig.typecheck.json"
   },
   "dependencies": {
     "@vertz/codegen": "workspace:^",
     "@vertz/compiler": "workspace:^",
+    "@vertz/core": "workspace:^",
     "@vertz/create-vertz-app": "workspace:^",
     "@vertz/db": "workspace:^",
     "@vertz/errors": "workspace:^",
-    "@vertz/sqlite": "workspace:*",
     "commander": "^14.0.0",
     "esbuild": "^0.27.3",
     "jiti": "^2.4.2"
@@ -50,12 +51,19 @@
     "@types/node": "^25.3.1",
     "@vertz/build": "workspace:^",
     "@vertz/server": "workspace:^",
-    "@vertz/test": "workspace:*",
-    "bun-types": "^1.3.10",
-    "typescript": "^5.9.3"
+    "better-sqlite3": "^12.6.2",
+    "typescript": "^5.9.3",
+    "vitest": "4.1.4"
+  },
+  "peerDependencies": {
+    "better-sqlite3": "^12.0.0"
+  },
+  "peerDependenciesMeta": {
+    "better-sqlite3": {
+      "optional": true
+    }
   },
   "optionalDependencies": {
-    "@vertz/runtime": "^0.2.41",
     "postgres": "^3.4.0"
   },
   "engines": {

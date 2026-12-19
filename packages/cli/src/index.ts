@@ -3,7 +3,7 @@ export { buildAction } from './commands/build';
 export { checkAction } from './commands/check';
 export { createAction } from './commands/create';
 export { deployAction } from './commands/deploy';
-export { devAction, registerDevCommand } from './commands/dev';
+export { devAction } from './commands/dev';
 export { generateAction } from './commands/generate';
 export { routesAction } from './commands/routes';
 export { startAction } from './commands/start';
@@ -11,9 +11,7 @@ export type { CLIConfig, DevConfig, GeneratedFile, GeneratorDefinition } from '.
 export { defaultCLIConfig } from './config/defaults';
 export { findConfigFile, loadConfig } from './config/loader';
 export { detectTarget } from './deploy/detector';
-export { createDevLoop } from './dev-server/dev-loop';
 export { createProcessManager } from './dev-server/process-manager';
-export { createWatcher } from './dev-server/watcher';
 export type {
   FileCategory,
   FileChange,

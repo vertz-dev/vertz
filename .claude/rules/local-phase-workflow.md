@@ -41,9 +41,7 @@ feat/db-integration
 Before a phase is considered "done" and the next phase starts, run the **full quality gates**:
 
 ```bash
-vtz test && vtz run typecheck && vtz run lint
-# If native/ changed:
-cd native && cargo test --all && cargo clippy --all-targets -- -D warnings && cargo fmt --all -- --check
+pnpm turbo run build typecheck test && pnpm exec oxlint packages/ && pnpm exec oxfmt --check packages/
 ```
 
 This validates the **entire monorepo**, not just the changed package — because changes in one package can break dependents.
@@ -126,7 +124,7 @@ When all phases are complete:
 
 ```bash
 git fetch origin main && git rebase origin/main
-vtz test && vtz run typecheck && vtz run lint
+pnpm turbo run build typecheck test && pnpm exec oxlint packages/
 git push -u origin feat/<feature-name>
 gh pr create --title "feat: <Feature Name>" --body "..."
 # Monitor CI
@@ -150,7 +148,7 @@ Standard post-merge process:
 |--------|-------|
 | GitHub PR per phase | Local commits + local review markdown |
 | `gh-as.sh` for every PR | Only for final PR to main |
-| GitHub CI per phase | Local quality gates (TS: `vtz test && vtz run typecheck && vtz run lint`, Rust: `cargo test --all && cargo clippy --all-targets -- -D warnings && cargo fmt --all -- --check`) |
+| GitHub CI per phase | Local quality gates (`pnpm turbo run build typecheck test && pnpm exec oxlint packages/ && pnpm exec oxfmt --check packages/`) |
 | Wait for GitHub API | Instant local operations |
 | Multiple branches per feature | One feature branch, phases as commit ranges |
 

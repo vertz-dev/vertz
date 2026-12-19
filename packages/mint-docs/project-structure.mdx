@@ -9,10 +9,10 @@ Vertz uses **file conventions** to find your API server. No configuration needed
 
 `vertz dev`, `vertz build`, `vertz start` and `vertz preview` look for the server entry in `src/`:
 
-| Files present                            | What the CLI does                                    |
-| ---------------------------------------- | ---------------------------------------------------- |
-| `src/server.ts` (or `src/api/server.ts`) | Serves `/api/*` with watch mode, codegen, migrations |
-| Neither                                  | **Error**: "No app entry found in src/"              |
+| Files present                            | What the CLI does                           |
+| ---------------------------------------- | ------------------------------------------- |
+| `src/server.ts` (or `src/api/server.ts`) | Serves `/api/*` with watch mode and codegen |
+| Neither                                  | **Error**: "No app entry found in src/"     |
 
 <Warning>
   Don't name your API module `src/app.ts` or `src/app.tsx`. No command treats them as a server
@@ -21,7 +21,7 @@ Vertz uses **file conventions** to find your API server. No configuration needed
 
 ## Project layout
 
-A Vertz API project created with `vtz create vertz` looks like this:
+A Vertz API project created with `npm create vertz` looks like this:
 
 ```bash
 my-api/
@@ -56,7 +56,7 @@ export default createServer({
 });
 ```
 
-When `src/server.ts` is present, `vertz dev` creates a persistent isolate that handles `/api/*` requests through your server's handler. `vertz build` and the Cloudflare worker entry import the same default export.
+When `src/server.ts` is present, `vertz dev` bundles it and serves its default export from a Node process, restarting that process after every change. `vertz build`, `vertz start` and the Cloudflare worker entry import the same default export.
 
 <Note>
   Use `src/server.ts`. The CLI also accepts `src/api/server.ts` and `.js` extensions as alternative

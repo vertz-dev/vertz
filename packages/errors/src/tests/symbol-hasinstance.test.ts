@@ -1,4 +1,4 @@
-import { describe, it, expect } from '@vertz/test';
+import { describe, it, expect } from 'vitest';
 import { AppError } from '../app-error';
 import {
   FetchError,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { normalizeHooks, runHooks } from '../hooks';
 import type { PostBuildContext, PostBuildHook } from '../types';
 

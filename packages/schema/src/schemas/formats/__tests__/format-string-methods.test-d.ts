@@ -1,4 +1,4 @@
-import { describe, it } from '@vertz/test';
+import { describe, it } from 'vitest';
 import type { Equal, Expect } from '../../../__tests__/_type-helpers';
 import { s } from '../../../index';
 import type { Infer } from '../../../utils/type-inference';

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { createDb } from '../../client/database';
 import { d } from '../../d';
 import type { JsonbValidator } from '../../schema/column';

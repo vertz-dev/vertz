@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { StringSchema } from '../../schemas/string';
 
 describe('.transform()', () => {

@@ -3,49 +3,47 @@ title: Installation
 description: 'Install Vertz and create an API project'
 ---
 
-## Install the runtime
+## Requirements
 
-First, install the `vtz` CLI — a standalone binary that includes the dev server, test runner, and package manager:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/vertz-dev/vertz/main/install.sh | sh
-```
-
-This installs to `~/.vtz/bin/` and works on macOS and Linux (both x64 and ARM). See [Runtime](/runtime) for alternative installation methods and available commands.
-
-Verify it's installed:
-
-```bash
-vtz --version
-```
+- **Node.js 22 or newer.** Vertz apps also run on Bun and Cloudflare Workers.
+- **A package manager:** npm, pnpm, or Bun. The examples use npm.
 
 ## Create a new project (recommended)
 
 The fastest way to get started:
 
 ```bash
-vtz create vertz my-api
+npm create vertz@latest my-api
 cd my-api
-vtz install
-vtz dev
+npm install
+npm run dev
 ```
 
 This scaffolds an API project with a schema, a SQLite database, a `tasks` entity, and a default-exported server — everything configured and ready to go. See the [Quickstart](/quickstart) for a walkthrough.
 
-<Note>Alternatively, you can use npx: `npx @vertz/create-vertz-app my-api`</Note>
+<Note>
+  With pnpm: `pnpm create vertz my-api`. With Bun: `bun create vertz my-api`. You can also call the
+  scaffolder directly: `npx @vertz/create-vertz-app my-api`.
+</Note>
 
 ## Manual setup
 
 <Info>
-  **AI coding agents:** Use `vtz create vertz my-api` above instead. The manual setup below is for
-  adding Vertz to an existing project.
+  **AI coding agents:** Use `npm create vertz@latest my-api` above instead. The manual setup below
+  is for adding Vertz to an existing project.
 </Info>
 
 ### 1. Install packages
 
 ```bash
-vtz add vertz @vertz/fetch @vertz/schema
-vtz add -D @vertz/cli
+npm install vertz @vertz/fetch @vertz/schema
+npm install -D @vertz/cli typescript
+```
+
+If you use SQLite locally, add its Node driver too:
+
+```bash
+npm install better-sqlite3
 ```
 
 The `vertz` meta-package exposes every backend package under a subpath: `vertz/server`, `vertz/db`, `vertz/schema`, `vertz/errors`, `vertz/fetch`, `vertz/cloudflare`, and `vertz/testing`. You can also install the granular `@vertz/*` packages directly. The generated SDK (`.vertz/generated`) imports `@vertz/fetch` and `@vertz/schema` directly — so API consumers can use it without `vertz` — which is why they are listed as dependencies too.
@@ -85,7 +83,7 @@ See [Entities](/guides/server/entities) for defining `tasks` and [Database](/gui
 ### 4. Start the dev server
 
 ```bash
-vtz dev
+npx vertz dev
 ```
 
 Or add it to your `package.json` scripts:
@@ -101,7 +99,7 @@ Or add it to your `package.json` scripts:
 }
 ```
 
-The dev server serves `/api/*` from `src/server.ts`, runs codegen, and applies migrations when files change.
+The dev server serves `/api/*` from `src/server.ts` and restarts it and reruns codegen when files change.
 
 ## Project structure
 

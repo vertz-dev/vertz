@@ -3,7 +3,7 @@ title: Migrations
 description: 'Automatic schema migrations during development, explicit migrations for production'
 ---
 
-Vertz handles migrations by diffing your TypeScript schema against the database. During development, migrations run automatically when you save a schema file — no commands needed. For production, you generate migration files and apply them explicitly.
+Vertz handles migrations by diffing your TypeScript schema against the database. During development, `vertz dev` adds new tables and columns to the database before every server restart, so a new field just works. For production, you generate migration files and apply them explicitly.
 
 ## Getting started
 
@@ -12,9 +12,10 @@ Vertz handles migrations by diffing your TypeScript schema against the database.
     Create a `.schema.ts` file with your table definitions using the `d` builder. See the [schema
     guide](/guides/db/schema) for details.
   </Step>
-  <Step title="Start the dev server">
-    Run `vertz dev`. The dev server watches your schema files and applies migrations automatically
-    when you save.
+  <Step title="Let `vertz dev` sync the development database">
+    With a `db` export in `vertz.config.ts` (projects from `npm create vertz` have one), `vertz dev`
+    adds new tables and columns before it restarts the server after each save. No migration file is
+    written.
   </Step>
   <Step title="Generate migration files before deploying">
     When you're ready to deploy, run `vertz db migrate` to create a migration file, then `vertz db
@@ -26,15 +27,15 @@ Vertz handles migrations by diffing your TypeScript schema against the database.
 
 | Command            | Creates migration file? |   Applies to DB?   | Use when                                                        |
 | ------------------ | :---------------------: | :----------------: | --------------------------------------------------------------- |
-| `vertz dev`        |           No            |     Yes (auto)     | Local development — schema changes apply on save                |
-| `vertz db push`    |           No            |        Yes         | Quick one-off schema sync without a migration file              |
+| `vertz dev`        |           No            |  Yes (adds only)   | Local development — runs before every server restart            |
+| `vertz db push`    |           No            |  Yes (adds only)   | Local development — sync the schema without a migration file    |
 | `vertz db migrate` |           Yes           |        Yes         | Generating a reviewable migration file for production           |
 | `vertz db deploy`  |           No            | Yes (pending only) | Production deployments — applies committed migration files      |
 | `vertz db pull`    |           No            |         No         | Generate a schema file from an existing database                |
 | `autoMigrate()`    |           No            |        Yes         | Programmatic dev setup (test suites, scripts). **SQLite only.** |
 
-- **`vertz dev`** — the default for local development. No commands to remember.
-- **`vertz db push`** — useful when you want to apply changes outside the dev server without generating a migration file (e.g., CI test databases).
+- **`vertz dev`** — adds new tables and columns before each restart; never drops or alters anything. See [Development workflow](#development-workflow).
+- **`vertz db push`** — for local and CI test databases outside `vertz dev`: compares the schema with the live database and adds the tables and columns it lacks, without generating a migration file. Like `vertz dev`, it never drops, renames or alters anything (it warns about columns the schema no longer declares), and it neither reads nor writes `_snapshot.json`, so it works on a database your app or `vertz dev` already created. Use `vertz db migrate` for destructive changes.
 - **`vertz db migrate`** — generates a numbered `.sql` file in your migrations directory and applies it. Commit this file to version control.
 - **`vertz db deploy`** — reads migration files from disk and applies any that haven't been applied yet. Never generates new files. Safe for production.
 - **`vertz db pull`** — connects to an existing database and generates a TypeScript schema file. See the [introspection guide](/guides/db/introspection).
@@ -66,36 +67,85 @@ The migrations directory defaults to `./migrations/` and can be changed via `mig
 
 ## Development workflow
 
-During `vertz dev`, schema changes are detected and applied automatically:
+On Node, `vertz dev` syncs the database schema before every server (re)start: after a save, it rebuilds the app, brings the database up to date, then swaps in the new server. It reads the database from the `db` export in `vertz.config.ts` (the same config the `vertz db` commands use) and works for SQLite and PostgreSQL:
 
+```ts
+// vertz.config.ts
+export const db = {
+  dialect: 'sqlite',
+  url: '.vertz/data/app.db', // the same file createDb() opens in src/db.ts
+  schema: './src/schema.ts',
+};
 ```
-# Start the dev server
-vertz dev
 
-# Edit a schema file — migration runs automatically:
-# [DB] Schema change detected: tasks.schema.ts
-# [DB] Applied: added column "priority" to "tasks"
+The sync compares your schema with the live database and only **adds**:
+
+- **New tables** are created, with their indexes and foreign keys.
+- **New columns** are added to existing tables, with their foreign keys. A `NOT NULL` column needs a `.default(...)` (or `.nullable()`) to be added to a table that already has rows. On PostgreSQL a new `.unique()` column also needs distinct values in those rows (a nullable one gets `NULL`); otherwise the error is printed once, with that hint, and the server starts without the change. On SQLite such columns are skipped instead (see below).
+- **New indexes** on existing columns are created.
+- **PostgreSQL enums:** new enum types are created, and a value you add to an existing `d.enum(...)` is added to the type (committed first, so a new column may use it as its default).
+- **Nothing is ever dropped, renamed or altered.** A column you remove stays in the database with its data, and `vertz dev` prints a warning once. A column you rename isn't added under its new name while the old one still exists (when `vertz db migrate` would generate the change as a rename, judged against `migrations/_snapshot.json`): `vertz dev` says so once, and `vertz db migrate` renames it with its data. Changes to an existing column (type, nullability, default) are not applied, nor is a removed enum value. To apply them, generate a migration with `vertz db migrate`, or (in development) delete the local database file (SQLite) or run `vertz db reset`, then save a file so `vertz dev` recreates the tables.
+
+Some columns can't be added to an existing SQLite table: a `.unique()` column, a column with a non-constant default (`d.timestamp().default('now')`, `.autoUpdate()`), and a few others (see [SQLite limits](#sqlite-limits)). The sync never rebuilds a table to add them: it skips such a column, adds the rest of the change, and prints once which column it skipped, why, and what to declare instead. The table and its rows are left as they are.
+
+```bash
+# Edit src/schema.ts and save — vertz dev prints:
+[vertz] Database schema synced: added tasks.priority
 ```
 
-Change your schema, save the file, keep building. The dev server:
+The sync never writes migration files or `migrations/_snapshot.json`, so `vertz db migrate` still sees every change it needs to put in a migration file (see [From `vertz dev` to a migration file](#from-vertz-dev-to-a-migration-file)). Without a `db` export, `vertz dev` prints a one-line note and leaves the database to the app.
 
-1. Detects `.schema.ts` file changes
-2. Diffs the current schema against the last snapshot
-3. Generates and applies the necessary SQL
-4. Warns on destructive changes (table or column drops)
-5. Updates the snapshot
+If the database doesn't answer within 10 seconds, the server starts without the sync. That sync keeps running in the background; the next save waits for it instead of altering the database alongside it.
 
-No migration files are written during development.
+SQLite apps created with `npm create vertz` also pass `migrations: { autoApply: true }` to `createDb()`, which creates missing tables when the app starts outside `vertz dev` (for example in tests). Under `vertz dev` the sync has already created them, so `autoApply` has nothing left to do.
+
+<Note>
+  In a Cloudflare project (`vertz dev` runs `wrangler dev`), the local D1 database is **not**
+  synced. Apply schema changes with `wrangler d1 migrations apply <DATABASE> --local`.
+</Note>
+
+### Environment variables in `vertz.config.ts`
+
+The database `url` usually reads an environment variable (`url: process.env.DATABASE_URL`). The CLI evaluates `vertz.config.ts` with the project's `.env` files applied. Later files win, and a variable set in the shell wins over all of them. Which files are read depends on the command:
+
+| Command                                                                             | Files, in order                                                    |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `vertz dev`, `vertz db migrate`, `vertz db push`, `vertz db reset`, `vertz db pull` | `.env`, `.env.development`, `.env.local`, `.env.development.local` |
+| `vertz db deploy`, `vertz db status`, `vertz db baseline`                           | `.env`, `.env.local`                                               |
+
+`vertz db deploy` and `vertz db status` usually run against another database than your development one (in CI or on a server), so they never read `.env.development*`: a deploy without `DATABASE_URL` in the environment doesn't silently go to the development database. Set the production URL in the shell (or the CI secrets) when you run them.
+
+With the development files, the CLI connects to the same database the app uses under `vertz dev`. A PostgreSQL config whose `url` is missing or empty (the variable isn't set anywhere) fails with a message naming the problem instead of connecting to a default database. For SQLite, an empty `url` is an error too; leave `url` out to use `./app.db`.
+
+### From `vertz dev` to a migration file
+
+During development the sync has already added your changes to the local database. Before you deploy, run `vertz db migrate`:
+
+```bash
+vertz db migrate --name add-priority
+```
+
+It diffs the schema against `migrations/_snapshot.json` and writes the **complete** change to the migration file, so `vertz db deploy` can apply it to a fresh database. On your local database it runs the statements of that file, skipping only those that add a table, column, index or enum value the database already has (the sync added it), then records the migration as applied. It never runs a statement the file doesn't contain. Afterwards:
+
+- `vertz db status` shows no pending migrations and no drift.
+- `vertz db push` has nothing to add.
+- `vertz db deploy` on another database applies the whole migration.
+
+`vertz db migrate` never reports success for a migration it didn't apply. If a statement fails, it prints the database error, writes no migration file and leaves `_snapshot.json` unchanged, so you can fix the problem and run it again.
+
+It only skips an object the database already has when it matches the file: a column with the same type, nullability, primary key and `UNIQUE`; an index on the same columns with the same uniqueness; a table with every column and foreign key the file declares. A column whose only difference is its default doesn't stop it, since a default changes no stored data: the migration is applied and recorded, and a warning names both defaults (the development database keeps its own until `vertz db reset`). On PostgreSQL, a literal default the database stores in its own spelling (`'12:00'` as `'12:00:00'::time without time zone`, a uuid in lowercase) is the same default. When the sync created a table but couldn't add some of its columns, `vertz db migrate` adds the ones the database can add in place. If something still differs (for example a column the sync skipped on SQLite, or a column whose type you changed after the sync added it), it stops before running or recording anything and lists what differs. Bring the development database in line, for example with `vertz db reset` (development only), and run it again.
+
+If the file renames a column and both the old and the new name exist in the development database (for example, you added the new column and removed the old one in two separate saves), `vertz db migrate` stops before running anything: running the rename would fail, and dropping or filling the other column isn't in the file. Move the values you need into the old column, drop the new one from the development database, and run it again. If the old column is already gone and the new one exists (you renamed it by hand), the rename counts as applied.
 
 ### Manual commands
 
-If you need to run migrations outside the dev server:
+Other commands:
 
 ```bash
 # Generate and apply migration from schema diff
 vertz db migrate
 
-# Push schema changes directly (no migration file)
+# Add missing tables and columns directly (no migration file)
 vertz db push
 
 # Drop everything and re-apply from scratch
@@ -135,6 +185,35 @@ vertz db baseline
 ```
 
 This marks the current database state as the starting point for future migrations — no SQL is applied.
+
+## SQLite limits
+
+SQLite's `ALTER TABLE ... ADD COLUMN` cannot add these columns to an existing table, and Vertz does not rebuild tables (copy the rows into a new table) to work around it:
+
+| Column                                                                  | Declare instead                                                                                                                       |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `.unique()`                                                             | the column without `.unique()` (`.nullable()` if the table has rows) and `d.index('column', { unique: true })` in the table's indexes |
+| a non-constant default: `d.timestamp().default('now')`, `.autoUpdate()` | `.nullable()` without that default, and set the value when you write rows; or a constant default                                      |
+| `.primary()`                                                            | declare the primary key when the table is created                                                                                     |
+| a foreign key (`d.ref.one()`) with a default other than `NULL`          | `.nullable()` without a default                                                                                                       |
+| `NOT NULL` without a default, on a table that has rows                  | a `.default(...)` or `.nullable()` (the same is true on PostgreSQL)                                                                   |
+
+New **tables** can use all of these: the limits apply only to columns added to a table that already exists.
+
+- **`vertz dev` and `vertz db push`** skip such a column and print once which column, why and what to declare instead. Everything else in the change (new tables, other columns, indexes) is still applied. Existing data is never touched.
+- **`vertz db migrate`** fails before it writes or applies anything, and lists the columns with the same explanation.
+- **Changing an existing column** (type, nullability, default) is not supported on SQLite either: `ALTER COLUMN` doesn't exist there, so `vertz db migrate` fails without writing a migration file.
+
+`vertz db migrate` can't generate these changes, and Vertz can't yet track a schema change you write by hand: `migrations/_snapshot.json` only records what `vertz db migrate` generated, so the next `vertz db migrate` would try to generate the change again ([#3041](https://github.com/vertz-dev/vertz/issues/3041)). Declare the column in a form SQLite can add (the table above) instead.
+
+If you can't wait for that, SQLite's [table rebuild procedure](https://sqlite.org/lang_altertable.html#otheralter) works as the next numbered file in `migrations/`, applied with `vertz db deploy`. Write only the table steps: create the new table, copy the rows into it, drop the old table, rename the new one, then recreate the table's indexes, triggers and views. Leave `BEGIN`, `COMMIT` and `PRAGMA foreign_keys` out of the file: Vertz does that part for you (below). Expect to edit the next generated migration by hand until #3041 is fixed.
+
+Vertz applies each SQLite migration file in one transaction together with its record in `_vertz_migrations`. A file that drops a table (`DROP TABLE`) or renames one (`ALTER TABLE ... RENAME TO`) runs with foreign keys turned off, so dropping a parent table doesn't delete or change its child rows, and they are checked (`PRAGMA foreign_key_check`) before the commit: the file may not leave a row referencing a parent row that no longer exists. Rows that already lacked their parent before the migration (written by a tool that runs with foreign keys off, such as the `sqlite3` shell) don't stop it; `vertz db deploy` and `vertz db migrate` print a warning naming their tables. In such a file `ON DELETE` / `ON UPDATE` actions don't run either: delete or update the child rows in the file yourself. Any other file runs with foreign keys as the connection has them, so `ON DELETE CASCADE` works as it does on PostgreSQL. If a statement fails, or a row would be left referencing a parent row that no longer exists, nothing from the file is left behind and the migration is not recorded: fix the file and run `vertz db deploy` again. A file that contains `BEGIN`, `COMMIT`, `END` or `ROLLBACK` is rejected before anything runs.
+
+<Note>
+  Migration files for SQLite are for local SQLite databases (`better-sqlite3`). They are not
+  Cloudflare D1 migrations: apply D1 schema changes with `wrangler d1 migrations apply`.
+</Note>
 
 ## Programmatic API
 
@@ -218,7 +297,7 @@ COMMIT;
 **Fix:**
 
 1. Run `vertz db status` to see what the system thinks the current state is.
-2. If the database is correct and the snapshot is wrong, run `vertz db push` to sync the snapshot to match your current schema, then run `vertz db migrate` to generate a clean migration.
+2. `vertz db push` and `vertz dev` change the database without updating the snapshot, so after using them the database is ahead of `_snapshot.json`. That is expected: `vertz db migrate` writes the full change to the migration file and only runs what the database still lacks. Preview the file with `vertz db migrate --dry-run`.
 3. If the database is wrong, run `vertz db reset` (development only) to rebuild from migration files.
 
 ### Migration fails to apply
@@ -228,7 +307,7 @@ COMMIT;
 **Fix:**
 
 1. Read the error — it usually points to a specific SQL statement (e.g., column already exists, constraint violation).
-2. If the migration was partially applied, check `vertz db status` to see which migrations succeeded.
+2. A failed migration file is rolled back as a whole and not recorded (on PostgreSQL, enum values it adds with `ALTER TYPE ... ADD VALUE` are committed first and stay; they are added with `IF NOT EXISTS`, so a re-run is safe). `vertz db status` shows which migrations are applied.
 3. Fix the failing migration SQL file manually, then re-run `vertz db deploy`.
 4. If the database is in an inconsistent state in development, `vertz db reset` will drop everything and re-apply all migrations from scratch.
 

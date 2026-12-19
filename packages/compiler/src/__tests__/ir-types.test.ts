@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { createDiagnostic } from '../errors';
 import { addDiagnosticsToIR, createEmptyAppIR, createEmptyDependencyGraph } from '../ir/builder';
 

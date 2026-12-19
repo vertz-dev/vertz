@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { Expression } from 'ts-morph';
 import { Project } from 'ts-morph';
 import { resolveSchemaRefFromExpression } from '../utils/schema-type-resolver';

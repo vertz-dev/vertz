@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { jsonSchemaToTS } from '../json-schema-converter';
 
 describe('jsonSchemaToTS', () => {

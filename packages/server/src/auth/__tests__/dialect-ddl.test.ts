@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { dialectDDL } from '../dialect-ddl';
 
 describe('dialectDDL', () => {

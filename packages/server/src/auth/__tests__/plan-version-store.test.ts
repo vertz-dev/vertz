@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { InMemoryPlanVersionStore } from '../plan-version-store';
 
 describe('InMemoryPlanVersionStore', () => {

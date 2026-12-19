@@ -32,7 +32,7 @@ vertz start
 The database driver must be available to Node:
 
 - **PostgreSQL** — works as is (`createDb({ dialect: 'postgres', url })`).
-- **SQLite** — install `better-sqlite3`. The built-in SQLite driver (`@vertz/sqlite`) only runs inside the `vtz` runtime, so without `better-sqlite3` every query fails with `Failed to initialize SQLite database`.
+- **SQLite** — install `better-sqlite3`, the driver `@vertz/db` uses for a local SQLite file. Without it every query fails with `Failed to initialize SQLite database`.
 
 ```bash
 npm install better-sqlite3

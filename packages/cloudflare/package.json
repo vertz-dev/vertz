@@ -18,15 +18,15 @@
   },
   "scripts": {
     "build": "rm -rf dist && tsc",
-    "typecheck": "tsgo --noEmit",
-    "test": "vtz test"
+    "typecheck": "tsgo --noEmit -p tsconfig.typecheck.json",
+    "test": "vitest run"
   },
   "dependencies": {
     "@vertz/core": "workspace:^"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260305.0",
-    "@vertz/test": "workspace:*",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "vitest": "4.1.4"
   }
 }

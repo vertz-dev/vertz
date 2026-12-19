@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import * as publicApi from './index';
 import * as cloudflareSubpath from './cloudflare';
 import type { D1Binding } from './index';

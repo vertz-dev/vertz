@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from '@vertz/test';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createHandler as directCreateHandler } from '@vertz/cloudflare';
 import { cloudflareAdapter } from './cloudflare';
 import { resolveRuntimeAdapter } from './index';

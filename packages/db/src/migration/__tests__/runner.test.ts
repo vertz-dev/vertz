@@ -1,9 +1,16 @@
-import { afterAll, beforeAll, describe, expect, it } from '@vertz/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { unwrap } from '@vertz/errors';
 import { defaultPostgresDialect, defaultSqliteDialect } from '../../dialect';
 import type { MigrationFile } from '../runner';
-import { computeChecksum, createMigrationRunner, parseMigrationName } from '../runner';
+import {
+  computeChecksum,
+  createMigrationRunner,
+  findTransactionControl,
+  parseMigrationName,
+  rebuildsTables,
+  splitLeadingEnumValues,
+} from '../runner';
 
 describe('MigrationRunner', () => {
   let db: PGlite;
@@ -342,10 +349,119 @@ describe('dialect-aware DDL', () => {
     const runner = createMigrationRunner({ dialect: defaultSqliteDialect });
     await runner.apply(mockQueryFn, 'CREATE TABLE foo (id INTEGER);', '0001_test.sql');
 
-    // Second call is the INSERT into history
-    const insertCall = captured[1]!;
+    // BEGIN, the migration, the history INSERT, COMMIT
+    expect(captured.map((call) => call.sql.split(' ')[0])).toEqual([
+      'BEGIN',
+      'CREATE',
+      'INSERT',
+      'COMMIT',
+    ]);
+    const insertCall = captured[2]!;
     expect(insertCall.sql).toContain('VALUES (?, ?)');
     expect(insertCall.sql).not.toContain('$1');
+  });
+
+  it('rolls the transaction back when the migration fails (SQLite)', async () => {
+    const captured: string[] = [];
+    const mockQueryFn = async (sql: string) => {
+      captured.push(sql);
+      if (sql.startsWith('CREATE')) throw new Error('boom');
+      if (sql === 'ROLLBACK') throw new Error('no transaction is active');
+      return { rows: [] as Record<string, unknown>[], rowCount: 0 };
+    };
+
+    const runner = createMigrationRunner({ dialect: defaultSqliteDialect });
+    const result = await runner.apply(mockQueryFn, 'CREATE TABLE foo (id INTEGER);', '0001.sql');
+
+    expect(result.ok).toBe(false);
+    expect(captured).toEqual(['BEGIN', 'CREATE TABLE foo (id INTEGER);', 'ROLLBACK']);
+  });
+
+  it('keeps foreign keys on for a file that neither drops nor renames a table (SQLite)', async () => {
+    const captured: string[] = [];
+    const mockQueryFn = async (sql: string) => {
+      captured.push(sql.split(' (')[0]!);
+      const rows = sql === 'PRAGMA foreign_keys' ? [{ foreign_keys: 1 }] : [];
+      return { rows: rows as Record<string, unknown>[], rowCount: rows.length };
+    };
+
+    const runner = createMigrationRunner({ dialect: defaultSqliteDialect });
+    const result = await runner.apply(mockQueryFn, 'DELETE FROM "projects";', '0001.sql');
+
+    expect(result.ok).toBe(true);
+    expect(captured).toEqual([
+      'BEGIN',
+      'DELETE FROM "projects";',
+      'INSERT INTO "_vertz_migrations"',
+      'COMMIT',
+    ]);
+  });
+
+  it('turns foreign keys off around a table rebuild and checks them before COMMIT (SQLite)', async () => {
+    const captured: string[] = [];
+    const mockQueryFn = async (sql: string) => {
+      captured.push(sql.split(' (')[0]!);
+      const rows = sql === 'PRAGMA foreign_keys' ? [{ foreign_keys: 1 }] : [];
+      return { rows: rows as Record<string, unknown>[], rowCount: rows.length };
+    };
+
+    const runner = createMigrationRunner({ dialect: defaultSqliteDialect });
+    const result = await runner.apply(mockQueryFn, 'DROP TABLE foo;', '0001.sql');
+
+    expect(result.ok).toBe(true);
+    expect(captured).toEqual([
+      'PRAGMA foreign_keys',
+      'PRAGMA foreign_keys = OFF',
+      'BEGIN',
+      'PRAGMA foreign_key_check',
+      'DROP TABLE foo;',
+      'PRAGMA foreign_key_check',
+      'INSERT INTO "_vertz_migrations"',
+      'COMMIT',
+      'PRAGMA foreign_keys = ON',
+    ]);
+  });
+
+  it('turns foreign keys back on when the migration fails (SQLite)', async () => {
+    const captured: string[] = [];
+    const mockQueryFn = async (sql: string) => {
+      captured.push(sql);
+      if (sql.startsWith('DROP')) throw new Error('boom');
+      const rows = sql === 'PRAGMA foreign_keys' ? [{ foreign_keys: 1 }] : [];
+      return { rows: rows as Record<string, unknown>[], rowCount: rows.length };
+    };
+
+    const runner = createMigrationRunner({ dialect: defaultSqliteDialect });
+    const result = await runner.apply(mockQueryFn, 'DROP TABLE foo;', '0001.sql');
+
+    expect(result.ok).toBe(false);
+    expect(captured.slice(-2)).toEqual(['ROLLBACK', 'PRAGMA foreign_keys = ON']);
+  });
+
+  it('wraps a non-SQLite migration in BEGIN/COMMIT when transaction is on', async () => {
+    const captured: string[] = [];
+    const mockQueryFn = async (sql: string) => {
+      captured.push(sql.split(' ')[0]!);
+      return { rows: [] as Record<string, unknown>[], rowCount: 0 };
+    };
+
+    const runner = createMigrationRunner({ dialect: defaultPostgresDialect, transaction: true });
+    await runner.apply(mockQueryFn, 'CREATE TABLE foo (id integer);', '0001.sql');
+
+    expect(captured).toEqual(['BEGIN', 'CREATE', 'INSERT', 'COMMIT']);
+  });
+
+  it('runs without BEGIN/COMMIT when transaction is off', async () => {
+    const captured: string[] = [];
+    const mockQueryFn = async (sql: string) => {
+      captured.push(sql);
+      return { rows: [] as Record<string, unknown>[], rowCount: 0 };
+    };
+
+    const runner = createMigrationRunner({ dialect: defaultSqliteDialect, transaction: false });
+    await runner.apply(mockQueryFn, 'CREATE TABLE foo (id INTEGER);', '0001.sql');
+
+    expect(captured.map((sql) => sql.split(' ')[0])).toEqual(['CREATE', 'INSERT']);
   });
 
   it('dry-run statements reflect sqlite parameter syntax', async () => {
@@ -453,5 +569,117 @@ describe('Error handling', () => {
       expect(result.error.message).toContain('Failed to create migration history table');
       expect(result.error.cause).toBeDefined();
     }
+  });
+});
+
+describe('splitLeadingEnumValues', () => {
+  it('splits the ADD VALUE statements at the start of a migration from the rest', () => {
+    const sql = [
+      '-- new values',
+      `ALTER TYPE "task_status" ADD VALUE IF NOT EXISTS 'it''s';`,
+      '',
+      `ALTER TYPE status ADD VALUE 'b' BEFORE 'c';`,
+      '',
+      'ALTER TABLE "tasks" ADD COLUMN "s" "task_status" DEFAULT \'it\'\'s\';',
+    ].join('\n');
+
+    expect(splitLeadingEnumValues(sql)).toEqual({
+      enumValues: [
+        `ALTER TYPE "task_status" ADD VALUE IF NOT EXISTS 'it''s';`,
+        `ALTER TYPE status ADD VALUE 'b' BEFORE 'c';`,
+      ],
+      rest: `ALTER TABLE "tasks" ADD COLUMN "s" "task_status" DEFAULT 'it''s';`,
+    });
+  });
+
+  it('leaves an ADD VALUE that follows another statement in the rest', () => {
+    const sql = `CREATE TABLE "a" ("id" int);\nALTER TYPE "s" ADD VALUE 'x';`;
+
+    expect(splitLeadingEnumValues(sql)).toEqual({ enumValues: [], rest: sql });
+  });
+
+  it('returns an empty rest when the migration only adds values', () => {
+    expect(splitLeadingEnumValues(`ALTER TYPE "s" ADD VALUE 'x';\n`)).toEqual({
+      enumValues: [`ALTER TYPE "s" ADD VALUE 'x';`],
+      rest: '',
+    });
+  });
+});
+
+describe('Feature: a Postgres migration that uses an enum value it adds', () => {
+  let db: PGlite;
+
+  beforeAll(async () => {
+    db = new PGlite();
+    await db.exec(`CREATE TYPE "mood" AS ENUM ('ok'); CREATE TABLE "t" ("id" int);`);
+  });
+
+  afterAll(async () => {
+    await db.close();
+  });
+
+  it('then apply() commits the new value first, so the rest of the file can use it', async () => {
+    const queryFn = async (sql: string, params: readonly unknown[]) => {
+      if (params.length === 0) {
+        const results = await db.exec(sql);
+        const rows = (results.at(-1)?.rows ?? []) as Record<string, unknown>[];
+        return { rows, rowCount: rows.length };
+      }
+      const result = await db.query(sql, [...params]);
+      return { rows: result.rows as Record<string, unknown>[], rowCount: result.rows.length };
+    };
+    const runner = createMigrationRunner({ dialect: defaultPostgresDialect });
+    unwrap(await runner.createHistoryTable(queryFn));
+
+    const result = await runner.apply(
+      queryFn,
+      `ALTER TYPE "mood" ADD VALUE IF NOT EXISTS 'great';\n\nALTER TABLE "t" ADD COLUMN "m" "mood" DEFAULT 'great';`,
+      '0002_great.sql',
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.data.statements).toHaveLength(3);
+  });
+});
+
+describe('findTransactionControl', () => {
+  it('finds a top-level COMMIT', () => {
+    expect(findTransactionControl('CREATE TABLE a (id TEXT);\ncommit;')).toBe('COMMIT');
+  });
+
+  it('ignores ROLLBACK TO a savepoint', () => {
+    expect(findTransactionControl('SAVEPOINT s; ROLLBACK TO s; ROLLBACK TRANSACTION TO s;')).toBe(
+      undefined,
+    );
+  });
+
+  it("ignores a trigger body's BEGIN ... END, keywords in strings and comments", () => {
+    const sql =
+      'CREATE TEMP TRIGGER t AFTER INSERT ON a BEGIN UPDATE a SET n = 1; END;\n' +
+      "INSERT INTO log VALUES ('COMMIT;'); -- BEGIN;\n/* END; */";
+    expect(findTransactionControl(sql)).toBe(undefined);
+  });
+
+  it('finds a BEGIN after a trigger', () => {
+    const sql = 'CREATE TRIGGER t AFTER INSERT ON a BEGIN SELECT 1; END;\nBEGIN IMMEDIATE;';
+    expect(findTransactionControl(sql)).toBe('BEGIN');
+  });
+});
+
+describe('rebuildsTables', () => {
+  it('is true for a DROP TABLE', () => {
+    expect(rebuildsTables('CREATE TABLE a (id TEXT);\ndrop table if exists "b";')).toBe(true);
+  });
+
+  it('is true for an ALTER TABLE ... RENAME TO', () => {
+    expect(rebuildsTables('ALTER TABLE "a new" RENAME TO "a";')).toBe(true);
+  });
+
+  it('is false for DELETE, UPDATE, a column rename and keywords in strings and comments', () => {
+    const sql =
+      'DELETE FROM "projects";\nUPDATE a SET n = 1;\n' +
+      'ALTER TABLE "a" RENAME COLUMN "x" TO "y";\n' +
+      "INSERT INTO log VALUES ('DROP TABLE a;'); -- DROP TABLE a;\n/* ALTER TABLE a RENAME TO b; */";
+    expect(rebuildsTables(sql)).toBe(false);
   });
 });

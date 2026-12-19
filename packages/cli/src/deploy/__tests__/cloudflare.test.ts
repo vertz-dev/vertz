@@ -10,7 +10,7 @@
  * - D1 provisioning
  */
 
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { DeploymentManifest } from '../../production-build/cloudflare/types';
 import {
   type CloudflareDeployOptions,

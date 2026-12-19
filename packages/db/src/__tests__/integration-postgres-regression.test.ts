@@ -6,7 +6,7 @@
  * no breaking changes were introduced during SQLite dialect implementation.
  */
 
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { createDb } from '../client/database';
 import { d } from '../d';

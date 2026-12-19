@@ -10,7 +10,7 @@ A TypeScript API built with [Vertz](https://vertz.dev).
 
 ## Stack
 
-- Runtime: Vertz (vtz)
+- Runtime: Node.js 22+
 - Framework: Vertz (backend TypeScript)
 - Language: TypeScript (strict mode)
 - Docs: https://docs.vertz.dev
@@ -23,9 +23,11 @@ npm run dev          # Start dev server (API at http://localhost:3000/api)
 npm run build        # Production build
 npm start            # Serve the production build
 npm run codegen      # Regenerate the typed SDK in .vertz/generated/
+npm test             # Run tests (Vitest)
 \`\`\`
 
-The dev server automatically runs codegen and migrations when files change.
+The dev server reruns codegen on every change and, before each restart, adds new tables and
+columns to the dev database (it never drops or alters existing ones).
 
 ## Project Layout
 
@@ -60,6 +62,7 @@ API consumers should use the generated SDK instead of hand-written \`fetch()\` w
 
 Valid compiler fields: \`sourceDir\`, \`outputDir\`, \`schemas\`, \`openapi\`, \`validation\`.
 Do NOT add \`entryFile\` — it is not a valid config option.
+The \`db\` export (\`dialect\`, \`url\`, \`schema\`) is the database the \`vertz db\` commands and the dev server manage.
 `;
 }
 
@@ -248,6 +251,8 @@ type CompleteTaskInput = s.infer<typeof CompleteTaskInput>;
  * Package.json template — vertz meta-package + CLI scripts.
  * `@vertz/fetch` and `@vertz/schema` are direct dependencies because the generated SDK
  * (`.vertz/generated`) imports them, so API consumers can use it without `vertz`.
+ * `better-sqlite3` is the SQLite driver `src/db.ts` needs on Node; `@vertz/db` only lists
+ * it as an optional peer dependency.
  */
 export function packageJsonTemplate(projectName: string): string {
   const pkg = {
@@ -259,18 +264,25 @@ export function packageJsonTemplate(projectName: string): string {
       dev: 'vertz dev',
       build: 'vertz build',
       start: 'vertz start',
-      test: 'vertz test',
+      test: 'vitest run --passWithNoTests',
       codegen: 'vertz codegen',
     },
     dependencies: {
       '@vertz/fetch': '^0.2.0',
       '@vertz/schema': '^0.2.0',
+      'better-sqlite3': '^12.6.2',
       vertz: '^0.2.0',
     },
     devDependencies: {
       '@vertz/cli': '^0.2.0',
-      '@vertz/test': '^0.2.0',
       typescript: '^5.8.0',
+      vitest: '^4.1.4',
+    },
+    // pnpm 10 skips dependency install scripts unless they are allowed here. better-sqlite3
+    // builds its native binding in one (no binding = every query fails); esbuild's checks
+    // its platform binary. npm and yarn ignore this field.
+    pnpm: {
+      onlyBuiltDependencies: ['better-sqlite3', 'esbuild'],
     },
   };
 
@@ -298,7 +310,7 @@ export function tsconfigTemplate(): string {
 }
 
 /**
- * vertz.config.ts template — codegen config
+ * vertz.config.ts template — codegen config and the database the CLI manages
  */
 export function vertzConfigTemplate(): string {
   return `/** @type {import('@vertz/compiler').VertzConfig} */
@@ -307,6 +319,16 @@ export default {};
 /** @type {import('@vertz/codegen').CodegenConfig} */
 export const codegen = {
   generators: ['typescript'],
+};
+
+/**
+ * The database for the \`vertz db\` commands. \`vertz dev\` also uses it to add new tables
+ * and columns before each restart. Keep \`url\` in sync with \`path\` in src/db.ts.
+ */
+export const db = {
+  dialect: 'sqlite',
+  url: '.vertz/data/app.db',
+  schema: './src/schema.ts',
 };
 `;
 }

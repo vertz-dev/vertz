@@ -1,13 +1,14 @@
 ---
 title: Introduction
-description: 'Vertz — a TypeScript backend framework with a database ORM, API server, typed SDK, AI agents, and a custom runtime'
+description: 'Vertz — a TypeScript backend framework with a database ORM, API server, typed SDK, AI agents, and a CLI'
 ---
 
-Vertz is a TypeScript backend framework. It includes a database ORM with typed queries and migrations (PostgreSQL, SQLite, D1), an API server with entities, services, and auto-generated REST endpoints with OpenAPI, a generated typed SDK for API consumers, an AI agent framework for orchestrating tools and workflows, and a custom Rust-powered runtime and CLI. One schema definition drives every layer — if it builds, it works.
+Vertz is a TypeScript backend framework. It includes a database ORM with typed queries and migrations (PostgreSQL, SQLite, D1), an API server with entities, services, and auto-generated REST endpoints with OpenAPI, a generated typed SDK for API consumers, an AI agent framework for orchestrating tools and workflows, and a CLI for the dev server, builds, and codegen. Apps run on Node.js, Bun, and Cloudflare Workers. One schema definition drives every layer — if it builds, it works.
 
 <Info>
-  **AI coding agents:** Run `vtz create vertz my-app` to scaffold a working project, then customize
-  from there. See the [LLM Quick Reference](/guides/llm-quick-reference) for condensed patterns.
+  **AI coding agents:** Run `npm create vertz@latest my-app` to scaffold a working project, then
+  customize from there. See the [LLM Quick Reference](/guides/llm-quick-reference) for condensed
+  patterns.
 </Info>
 
 <Steps>
@@ -125,7 +126,7 @@ Vertz is a TypeScript backend framework. It includes a database ORM with typed q
 | **Schema**   | 40+ column types, runtime validation, JSON Schema output   | `@vertz/schema`     |
 | **Database** | Typed queries, migrations, PostgreSQL + SQLite + D1        | `@vertz/db`         |
 | **Server**   | Entity CRUD, services, access control, CORS, `createEnv()` | `@vertz/server`     |
-| **Tooling**  | Dev server, build, codegen, static analysis                | `vtz` (CLI)         |
+| **Tooling**  | Dev server, build, codegen, static analysis                | `@vertz/cli`        |
 | **Deploy**   | Cloudflare Workers adapter                                 | `@vertz/cloudflare` |
 | **Testing**  | `createTestApp()` with service mocking                     | `@vertz/testing`    |
 | **HTTP**     | Type-safe client with retries, streaming, auth strategies  | `@vertz/fetch`      |
@@ -134,7 +135,7 @@ Vertz is a TypeScript backend framework. It includes a database ORM with typed q
 Install the granular packages you need:
 
 ```bash
-vtz add @vertz/server @vertz/db @vertz/schema
+npm install @vertz/server @vertz/db @vertz/schema
 ```
 
 Add `@vertz/testing`, `@vertz/fetch`, `@vertz/agents`, etc. as your app grows.

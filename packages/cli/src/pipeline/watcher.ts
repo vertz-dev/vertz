@@ -82,8 +82,8 @@ export function getAffectedStages(category: FileCategory): PipelineStage[] {
       return ['analyze', 'openapi', 'codegen'];
 
     case 'schema':
-      // Schema changes trigger DB sync first, then codegen (types, DB client)
-      return ['db-sync', 'codegen', 'openapi'];
+      // Schema changes regenerate the types and the DB client
+      return ['codegen', 'openapi'];
 
     case 'config':
       // Config changes require full rebuild
@@ -100,7 +100,7 @@ export function getAffectedStages(category: FileCategory): PipelineStage[] {
  * Canonical stage execution order. Stages run in this order regardless of
  * insertion order from getAffectedStages.
  */
-const STAGE_ORDER: PipelineStage[] = ['analyze', 'db-sync', 'codegen', 'openapi'];
+const STAGE_ORDER: PipelineStage[] = ['analyze', 'codegen', 'openapi'];
 
 /**
  * Determine which pipeline stages are affected by a set of file changes

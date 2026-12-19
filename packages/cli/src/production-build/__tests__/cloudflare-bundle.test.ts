@@ -5,7 +5,7 @@
  * (`node:fs`, bare `crypto` from bcryptjs), which must stay external because
  * workerd provides them under `compatibility_flags = ["nodejs_compat"]`.
  */
-import { afterEach, beforeEach, describe, expect, it } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

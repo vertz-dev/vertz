@@ -5,7 +5,7 @@
  * Assets, which match first). This script only runs for paths with no asset:
  *
  * 1. `/__presence` — WebSocket to the PresenceRoom Durable Object.
- * 2. Redirects kept from the previous landing (`/docs/*`, `/vtz/install`).
+ * 2. Redirects kept from the previous landing (`/docs/*`).
  * 3. Everything else — the static 404 page with a real 404 status.
  */
 

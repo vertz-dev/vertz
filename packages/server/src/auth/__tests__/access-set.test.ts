@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { AncestorChainEntry } from '../access-set';
 import { computeAccessSet, decodeAccessSet, encodeAccessSet } from '../access-set';
 import { calculateBillingPeriod } from '../billing-period';

@@ -1,5 +1,6 @@
 import { createHandler } from '@vertz/cloudflare';
 import type { AppBuilder } from '@vertz/core';
+import { loadNodeAdapter } from '@vertz/core/internals';
 import type { RuntimeAdapter } from './types';
 
 interface WorkerExecutionContext {
@@ -20,14 +21,15 @@ export const cloudflareAdapter: RuntimeAdapter = {
       passThroughOnException: () => {},
     };
 
-    const server = await __vtz_http.serve(0, '0.0.0.0', (req: Request) =>
-      worker.fetch(req, {}, ctx),
-    );
+    // Serve the Worker's fetch() over HTTP through the core Node adapter.
+    const server = await (
+      await loadNodeAdapter()
+    ).listen(0, (req: Request) => worker.fetch(req, {}, ctx));
 
     return {
       port: server.port,
       url: `http://localhost:${server.port}`,
-      close: async () => server.close(),
+      close: () => server.close(),
     };
   },
 };

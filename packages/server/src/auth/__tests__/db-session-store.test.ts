@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { DbSessionStore } from '../db-session-store';
 import type { AuthDbClient } from '../db-types';
 import { InMemorySessionStore } from '../session-store';

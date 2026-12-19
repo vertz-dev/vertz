@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotFoundException } from '@vertz/core';
 import { d } from '@vertz/db';
 import { content } from '../../content';
@@ -67,10 +67,10 @@ describe('Feature: generateServiceRoutes', () => {
   });
 
   describe('Given a service handler with no access rule', () => {
-    let warnSpy: ReturnType<typeof spyOn>;
+    let warnSpy: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
-      warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+      warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     });
 
     afterEach(() => {

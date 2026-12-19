@@ -3,7 +3,7 @@ title: Server Testing
 description: 'Type-safe test client for entity CRUD, service actions, and raw HTTP requests'
 ---
 
-The typed test client gives you 100% type-safe access to your server's entities and services in tests — no path strings, no manual casting, no guessing. Tests use the [built-in test runner](/guides/testing-unit) (`vtz test`) with assertions from `@vertz/test` and the typed test client from `@vertz/testing`.
+The typed test client gives you 100% type-safe access to your server's entities and services in tests — no path strings, no manual casting, no guessing. Tests run on [Vitest](/guides/testing-unit) (`npx vitest`) with the typed test client from `@vertz/testing`.
 
 ```ts
 import { createTestClient } from '@vertz/testing';
@@ -180,7 +180,7 @@ const client = createTestClient(server);
 ## Full example
 
 ```ts
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { createServer, entity, rules, service } from '@vertz/server';
 import { createTestClient } from '@vertz/testing';
 import { db, todosEntity, healthService } from './fixtures';
@@ -225,8 +225,8 @@ describe('Todos API', () => {
 ## Next steps
 
 <CardGroup cols={2}>
-  <Card title="Test Runner" icon="play" href="/guides/testing-unit">
-    Built-in test runner with Vitest-compatible API, watch mode, and coverage.
+  <Card title="Unit Testing" icon="play" href="/guides/testing-unit">
+    Vitest setup, SQLite test databases, and coverage.
   </Card>
   <Card title="E2E Testing" icon="globe" href="/guides/testing-e2e">
     Browser-based tests with Playwright and authenticated users.

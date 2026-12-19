@@ -2,7 +2,9 @@
  * Vertz Start Command - Production Server
  *
  * Starts the production API server after `vertz build`: imports
- * `.vertz/build/index.js` and serves its default export's `handler`.
+ * `.vertz/build/index.js` and serves its default export (`requestHandler`, else
+ * `handler`) through the `@vertz/core` Node adapter, which streams bodies and keeps
+ * every `Set-Cookie` header.
  */
 
 import { err, ok, type Result } from '@vertz/errors';

@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from '@vertz/test';
+import { afterEach, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { execSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 
 /**
  * Tests for the oxlint JS plugin vertz-rules.
@@ -10,35 +11,24 @@ import { execSync } from 'node:child_process';
  * and checks that each rule flags the expected patterns.
  */
 
-const PROJECT_ROOT = resolve(import.meta.dir, '../..');
+const PROJECT_ROOT = resolve(import.meta.dirname, '../..');
 const PLUGIN_PATH = resolve(PROJECT_ROOT, 'oxlint-plugins/vertz-rules.js');
+const OXLINT_BIN = resolve(PROJECT_ROOT, 'node_modules/.bin/oxlint');
 
 const tmpDirs: string[] = [];
 
 afterEach(() => {
   for (const dir of tmpDirs) {
-    try {
-      rmSync(dir, { recursive: true, force: true });
-    } catch {
-      // ignore cleanup errors
-    }
+    rmSync(dir, { recursive: true, force: true });
   }
   tmpDirs.length = 0;
 });
 
+/** Runs oxlint and returns its combined output; it exits non-zero when it finds lint errors. */
 function runOxlint(args: string[], cwd = PROJECT_ROOT): string {
-  // vtz's execSync doesn't reliably capture stdout on non-zero exit,
-  // so redirect to a temp file and read it back.
-  const outPath = `/tmp/oxlint-out-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const quoted = args.map((a) => `'${a.replaceAll("'", "'\\''")}'`).join(' ');
-  try {
-    execSync(`vtzx oxlint ${quoted} > ${outPath} 2>&1`, { cwd });
-  } catch {
-    // oxlint exits non-zero when it finds lint errors — that's expected
-  }
-  const contents = readFileSync(outPath, 'utf8');
-  rmSync(outPath, { force: true });
-  return contents;
+  const result = spawnSync(OXLINT_BIN, args, { cwd, encoding: 'utf8' });
+  if (result.error) throw result.error;
+  return `${result.stdout}${result.stderr}`;
 }
 
 async function lintFixture(
@@ -46,10 +36,8 @@ async function lintFixture(
   rules: Record<string, string>,
   filename = 'fixture.ts',
 ): Promise<string> {
-  const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const tmpDir = `/tmp/oxlint-test-${id}`;
+  const tmpDir = mkdtempSync(resolve(tmpdir(), 'oxlint-test-'));
   tmpDirs.push(tmpDir);
-  mkdirSync(tmpDir, { recursive: true });
 
   const config = {
     $schema: './node_modules/oxlint/configuration_schema.json',

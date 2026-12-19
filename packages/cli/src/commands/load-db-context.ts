@@ -20,18 +20,16 @@ import {
   defaultSqliteDialect,
   parseMigrationName,
 } from '@vertz/db';
-import { NodeSnapshotStorage } from '@vertz/db/internals';
-import { detectRuntime } from '../utils/runtime-detect';
+import {
+  createLocalSqliteDriver,
+  NodeSnapshotStorage,
+  sqliteMigrationQueryFn,
+} from '@vertz/db/internals';
+import { type EnvFileSet, withDevEnv } from '../dev-server/dev-env';
 import type { DbCommandContext } from './db';
-
-/** vtz runtime natively compiles TypeScript — jiti is not needed */
-const isVtzRuntime = detectRuntime() === 'vtz';
 
 /** @internal — exported for test spying (avoids global vi.mock on 'jiti') */
 export async function _importConfig(configPath: string): Promise<Record<string, unknown>> {
-  if (isVtzRuntime) {
-    return import(configPath) as Promise<Record<string, unknown>>;
-  }
   const { createJiti } = await import('jiti');
   const jiti = createJiti(import.meta.url, { interopDefault: true });
   return jiti.import(configPath) as Promise<Record<string, unknown>>;
@@ -46,12 +44,6 @@ export interface DbConfig {
 }
 
 const DEFAULT_SQLITE_PATH = './app.db';
-
-/** Adapter contract for @vertz/sqlite Database (runtime-only module). */
-interface SqliteDatabase {
-  prepare: (sql: string) => { all: (...params: unknown[]) => unknown[] };
-  close: () => void;
-}
 
 /** Adapter contract for the `postgres` package (runtime peer dependency). */
 interface PostgresClient {
@@ -71,7 +63,49 @@ export interface IntrospectContext {
   close: () => Promise<void>;
 }
 
-export async function loadDbContext(): Promise<DbCommandContext> {
+/**
+ * Reject a `url` that would make the driver pick some other database: `url` set to an
+ * unset environment variable, or a Postgres config without one (postgres.js would fall
+ * back to libpq defaults, i.e. the `postgres` database on localhost).
+ */
+function assertDbUrl(dbConfig: DbConfig): void {
+  if ('url' in dbConfig && !dbConfig.url) throw emptyUrl(dbConfig.dialect);
+  if (dbConfig.dialect === 'postgres' && !dbConfig.url) throw missingPostgresUrl();
+}
+
+function emptyUrl(dialect: DbConfig['dialect']): Error {
+  return new Error(
+    '`url` in the vertz.config.ts db export is empty. It usually reads an environment ' +
+      'variable (url: process.env.DATABASE_URL): set it in .env or in the shell' +
+      (dialect === 'sqlite' ? ', or remove `url` to use ./app.db.' : '.'),
+  );
+}
+
+function missingPostgresUrl(): Error {
+  return new Error(
+    'The vertz.config.ts db export has no database `url` for postgres. Set it, e.g. ' +
+      'url: process.env.DATABASE_URL with DATABASE_URL in .env or in the shell.',
+  );
+}
+
+export interface LoadDbContextOptions {
+  /**
+   * Which .env files apply while `vertz.config.ts` is evaluated (the shell always wins).
+   * Default: `development`, like `vertz dev`. `base` reads only `.env` and `.env.local`
+   * (`vertz db deploy` and `vertz db status`).
+   */
+  env?: EnvFileSet;
+}
+
+/**
+ * The context for the `vertz db` commands, from `vertz.config.ts` in the current directory.
+ * The config is evaluated with the project's .env files applied (see `options.env`).
+ */
+export async function loadDbContext(options: LoadDbContextOptions = {}): Promise<DbCommandContext> {
+  return withDevEnv(process.cwd(), loadDbContextInEnv, options.env);
+}
+
+async function loadDbContextInEnv(): Promise<DbCommandContext> {
   const configPath = resolve(process.cwd(), 'vertz.config.ts');
 
   // Load vertz.config.ts — catch missing file separately for a clear message
@@ -114,6 +148,7 @@ export async function loadDbContext(): Promise<DbCommandContext> {
   if (!dbConfig.schema) {
     throw new Error('Missing `schema` in db config (path to schema file)');
   }
+  assertDbUrl(dbConfig);
 
   const cwd = process.cwd();
   const migrationsDir = resolve(cwd, dbConfig.migrationsDir ?? './migrations');
@@ -243,28 +278,17 @@ export function parseSqliteUrl(url: string | undefined): string {
 
 export async function createConnection(config: DbConfig): Promise<DbConnection> {
   if (config.dialect === 'sqlite') {
-    const dbPath = parseSqliteUrl(config.url);
-    let db: SqliteDatabase;
-    try {
-      const { Database } = await import('@vertz/sqlite');
-      db = new Database(dbPath) as SqliteDatabase;
-    } catch (err) {
-      throw new Error(
-        'Failed to load @vertz/sqlite. The vertz CLI requires the vtz runtime for SQLite support.\n' +
-          'Run your command with: vtz vertz db <command>',
-        { cause: err },
-      );
-    }
-    const queryFn: MigrationQueryFn = async (sql: string, params: readonly unknown[]) => {
-      const stmt = db.prepare(sql);
-      const rows = stmt.all(...(params as unknown[])) as Record<string, unknown>[];
-      return { rows, rowCount: rows.length };
-    };
-    const close = async () => {
-      db.close();
-    };
-    return { queryFn, close };
+    // better-sqlite3 (an optional peer) is imported only here, when the driver opens,
+    // so commands that never touch SQLite don't need the native module. A missing
+    // install surfaces as @vertz/db's "npm install better-sqlite3" error.
+    const driver = await createLocalSqliteDriver(parseSqliteUrl(config.url));
+    // Migration files hold several statements: the migration query function runs those
+    // as a script and everything else as a single query.
+    return { queryFn: sqliteMigrationQueryFn(driver), close: () => driver.close() };
   }
+
+  if (!config.url) throw missingPostgresUrl();
+  const url = config.url;
 
   // Postgres — dynamic import because `postgres` is an optional peer dependency.
   // The type assertion avoids TS2307 when the package is not installed.
@@ -272,10 +296,12 @@ export async function createConnection(config: DbConfig): Promise<DbConnection> 
   try {
     const pg = (
       (await import(/* webpackIgnore: true */ 'postgres' as string)) as {
-        default: (url: string) => PostgresClient;
+        default: (url: string, options: { onnotice: () => void }) => PostgresClient;
       }
     ).default;
-    client = pg(config.url ?? '');
+    // postgres.js logs server notices by default; `CREATE TABLE IF NOT EXISTS` on the
+    // migration history table would print one on every command.
+    client = pg(url, { onnotice: () => {} });
   } catch (err) {
     throw new Error(
       'Failed to load the `postgres` package. Install it in your project:\n' +
@@ -324,72 +350,109 @@ export async function loadMigrationFiles(dir: string): Promise<MigrationFile[]> 
 }
 
 /**
- * Lightweight context for autoMigrate() — avoids loading migration files,
- * previous snapshots, or creating storage. Schema is loaded with cache-busting
- * so changes are always picked up on repeat calls.
+ * What the schema sync `vertz dev` runs before each server (re)start needs (see
+ * `dev-server/db-sync.ts`): the schema as declared now and a connection to the database.
  */
-export interface AutoMigrateContext {
-  currentSchema: SchemaSnapshot;
-  snapshotPath: string;
-  dialect: 'sqlite';
-  db: MigrationQueryFn;
+export interface DbSyncContext {
+  dialectName: 'sqlite' | 'postgres';
+  dialect: Dialect;
+  currentSnapshot: SchemaSnapshot;
+  /**
+   * The schema of the last migration (`migrations/_snapshot.json`), when there is one: the
+   * sync leaves the renames `vertz db migrate` will write to it.
+   */
+  previousSnapshot?: SchemaSnapshot;
+  queryFn: MigrationQueryFn;
   close: () => Promise<void>;
 }
 
-export async function loadAutoMigrateContext(): Promise<AutoMigrateContext> {
-  const configPath = resolve(process.cwd(), 'vertz.config.ts');
+/**
+ * Import a TypeScript module without jiti's module cache: `vertz dev` is a long-running
+ * process and must see every edit to the config and the schema (and the files they import).
+ * @internal — exported for tests
+ */
+export async function _importFresh(path: string): Promise<Record<string, unknown>> {
+  const { createJiti } = await import('jiti');
+  const jiti = createJiti(import.meta.url, {
+    interopDefault: true,
+    moduleCache: false,
+    fsCache: false,
+  });
+  return jiti.import(path) as Promise<Record<string, unknown>>;
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Load the `db` config from `<projectRoot>/vertz.config.ts` (the same config `vertz db push`
+ * reads) for the dev schema sync. Returns `null` when there is no config file or it has no
+ * `db` export: the project does not ask the CLI to manage its database. A SQLite path is
+ * resolved from the project root.
+ */
+export async function loadDbSyncContext(projectRoot: string): Promise<DbSyncContext | null> {
+  // The server process gets the project's .env files; the config must see the same values.
+  return withDevEnv(projectRoot, () => loadDbSyncContextInEnv(projectRoot));
+}
+
+async function loadDbSyncContextInEnv(projectRoot: string): Promise<DbSyncContext | null> {
+  const configPath = join(projectRoot, 'vertz.config.ts');
+  try {
+    await access(configPath);
+  } catch {
+    return null;
+  }
 
   let configModule: Record<string, unknown>;
   try {
-    configModule = await _importConfig(configPath);
-  } catch {
-    try {
-      await access(configPath);
-    } catch {
-      throw new Error(`Could not find vertz.config.ts in ${process.cwd()}.`);
-    }
-    throw new Error('Failed to load vertz.config.ts.');
+    configModule = await _importFresh(configPath);
+  } catch (error) {
+    throw new Error(`Failed to load vertz.config.ts: ${describeError(error)}`);
   }
 
   const dbConfig = configModule.db as DbConfig | undefined;
-  if (!dbConfig || !dbConfig.dialect || !dbConfig.schema) {
-    throw new Error('No valid `db` config found in vertz.config.ts.');
+  if (!dbConfig) return null;
+  if (dbConfig.dialect !== 'sqlite' && dbConfig.dialect !== 'postgres') {
+    throw new Error('Missing or unknown `dialect` in the vertz.config.ts db export.');
   }
-
-  if (dbConfig.dialect !== 'sqlite') {
-    throw new Error('Auto-migrate in dev currently only supports sqlite.');
+  if (!dbConfig.schema) {
+    throw new Error('Missing `schema` in the vertz.config.ts db export (path to schema file).');
   }
+  assertDbUrl(dbConfig);
 
-  const cwd = process.cwd();
-  const migrationsDir = resolve(cwd, dbConfig.migrationsDir ?? './migrations');
-  const snapshotPath = dbConfig.snapshotPath
-    ? resolve(cwd, dbConfig.snapshotPath)
-    : join(migrationsDir, '_snapshot.json');
-
-  // Load schema with cache-busting to pick up changes on repeat calls
-  const schemaPath = resolve(cwd, dbConfig.schema);
+  const schemaPath = resolve(projectRoot, dbConfig.schema);
+  let schemaModule: Record<string, unknown>;
   try {
-    await access(schemaPath);
-  } catch {
-    throw new Error(`Schema file not found: ${schemaPath}.`);
+    schemaModule = await _importFresh(schemaPath);
+  } catch (error) {
+    throw new Error(`Failed to load the schema file ${schemaPath}: ${describeError(error)}`);
   }
 
-  const schemaModule = (await import(`${schemaPath}?t=${Date.now()}`)) as Record<string, unknown>;
   const entries = extractSchemaEntries(schemaModule);
   if (entries.length === 0) {
     throw new Error(`No table definitions found in ${schemaPath}.`);
   }
+  const currentSnapshot = createSnapshot(entries);
+  const migrationsDir = resolve(projectRoot, dbConfig.migrationsDir ?? './migrations');
+  const snapshotPath = dbConfig.snapshotPath
+    ? resolve(projectRoot, dbConfig.snapshotPath)
+    : join(migrationsDir, '_snapshot.json');
+  const previousSnapshot = (await new NodeSnapshotStorage().load(snapshotPath)) ?? undefined;
 
-  const currentSchema = createSnapshot(entries);
-
-  // Open connection only after schema loads successfully (no leak on schema errors)
-  const connection = await createConnection(dbConfig);
+  // Open the connection only once the schema loaded (no leak on schema errors).
+  const url =
+    dbConfig.dialect === 'sqlite' && parseSqliteUrl(dbConfig.url) !== ':memory:'
+      ? resolve(projectRoot, parseSqliteUrl(dbConfig.url))
+      : dbConfig.url;
+  const connection = await createConnection({ ...dbConfig, url });
 
   return {
-    currentSchema,
-    snapshotPath,
-    dialect: 'sqlite',
-    db: connection.queryFn,
+    dialectName: dbConfig.dialect,
+    dialect: dbConfig.dialect === 'sqlite' ? defaultSqliteDialect : defaultPostgresDialect,
+    currentSnapshot,
+    ...(previousSnapshot && { previousSnapshot }),
+    queryFn: connection.queryFn,
     close: connection.close,
   };
 }
@@ -399,6 +462,13 @@ export async function loadAutoMigrateContext(): Promise<AutoMigrateContext> {
  * Supports CLI overrides for zero-config usage (--url/--dialect flags).
  */
 export async function loadIntrospectContext(overrides?: {
+  url?: string;
+  dialect?: 'sqlite' | 'postgres';
+}): Promise<IntrospectContext> {
+  return withDevEnv(process.cwd(), () => loadIntrospectContextInEnv(overrides));
+}
+
+async function loadIntrospectContextInEnv(overrides?: {
   url?: string;
   dialect?: 'sqlite' | 'postgres';
 }): Promise<IntrospectContext> {

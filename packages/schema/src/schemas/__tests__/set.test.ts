@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { SchemaType } from '../../core/types';
 import { SetSchema } from '../set';
 import { StringSchema } from '../string';

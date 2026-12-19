@@ -64,6 +64,7 @@ export {
   MemoryStoreNotDurableError,
   SessionAccessDeniedError,
   SessionNotFoundError,
+  SqliteDriverUnavailableError,
 } from './stores/errors';
 export { ToolDurabilityError } from './errors';
 

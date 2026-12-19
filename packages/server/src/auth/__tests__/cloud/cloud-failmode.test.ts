@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from '@vertz/test';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { createAccessContext } from '../../access-context';
 import { InMemoryClosureStore } from '../../closure-store';
 import { defineAccess } from '../../define-access';

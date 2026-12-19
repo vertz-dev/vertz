@@ -31,15 +31,16 @@
   "scripts": {
     "build": "rm -rf dist && tsc",
     "typecheck": "tsgo --noEmit",
-    "test": "vtz test"
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "commander": "^14.0.0"
   },
   "devDependencies": {
     "@types/node": "^25.3.1",
-    "@vertz/test": "workspace:*",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "4.1.4"
   },
   "engines": {
     "node": ">=22"

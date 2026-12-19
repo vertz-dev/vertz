@@ -1,15 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DOCS_ORIGIN, INSTALL_SCRIPT_URL, resolveRedirect } from './routes';
+import { DOCS_ORIGIN, resolveRedirect } from './routes';
 
 const at = (path: string) => resolveRedirect(new URL(path, 'https://vertz.dev'));
 
 describe('resolveRedirect()', () => {
-  describe('Given /vtz/install', () => {
-    it('then redirects (302) to the install script on GitHub', () => {
-      expect(at('/vtz/install')).toEqual({ location: INSTALL_SCRIPT_URL, status: 302 });
-    });
-  });
-
   describe('Given /docs', () => {
     it('then redirects (301) to the docs root', () => {
       expect(at('/docs')).toEqual({ location: DOCS_ORIGIN, status: 301 });

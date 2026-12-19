@@ -1,4 +1,4 @@
-import { describe, expectTypeOf, it } from '@vertz/test';
+import { describe, expectTypeOf, it } from 'vitest';
 import { d } from '@vertz/db';
 import { s } from '@vertz/schema';
 import { action } from '../action';

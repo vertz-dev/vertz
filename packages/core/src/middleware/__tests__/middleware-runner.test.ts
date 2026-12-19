@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { UnauthorizedException } from '../../exceptions';
 import { type ResolvedMiddleware, runMiddlewareChain } from '../middleware-runner';
 
