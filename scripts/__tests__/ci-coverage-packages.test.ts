@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -154,9 +155,32 @@ function ciPackagesFor(task: string): string[] {
     .map((pkg) => pkg.name);
 }
 
+function turboConfig(): {
+  globalDependencies?: string[];
+  tasks?: Record<string, { dependsOn?: string[]; env?: string[]; inputs?: string[] }>;
+} {
+  return JSON.parse(readFileSync(resolve(PROJECT_ROOT, 'turbo.json'), 'utf8'));
+}
+
 function turboTask(task: string): { dependsOn?: string[]; env?: string[]; inputs?: string[] } {
-  const turbo = JSON.parse(readFileSync(resolve(PROJECT_ROOT, 'turbo.json'), 'utf8'));
-  return turbo.tasks?.[task] ?? {};
+  return turboConfig().tasks?.[task] ?? {};
+}
+
+/** Env vars that test files gate on with `describe.skipIf(!process.env.X)`. */
+function envGatesInTests(): string[] {
+  const out = execFileSync(
+    'git',
+    ['grep', '-hoE', 'skipIf\\(!process\\.env\\.[A-Z0-9_]+', '--', 'packages', 'examples'],
+    { cwd: PROJECT_ROOT, encoding: 'utf8' },
+  );
+  return [
+    ...new Set(
+      out
+        .split('\n')
+        .filter(Boolean)
+        .map((m) => m.split('.').at(-1) ?? ''),
+    ),
+  ];
 }
 
 describe('Feature: CI covers every package', () => {
@@ -232,8 +256,37 @@ describe('Feature: CI covers every package', () => {
       expect(turboTask('test').inputs).toContain('bin/**');
     });
 
-    it('then tests receive DATABASE_TEST_URL', () => {
-      expect(turboTask('test').env).toContain('DATABASE_TEST_URL');
+    // Every package tsconfig extends the root one, and integration-tests reads lefthook.yml:
+    // a change to either must miss the cache.
+    it('then the root tsconfig.json and lefthook.yml are global dependencies', () => {
+      expect(turboConfig().globalDependencies).toEqual(
+        expect.arrayContaining(['tsconfig.json', 'lefthook.yml']),
+      );
+    });
+
+    it('then the build cache is invalidated when a bin/ file changes', () => {
+      expect(turboTask('build').inputs).toContain('bin/**');
+    });
+
+    it('then the test cache covers vertz.config.ts and SQL migrations', () => {
+      expect(turboTask('test').inputs).toEqual(
+        expect.arrayContaining(['vertz.config.ts', 'migrations/**']),
+      );
+    });
+
+    // Strict env mode hides undeclared variables from tasks, so a gated test would never
+    // run through turbo; declaring them in `env` also re-runs it once the variable is set.
+    it('then every env var a test is gated on reaches the test task', () => {
+      const gates = envGatesInTests();
+
+      expect(gates).toEqual(
+        expect.arrayContaining(['MINIMAX_API_KEY', 'CLOUDFLARE_ACCOUNT_ID', 'VERTZ_CLOUD_TOKEN']),
+      );
+      expect(turboTask('test').env).toEqual(expect.arrayContaining(gates));
+    });
+
+    it('then the test task declares no env var that nothing reads', () => {
+      expect(turboTask('test').env ?? []).not.toContain('DATABASE_TEST_URL');
     });
   });
 
