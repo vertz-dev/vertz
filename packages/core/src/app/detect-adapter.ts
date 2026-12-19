@@ -25,7 +25,6 @@ export async function detectAdapter(hints?: RuntimeHints): Promise<ServerAdapter
     return createBunAdapter();
   }
 
-  throw new Error(
-    'No supported server runtime detected. Vertz requires Bun or vtz to use app.listen().',
-  );
+  const { createNodeAdapter } = await import('./node-adapter');
+  return createNodeAdapter();
 }

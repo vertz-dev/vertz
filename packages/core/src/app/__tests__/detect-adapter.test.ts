@@ -49,9 +49,22 @@ describe('detectAdapter', () => {
     expect(adapter.listen).toBeTypeOf('function');
   });
 
-  it('rejects when no supported runtime is detected', async () => {
-    await expect(detectAdapter({ hasBun: false, hasVtz: false })).rejects.toThrow(
-      'No supported server runtime detected',
-    );
+  it.skipIf(hasBun || hasVtz)(
+    'returns the Node adapter when called without hints on Node',
+    async () => {
+      const adapter = await detectAdapter();
+      const { createNodeAdapter } = await import('../node-adapter');
+
+      expect(adapter.listen.toString()).toBe(createNodeAdapter().listen.toString());
+    },
+  );
+
+  describe('Given neither Bun nor vtz globals', () => {
+    it('then detectAdapter() returns the Node adapter', async () => {
+      const adapter = await detectAdapter({ hasBun: false, hasVtz: false });
+      const { createNodeAdapter } = await import('../node-adapter');
+
+      expect(adapter.listen.toString()).toBe(createNodeAdapter().listen.toString());
+    });
   });
 });
