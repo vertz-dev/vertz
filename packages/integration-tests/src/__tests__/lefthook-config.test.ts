@@ -1,11 +1,11 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 
 describe('lefthook configuration', () => {
   const loadConfig = () => {
-    const monorepoRoot = path.resolve(import.meta.dir, '../../../..');
+    const monorepoRoot = path.resolve(import.meta.dirname, '../../../..');
     const lefthookPath = path.join(monorepoRoot, 'lefthook.yml');
     const content = fs.readFileSync(lefthookPath, 'utf-8');
     return YAML.parse(content);

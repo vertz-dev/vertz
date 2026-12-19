@@ -9,7 +9,7 @@
  * - createAccessContext returns AccessContext with can/check/authorize/canAll
  * - EntityDef, DefineAccessInput, EntitlementValue types
  */
-import { describe, it } from '@vertz/test';
+import { describe, it } from 'vitest';
 import type {
   AccessCheckResult,
   AccessContext,

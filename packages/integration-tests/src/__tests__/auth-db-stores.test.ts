@@ -13,8 +13,8 @@
  *
  * Uses public package imports only (@vertz/server, @vertz/db).
  */
-import { Database } from '@vertz/sqlite';
-import { afterEach, beforeEach, describe, expect, it } from '@vertz/test';
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type DatabaseClient, type ModelEntry } from '@vertz/db';
 import {
   authModels,

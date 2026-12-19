@@ -11,7 +11,7 @@
 // proves the public API surface is complete.
 // ===========================================================================
 
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { d } from '@vertz/db';
 import type { EntityDbAdapter } from '@vertz/server';
 import { createServer, entity } from '@vertz/server';
@@ -110,7 +110,7 @@ describe('Entity Developer Walkthrough (public API only)', () => {
   // Entity definition — uses only public @vertz/server API
   // -------------------------------------------------------------------------
 
-  const afterCreateSpy = mock();
+  const afterCreateSpy = vi.fn();
 
   const usersEntity = entity('users', {
     model: usersModel,
