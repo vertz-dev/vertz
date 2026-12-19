@@ -764,6 +764,58 @@ describe('createCLI', () => {
       expect(exitSpy).not.toHaveBeenCalled();
     });
 
+    it('db migrate — prints the warnings of an applied migration', async () => {
+      const dbMod = await import('../commands/db');
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      migrateSpy = vi.spyOn(dbMod, 'dbMigrateAction').mockResolvedValue({
+        ok: true,
+        data: {
+          migrationFile: '001_init.sql',
+          sql: 'CREATE TABLE ...',
+          dryRun: false,
+          warnings: ["tasks.title: DEFAULT 'b'::text, the file sets DEFAULT 'a'."],
+        },
+      } as never) as Mock<(...args: unknown[]) => unknown>;
+
+      const program = createCLI();
+      program.exitOverride();
+      try {
+        await program.parseAsync(['node', 'vertz', 'db', 'migrate']);
+      } catch {
+        // Commander may throw on exitOverride
+      }
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        "Warning: tasks.title: DEFAULT 'b'::text, the file sets DEFAULT 'a'.",
+      );
+      warnSpy.mockRestore();
+    });
+
+    it('db deploy — prints the warnings of the applied migrations', async () => {
+      const dbMod = await import('../commands/db');
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      deploySpy = vi.spyOn(dbMod, 'dbDeployAction').mockResolvedValue({
+        ok: true,
+        data: {
+          applied: ['0002_slug.sql'],
+          alreadyApplied: ['0001_init.sql'],
+          dryRun: false,
+          migrations: [{ name: '0002_slug.sql', warnings: ['0002_slug.sql: 1 row(s) in "tasks"'] }],
+        },
+      } as never) as Mock<(...args: unknown[]) => unknown>;
+
+      const program = createCLI();
+      program.exitOverride();
+      try {
+        await program.parseAsync(['node', 'vertz', 'db', 'deploy']);
+      } catch {
+        // Commander may throw on exitOverride
+      }
+
+      expect(warnSpy).toHaveBeenCalledWith('Warning: 0002_slug.sql: 1 row(s) in "tasks"');
+      warnSpy.mockRestore();
+    });
+
     it('db migrate — dry-run path', async () => {
       const dbMod = await import('../commands/db');
       migrateSpy = vi.spyOn(dbMod, 'dbMigrateAction').mockResolvedValue({
