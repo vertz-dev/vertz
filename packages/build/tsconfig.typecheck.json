@@ -8,7 +8,7 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "exclude": ["**/*.test.ts", "**/*.test-d.ts", "**/fixtures/**"],
+  "exclude": ["**/*.test.ts", "**/fixtures/**"],
   "extends": "../../tsconfig.json",
   "include": ["src"]
 }

@@ -1,6 +1,6 @@
 import { existsSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { afterEach, describe, expect, it } from '@vertz/test';
+import { afterEach, describe, expect, it } from 'vitest';
 import { generateDts } from '../dts';
 
 const fixtureDir = resolve(import.meta.dirname, 'fixtures/simple-pkg');
