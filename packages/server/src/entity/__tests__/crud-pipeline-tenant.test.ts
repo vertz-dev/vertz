@@ -3,7 +3,7 @@
  * Tests: PK fallback to 'id', multi-hop tenant traversal, missing parent FK, non-existent parent
  */
 
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { d } from '@vertz/db';
 import {
   EntityForbiddenError,
@@ -77,14 +77,14 @@ function makeCtx(
 
 function createStubDb(rows: Record<string, Record<string, unknown>> = {}) {
   return {
-    get: mock(async (id: string) => rows[id] ?? null),
-    list: mock(async () => ({ data: Object.values(rows), total: Object.values(rows).length })),
-    create: mock(async (data: Record<string, unknown>) => ({ id: 'new-id', ...data })),
-    update: mock(async (id: string, data: Record<string, unknown>) => ({
+    get: vi.fn(async (id: string) => rows[id] ?? null),
+    list: vi.fn(async () => ({ data: Object.values(rows), total: Object.values(rows).length })),
+    create: vi.fn(async (data: Record<string, unknown>) => ({ id: 'new-id', ...data })),
+    update: vi.fn(async (id: string, data: Record<string, unknown>) => ({
       ...rows[id],
       ...data,
     })),
-    delete: mock(async (id: string) => rows[id] ?? null),
+    delete: vi.fn(async (id: string) => rows[id] ?? null),
   };
 }
 
@@ -103,7 +103,7 @@ describe('CRUD Pipeline Tenant Edge Cases', () => {
 
         const db = createStubDb(rows);
         // Override list to return exactly limit items (triggers nextCursor computation)
-        db.list = mock(async () => ({
+        db.list = vi.fn(async () => ({
           data: [rows['item-1']!, rows['item-2']!],
           total: 5,
         }));
@@ -137,7 +137,7 @@ describe('CRUD Pipeline Tenant Edge Cases', () => {
           tenantColumn: 'organizationId',
         };
 
-        const queryParentIds = mock(async (tableName: string, where: Record<string, unknown>) => {
+        const queryParentIds = vi.fn(async (tableName: string, where: Record<string, unknown>) => {
           // Simulate: projects with org-1 = ['proj-1'], tasks in proj-1 = ['task-1', 'task-2']
           if (
             tableName === 'projects' &&
@@ -158,7 +158,7 @@ describe('CRUD Pipeline Tenant Edge Cases', () => {
           'comment-1': { id: 'comment-1', taskId: 'task-1', body: 'Hello' },
         };
         const db = createStubDb(rows);
-        db.list = mock(async () => ({
+        db.list = vi.fn(async () => ({
           data: [rows['comment-1']!],
           total: 1,
         }));
@@ -187,7 +187,7 @@ describe('CRUD Pipeline Tenant Edge Cases', () => {
           tenantColumn: 'organizationId',
         };
 
-        const queryParentIds = mock(async () => []);
+        const queryParentIds = vi.fn(async () => []);
 
         const db = createStubDb();
         const def = entity('tasks', {
@@ -216,7 +216,7 @@ describe('CRUD Pipeline Tenant Edge Cases', () => {
         };
 
         // queryParentIds returns empty — parent doesn't exist
-        const queryParentIds = mock(async () => []);
+        const queryParentIds = vi.fn(async () => []);
 
         const db = createStubDb();
         const def = entity('tasks', {
@@ -254,7 +254,7 @@ describe('CRUD Pipeline Tenant Edge Cases', () => {
         };
         const projectOrg: Record<string, string> = { [PROJECT_A]: 'org-a', [PROJECT_B]: 'org-b' };
         // By id: existence check. By tenant column: the chain walk.
-        const queryParentIds = mock(async (_table: string, where: Record<string, unknown>) => {
+        const queryParentIds = vi.fn(async (_table: string, where: Record<string, unknown>) => {
           if (typeof where.id === 'string') return projectOrg[where.id] ? [where.id] : [];
           return Object.keys(projectOrg).filter((id) => projectOrg[id] === where.organizationId);
         });

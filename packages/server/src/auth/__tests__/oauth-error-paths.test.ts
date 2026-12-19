@@ -3,7 +3,7 @@
  * Tests: corrupted cookie, expired state, rollback failures, user deleted mid-flow
  */
 
-import { afterEach, beforeEach, describe, expect, it, spyOn } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encrypt } from '../crypto';
 import { createAuth } from '../index';
 import { InMemoryOAuthAccountStore } from '../oauth-account-store';
@@ -138,7 +138,7 @@ describe('OAuth Error Paths', () => {
     describe('When unlinkAccount also throws during rollback', () => {
       it('Then logs rollback error and redirects to user_setup_failed', async () => {
         const oauthAccountStore = new InMemoryOAuthAccountStore();
-        const consoleSpy = spyOn(console, 'error').mockImplementation(() => {});
+        const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
         // Make unlinkAccount throw during rollback
         oauthAccountStore.unlinkAccount = async () => {
@@ -179,7 +179,7 @@ describe('OAuth Error Paths', () => {
     describe('When deleteUser also throws during rollback', () => {
       it('Then logs rollback error and redirects to user_setup_failed', async () => {
         const userStore = new InMemoryUserStore();
-        const consoleSpy = spyOn(console, 'error').mockImplementation(() => {});
+        const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
         // Make deleteUser throw during rollback
         userStore.deleteUser = async () => {
@@ -222,7 +222,7 @@ describe('OAuth Error Paths', () => {
     describe('When deleteUser also throws during rollback', () => {
       it('Then logs rollback error and returns CALLBACK_FAILED', async () => {
         const userStore = new InMemoryUserStore();
-        const consoleSpy = spyOn(console, 'error').mockImplementation(() => {});
+        const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
         // Make deleteUser throw during rollback
         userStore.deleteUser = async () => {

@@ -2,7 +2,7 @@
  * Shared test factory for RoleAssignmentStore behavioral parity.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryClosureStore } from '../closure-store';
 import type { AccessDefinition } from '../define-access';
 import type { RoleAssignmentStore } from '../role-assignment-store';
@@ -43,6 +43,7 @@ const accessDef: AccessDefinition = Object.freeze({
   }),
   _planGatedEntitlements: Object.freeze(new Set<string>()),
   _entitlementToLimitKeys: Object.freeze({}),
+  _billingLevels: Object.freeze({}),
 });
 
 export function roleAssignmentStoreTests(

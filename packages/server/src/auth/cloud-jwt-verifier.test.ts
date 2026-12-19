@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from '@vertz/test';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type MockServer, serveMock } from './__tests__/test-mock-server';
 import * as jose from 'jose';
 import { createCloudJWTVerifier } from './cloud-jwt-verifier';
 import { createJWKSClient } from './jwks-client';
@@ -6,7 +7,7 @@ import { createJWKSClient } from './jwks-client';
 let privateKey: CryptoKey;
 let publicJwk: jose.JWK;
 let kid: string;
-let mockServer: ReturnType<typeof Bun.serve>;
+let mockServer: MockServer;
 let jwksUrl: string;
 let differentPrivateKey: CryptoKey;
 
@@ -14,7 +15,7 @@ let differentPrivateKey: CryptoKey;
 let ecPrivateKey: CryptoKey;
 let ecPublicJwk: jose.JWK;
 let ecKid: string;
-let ecMockServer: ReturnType<typeof Bun.serve>;
+let ecMockServer: MockServer;
 let ecJwksUrl: string;
 
 const ISSUER = 'https://cloud.vtz.app';
@@ -32,16 +33,13 @@ beforeAll(async () => {
   const differentKp = await jose.generateKeyPair('RS256');
   differentPrivateKey = differentKp.privateKey as CryptoKey;
 
-  mockServer = Bun.serve({
-    port: 0,
-    fetch() {
-      return new Response(JSON.stringify({ keys: [publicJwk] }), {
-        headers: { 'Content-Type': 'application/json' },
-      });
-    },
+  mockServer = await serveMock(() => {
+    return new Response(JSON.stringify({ keys: [publicJwk] }), {
+      headers: { 'Content-Type': 'application/json' },
+    });
   });
 
-  jwksUrl = `http://localhost:${mockServer.port}/.well-known/jwks.json`;
+  jwksUrl = `${mockServer.url}/.well-known/jwks.json`;
 
   // ES256 setup
   const ecKp = await jose.generateKeyPair('ES256');
@@ -52,21 +50,18 @@ beforeAll(async () => {
   ecPublicJwk.use = 'sig';
   ecPublicJwk.alg = 'ES256';
 
-  ecMockServer = Bun.serve({
-    port: 0,
-    fetch() {
-      return new Response(JSON.stringify({ keys: [ecPublicJwk] }), {
-        headers: { 'Content-Type': 'application/json' },
-      });
-    },
+  ecMockServer = await serveMock(() => {
+    return new Response(JSON.stringify({ keys: [ecPublicJwk] }), {
+      headers: { 'Content-Type': 'application/json' },
+    });
   });
 
-  ecJwksUrl = `http://localhost:${ecMockServer.port}/.well-known/jwks.json`;
+  ecJwksUrl = `${ecMockServer.url}/.well-known/jwks.json`;
 });
 
-afterAll(() => {
-  mockServer?.stop();
-  ecMockServer?.stop();
+afterAll(async () => {
+  await mockServer?.stop();
+  await ecMockServer?.stop();
 });
 
 function signJWT(

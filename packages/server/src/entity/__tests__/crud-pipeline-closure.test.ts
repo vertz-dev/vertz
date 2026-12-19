@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock, spyOn } from '@vertz/test';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { d } from '@vertz/db';
 import type { TenantLevel } from '@vertz/db/client';
 import { unwrap } from '@vertz/errors';
@@ -70,15 +70,15 @@ const tenantLevels: readonly TenantLevel[] = [
 
 function createStubDb(defaults: Record<string, unknown> = {}) {
   return {
-    get: mock(async () => null),
-    list: mock(async () => ({ data: [], total: 0 })),
-    create: mock(async (data: Record<string, unknown>) => ({
+    get: vi.fn(async () => null),
+    list: vi.fn(async () => ({ data: [], total: 0 })),
+    create: vi.fn(async (data: Record<string, unknown>) => ({
       id: 'new-id',
       ...defaults,
       ...data,
     })),
-    update: mock(async () => ({})),
-    delete: mock(async () => null),
+    update: vi.fn(async () => ({})),
+    delete: vi.fn(async () => null),
   };
 }
 
@@ -121,7 +121,7 @@ describe('Feature: Closure table auto-population', () => {
         });
 
         const db = createStubDb();
-        db.create = mock(async (data: Record<string, unknown>) => ({
+        db.create = vi.fn(async (data: Record<string, unknown>) => ({
           id: 'proj-1',
           accountId: 'acct-1',
           name: 'My Project',
@@ -153,7 +153,7 @@ describe('Feature: Closure table auto-population', () => {
         });
 
         const db = createStubDb();
-        db.create = mock(async (data: Record<string, unknown>) => ({
+        db.create = vi.fn(async (data: Record<string, unknown>) => ({
           id: 'proj-1',
           accountId: 'acct-1',
           name: 'My Project',
@@ -185,7 +185,7 @@ describe('Feature: Closure table auto-population', () => {
       });
 
       const db = createStubDb();
-      db.create = mock(async (data: Record<string, unknown>) => ({
+      db.create = vi.fn(async (data: Record<string, unknown>) => ({
         id: 'acct-1',
         name: 'My Account',
         ...data,
@@ -224,7 +224,7 @@ describe('Feature: Closure table auto-population', () => {
         });
 
         const db = createStubDb();
-        db.create = mock(async (data: Record<string, unknown>) => ({
+        db.create = vi.fn(async (data: Record<string, unknown>) => ({
           id: 'ct-1',
           projectId: 'proj-1',
           name: 'Customer Tenant',
@@ -262,14 +262,14 @@ describe('Feature: Closure table auto-population', () => {
       });
 
       const db = createStubDb();
-      db.create = mock(async (data: Record<string, unknown>) => ({
+      db.create = vi.fn(async (data: Record<string, unknown>) => ({
         id: 'task-1',
         projectId: 'proj-1',
         title: 'My Task',
         ...data,
       }));
 
-      const addResourceSpy = spyOn(closureStore, 'addResource');
+      const addResourceSpy = vi.spyOn(closureStore, 'addResource');
 
       const handlers = createCrudHandlers(def, db, {
         closureStore,
@@ -304,14 +304,14 @@ describe('Feature: Closure table auto-population', () => {
 
       const db = createStubDb();
       // Result does NOT include accountId (parent FK)
-      db.create = mock(async (data: Record<string, unknown>) => ({
+      db.create = vi.fn(async (data: Record<string, unknown>) => ({
         id: 'proj-1',
         name: 'Orphan Project',
         ...data,
       }));
 
-      const addResourceSpy = spyOn(closureStore, 'addResource');
-      const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+      const addResourceSpy = vi.spyOn(closureStore, 'addResource');
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       const handlers = createCrudHandlers(def, db, {
         closureStore,
@@ -344,7 +344,7 @@ describe('Feature: Closure table auto-population', () => {
       });
 
       const db = createStubDb();
-      db.create = mock(async (data: Record<string, unknown>) => ({
+      db.create = vi.fn(async (data: Record<string, unknown>) => ({
         id: 'proj-1',
         accountId: 'acct-1',
         name: 'My Project',
@@ -353,8 +353,10 @@ describe('Feature: Closure table auto-population', () => {
 
       // Make closureStore throw on addResource
       const failingClosureStore = new InMemoryClosureStore();
-      spyOn(failingClosureStore, 'addResource').mockRejectedValue(new Error('DB connection lost'));
-      const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+      vi.spyOn(failingClosureStore, 'addResource').mockRejectedValue(
+        new Error('DB connection lost'),
+      );
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       const handlers = createCrudHandlers(def, db, {
         closureStore: failingClosureStore,
@@ -379,7 +381,7 @@ describe('Feature: Closure table auto-population', () => {
       });
 
       const db = createStubDb();
-      db.create = mock(async (data: Record<string, unknown>) => ({
+      db.create = vi.fn(async (data: Record<string, unknown>) => ({
         id: 'proj-1',
         accountId: 'acct-1',
         name: 'My Project',
@@ -387,8 +389,10 @@ describe('Feature: Closure table auto-population', () => {
       }));
 
       const failingClosureStore = new InMemoryClosureStore();
-      spyOn(failingClosureStore, 'addResource').mockRejectedValue(new Error('DB connection lost'));
-      const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+      vi.spyOn(failingClosureStore, 'addResource').mockRejectedValue(
+        new Error('DB connection lost'),
+      );
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       const handlers = createCrudHandlers(def, db, {
         closureStore: failingClosureStore,
@@ -414,15 +418,17 @@ describe('Feature: Closure table auto-population', () => {
       });
 
       const db = createStubDb();
-      db.create = mock(async (data: Record<string, unknown>) => ({
+      db.create = vi.fn(async (data: Record<string, unknown>) => ({
         id: 'acct-fail',
         name: 'Failing Account',
         ...data,
       }));
 
       const failingClosureStore = new InMemoryClosureStore();
-      spyOn(failingClosureStore, 'addResource').mockRejectedValue(new Error('DB connection lost'));
-      const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+      vi.spyOn(failingClosureStore, 'addResource').mockRejectedValue(
+        new Error('DB connection lost'),
+      );
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       const handlers = createCrudHandlers(def, db, {
         closureStore: failingClosureStore,
@@ -449,7 +455,7 @@ describe('Feature: Closure table auto-population', () => {
       });
 
       const db = createStubDb();
-      db.create = mock(async (data: Record<string, unknown>) => ({
+      db.create = vi.fn(async (data: Record<string, unknown>) => ({
         id: 'proj-1',
         accountId: 'acct-1',
         name: 'My Project',

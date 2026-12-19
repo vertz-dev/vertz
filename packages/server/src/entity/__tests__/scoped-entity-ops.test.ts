@@ -3,7 +3,7 @@
  * the same way the entity's CRUD routes do.
  */
 
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { EntityForbiddenError, EntityNotFoundError } from '@vertz/errors';
 import { d } from '@vertz/db';
 import { createEntityScope } from '../crud-pipeline';

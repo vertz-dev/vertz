@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from '@vertz/test';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { type MockServer, serveMock } from './__tests__/test-mock-server';
 import * as jose from 'jose';
 import { createCloudJWTVerifier } from './cloud-jwt-verifier';
 import { createJWKSClient } from './jwks-client';
@@ -15,7 +16,7 @@ import { createAuthProxy } from './cloud-proxy';
 let privateKey: CryptoKey;
 let publicJwk: jose.JWK;
 let kid: string;
-let mockCloudServer: ReturnType<typeof Bun.serve>;
+let mockCloudServer: MockServer;
 let cloudBaseUrl: string;
 
 beforeAll(async () => {
@@ -29,52 +30,49 @@ beforeAll(async () => {
   publicJwk.alg = 'RS256';
 
   // Mock cloud server — serves JWKS and handles auth routes
-  mockCloudServer = Bun.serve({
-    port: 0,
-    async fetch(req) {
-      const url = new URL(req.url);
+  mockCloudServer = await serveMock(async (req) => {
+    const url = new URL(req.url);
 
-      // JWKS endpoint
-      if (url.pathname.endsWith('/.well-known/jwks.json')) {
-        return new Response(JSON.stringify({ keys: [publicJwk] }), {
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
+    // JWKS endpoint
+    if (url.pathname.endsWith('/.well-known/jwks.json')) {
+      return new Response(JSON.stringify({ keys: [publicJwk] }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
 
-      // Signup endpoint — returns user + tokens
-      if (url.pathname.endsWith('/signup')) {
-        const jwt = await new jose.SignJWT({
-          sub: 'user_new',
-          email: 'new@example.com',
-          role: 'user',
-          jti: 'jwt_new',
-          sid: 'sess_new',
-        })
-          .setProtectedHeader({ alg: 'RS256', kid })
-          .setIssuedAt()
-          .setExpirationTime('1h')
-          .setIssuer(url.origin)
-          .setAudience('proj_integration')
-          .sign(privateKey);
+    // Signup endpoint — returns user + tokens
+    if (url.pathname.endsWith('/signup')) {
+      const jwt = await new jose.SignJWT({
+        sub: 'user_new',
+        email: 'new@example.com',
+        role: 'user',
+        jti: 'jwt_new',
+        sid: 'sess_new',
+      })
+        .setProtectedHeader({ alg: 'RS256', kid })
+        .setIssuedAt()
+        .setExpirationTime('1h')
+        .setIssuer(url.origin)
+        .setAudience('proj_integration')
+        .sign(privateKey);
 
-        return new Response(
-          JSON.stringify({
-            user: { id: 'user_new', email: 'new@example.com' },
-            _tokens: { jwt, refreshToken: 'ref_token_abc' },
-          }),
-          { headers: { 'Content-Type': 'application/json' } },
-        );
-      }
+      return new Response(
+        JSON.stringify({
+          user: { id: 'user_new', email: 'new@example.com' },
+          _tokens: { jwt, refreshToken: 'ref_token_abc' },
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      );
+    }
 
-      return new Response('Not Found', { status: 404 });
-    },
+    return new Response('Not Found', { status: 404 });
   });
 
-  cloudBaseUrl = `http://localhost:${mockCloudServer.port}`;
+  cloudBaseUrl = mockCloudServer.url;
 });
 
-afterAll(() => {
-  mockCloudServer?.stop();
+afterAll(async () => {
+  await mockCloudServer?.stop();
 });
 
 describe('Feature: Cloud auth E2E — config to verified JWT', () => {

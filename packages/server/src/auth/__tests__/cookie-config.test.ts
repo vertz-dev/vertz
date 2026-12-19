@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, rmSync } from 'node:fs';
 import { buildMfaChallengeCookie, buildOAuthStateCookie, buildRefreshCookie } from '../cookies';
 import { createAuth } from '../index';
@@ -26,10 +26,10 @@ function baseConfig(overrides?: Partial<AuthConfig>): AuthConfig {
 }
 
 describe('cookie config security validations', () => {
-  let warnSpy: ReturnType<typeof spyOn>;
+  let warnSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+    warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
   afterEach(() => {
@@ -167,8 +167,8 @@ describe('RSA key pair handling', () => {
   });
 
   it('auto-generates and persists dev keys when key pair is missing in dev mode', () => {
-    const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
-    const logSpy = spyOn(console, 'log').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
     // Should not throw — generates keys automatically
     expect(() =>
@@ -188,8 +188,8 @@ describe('RSA key pair handling', () => {
   });
 
   it('reuses persisted dev keys across createAuth calls', () => {
-    const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
-    const logSpy = spyOn(console, 'log').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
     // First call generates and persists
     createAuth({

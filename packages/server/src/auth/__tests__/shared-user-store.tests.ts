@@ -5,7 +5,7 @@
  * to guarantee they behave identically.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AuthUser, UserStore } from '../types';
 
 function makeUser(overrides?: Partial<AuthUser>): AuthUser {

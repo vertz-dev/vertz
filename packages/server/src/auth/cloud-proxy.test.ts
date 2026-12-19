@@ -1,8 +1,9 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from '@vertz/test';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { type MockServer, serveMock } from './__tests__/test-mock-server';
 import { createCircuitBreaker } from './circuit-breaker';
 import { type CloudProxyLifecycleCallbacks, createAuthProxy } from './cloud-proxy';
 
-let mockCloudServer: ReturnType<typeof Bun.serve>;
+let mockCloudServer: MockServer;
 let cloudBaseUrl: string;
 let lastRequest: {
   headers: Record<string, string>;
@@ -13,44 +14,44 @@ let lastRequest: {
 } | null;
 let mockResponse: { status: number; body: unknown; headers?: Record<string, string> };
 
-beforeAll(() => {
-  mockCloudServer = Bun.serve({
-    port: 0,
-    async fetch(req) {
-      const headers: Record<string, string> = {};
-      req.headers.forEach((v, k) => {
-        headers[k] = v;
-      });
-      const parsedUrl = new URL(req.url);
-      lastRequest = {
-        headers,
-        body: req.method !== 'GET' ? await req.text() : null,
-        url: parsedUrl.pathname,
-        search: parsedUrl.search,
-        method: req.method,
-      };
+beforeAll(async () => {
+  mockCloudServer = await serveMock(async (req) => {
+    const headers: Record<string, string> = {};
+    req.headers.forEach((v, k) => {
+      headers[k] = v;
+    });
+    const parsedUrl = new URL(req.url);
+    lastRequest = {
+      headers,
+      body: req.method !== 'GET' ? await req.text() : null,
+      url: parsedUrl.pathname,
+      search: parsedUrl.search,
+      method: req.method,
+    };
 
-      const responseHeaders: Record<string, string> = {
-        'Content-Type': 'application/json',
-        ...(mockResponse.headers ?? {}),
-      };
+    const responseHeaders: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(mockResponse.headers ?? {}),
+    };
 
-      return new Response(
-        typeof mockResponse.body === 'string'
-          ? mockResponse.body
-          : JSON.stringify(mockResponse.body),
-        { status: mockResponse.status, headers: responseHeaders },
-      );
-    },
+    return new Response(
+      typeof mockResponse.body === 'string' ? mockResponse.body : JSON.stringify(mockResponse.body),
+      { status: mockResponse.status, headers: responseHeaders },
+    );
   });
-  cloudBaseUrl = `http://localhost:${mockCloudServer.port}`;
+  cloudBaseUrl = mockCloudServer.url;
 });
 
-afterAll(() => {
-  mockCloudServer?.stop();
+afterAll(async () => {
+  await mockCloudServer?.stop();
 });
 
-afterEach(() => {
+// Per-test servers, stopped in afterEach even when an assertion fails.
+const testServers: MockServer[] = [];
+
+afterEach(async () => {
+  await Promise.all(testServers.map((server) => server.stop()));
+  testServers.length = 0;
   lastRequest = null;
   mockResponse = { status: 200, body: {} };
 });
@@ -293,23 +294,21 @@ describe('createAuthProxy', () => {
 
   it('returns 502 Bad Gateway when cloud fetch exceeds fetchTimeout', async () => {
     // Create a slow server
-    const slowServer = Bun.serve({
-      port: 0,
-      async fetch() {
-        await new Promise((r) => setTimeout(r, 5000));
-        return new Response('ok');
-      },
+    const slowServer = await serveMock(async () => {
+      await new Promise((r) => setTimeout(r, 5000));
+      return new Response('ok');
     });
+    testServers.push(slowServer);
 
     const proxy = createAuthProxy({
       projectId: 'proj_test123',
-      cloudBaseUrl: `http://localhost:${slowServer.port}`,
+      cloudBaseUrl: slowServer.url,
       environment: 'production',
       authToken: 'vtk_test_token',
       fetchTimeout: 100, // 100ms timeout
     });
 
-    const req = new Request(`http://localhost:${slowServer.port}/api/auth/signup`, {
+    const req = new Request(`${slowServer.url}/api/auth/signup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
@@ -317,7 +316,6 @@ describe('createAuthProxy', () => {
 
     const res = await proxy(req);
     expect(res.status).toBe(502);
-    slowServer.stop();
   });
 
   // --- Non-JSON passthrough ---

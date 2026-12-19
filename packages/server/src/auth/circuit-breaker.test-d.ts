@@ -1,4 +1,4 @@
-import { expectTypeOf } from '@vertz/test';
+import { expectTypeOf } from 'vitest';
 import type { CircuitBreaker } from './circuit-breaker';
 import { createCircuitBreaker } from './circuit-breaker';
 

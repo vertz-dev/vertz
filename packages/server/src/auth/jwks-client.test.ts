@@ -1,4 +1,5 @@
-import { afterEach, beforeAll, describe, expect, it } from '@vertz/test';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { type MockServer, serveMock } from './__tests__/test-mock-server';
 import * as jose from 'jose';
 import { createJWKSClient } from './jwks-client';
 
@@ -8,7 +9,7 @@ let publicJwk: jose.JWK;
 let kid: string;
 
 // Track servers for cleanup
-const openServers: ReturnType<typeof Bun.serve>[] = [];
+const openServers: MockServer[] = [];
 
 beforeAll(async () => {
   const { publicKey, privateKey: privKey } = await jose.generateKeyPair('RS256');
@@ -20,25 +21,22 @@ beforeAll(async () => {
   publicJwk.alg = 'RS256';
 });
 
-afterEach(() => {
-  for (const server of openServers) server.stop();
+afterEach(async () => {
+  await Promise.all(openServers.map((server) => server.stop()));
   openServers.length = 0;
 });
 
 /** Create a per-test mock JWKS server with its own request counter. */
-function createMockServer() {
+async function createMockServer() {
   let requestCount = 0;
-  const server = Bun.serve({
-    port: 0,
-    fetch() {
-      requestCount++;
-      return new Response(JSON.stringify({ keys: [publicJwk] }), {
-        headers: { 'Content-Type': 'application/json' },
-      });
-    },
+  const server = await serveMock(() => {
+    requestCount++;
+    return new Response(JSON.stringify({ keys: [publicJwk] }), {
+      headers: { 'Content-Type': 'application/json' },
+    });
   });
   openServers.push(server);
-  const url = `http://localhost:${server.port}/.well-known/jwks.json`;
+  const url = `${server.url}/.well-known/jwks.json`;
   return {
     server,
     url,
@@ -51,7 +49,7 @@ function createMockServer() {
 
 describe('createJWKSClient', () => {
   it('resolves the CryptoKey for verification when kid matches', async () => {
-    const { url } = createMockServer();
+    const { url } = await createMockServer();
     const client = createJWKSClient({ url });
 
     const jwt = await new jose.SignJWT({ sub: 'user_1' })
@@ -65,7 +63,7 @@ describe('createJWKSClient', () => {
   });
 
   it('returns cached key without additional HTTP request within cache TTL', async () => {
-    const { url, getRequestCount } = createMockServer();
+    const { url, getRequestCount } = await createMockServer();
     const client = createJWKSClient({ url, cacheTtl: 60_000 });
 
     // First verification — fetches JWKS
@@ -91,7 +89,7 @@ describe('createJWKSClient', () => {
   });
 
   it('rejects when kid is not found after refresh', async () => {
-    const { url } = createMockServer();
+    const { url } = await createMockServer();
     const client = createJWKSClient({ url });
 
     const unknownKey = await jose.generateKeyPair('RS256');
@@ -127,19 +125,16 @@ describe('createJWKSClient', () => {
 
     // Server that initially only has key 1, then adds key 2 after rotation
     let serveRotated = false;
-    const rotatingServer = Bun.serve({
-      port: 0,
-      fetch() {
-        const keys = serveRotated ? [publicJwk, pubJwk2] : [publicJwk];
-        return new Response(JSON.stringify({ keys }), {
-          headers: { 'Content-Type': 'application/json' },
-        });
-      },
+    const rotatingServer = await serveMock(() => {
+      const keys = serveRotated ? [publicJwk, pubJwk2] : [publicJwk];
+      return new Response(JSON.stringify({ keys }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
     });
     openServers.push(rotatingServer);
 
     const client = createJWKSClient({
-      url: `http://localhost:${rotatingServer.port}/.well-known/jwks.json`,
+      url: `${rotatingServer.url}/.well-known/jwks.json`,
     });
 
     // JWT signed with key 2 — should fail initially (kid2 not in JWKS)
@@ -159,7 +154,7 @@ describe('createJWKSClient', () => {
   });
 
   it('forces a re-fetch on next verification after refresh() is called', async () => {
-    const { url, getRequestCount, resetRequestCount } = createMockServer();
+    const { url, getRequestCount, resetRequestCount } = await createMockServer();
     const client = createJWKSClient({ url, cacheTtl: 600_000 });
     resetRequestCount();
 

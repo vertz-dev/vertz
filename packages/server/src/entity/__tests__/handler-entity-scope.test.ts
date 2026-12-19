@@ -3,7 +3,7 @@
  * caller's tenant scope, through the real route generators.
  */
 
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { d } from '@vertz/db';
 import { s } from '@vertz/schema';
 import { rules } from '../../auth/rules';

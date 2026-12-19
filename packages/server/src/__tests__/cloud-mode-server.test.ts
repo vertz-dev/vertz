@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { d } from '@vertz/db';
 import { createServer, type ServerInstance } from '../create-server';
 

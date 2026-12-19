@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { type CloudConfig, validateCloudConfig } from '../../cloud/cloud-config';
 
 describe('Feature: Cloud configuration', () => {

@@ -1,4 +1,4 @@
-import { expectTypeOf } from '@vertz/test';
+import { expectTypeOf } from 'vitest';
 import type { Entitlement } from './access-context';
 import type { EntitlementRule } from './rules';
 import { rules } from './rules';

@@ -2,7 +2,7 @@
  * Shared test factory for SubscriptionStore behavioral parity.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SubscriptionStore } from '../subscription-store';
 
 export function subscriptionStoreTests(

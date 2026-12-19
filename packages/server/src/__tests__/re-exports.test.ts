@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import * as core from '@vertz/core';
 import * as server from '../index';
 

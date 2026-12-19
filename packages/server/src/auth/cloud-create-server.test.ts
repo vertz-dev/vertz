@@ -1,10 +1,11 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from '@vertz/test';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type MockServer, serveMock } from './__tests__/test-mock-server';
 import * as jose from 'jose';
 import { createServer } from '../create-server';
 
 let privateKey: CryptoKey;
 let kid: string;
-let mockCloudServer: ReturnType<typeof Bun.serve>;
+let mockCloudServer: MockServer;
 let cloudBaseUrl: string;
 const originalEnv = process.env.VERTZ_CLOUD_TOKEN;
 
@@ -15,48 +16,50 @@ beforeAll(async () => {
   kid = 'cloud-key-1';
 
   // Mock cloud server — handles auth routes
-  mockCloudServer = Bun.serve({
-    port: 0,
-    async fetch(req) {
-      const url = new URL(req.url);
+  mockCloudServer = await serveMock(async (req) => {
+    const url = new URL(req.url);
 
-      // Signup endpoint
-      if (url.pathname.endsWith('/signup')) {
-        const jwt = await new jose.SignJWT({
-          sub: 'user_cs',
-          email: 'cs@example.com',
-          role: 'user',
-          jti: 'jwt_cs',
-          sid: 'sess_cs',
-        })
-          .setProtectedHeader({ alg: 'RS256', kid })
-          .setIssuedAt()
-          .setExpirationTime('1h')
-          .setIssuer(url.origin)
-          .setAudience('proj_cstest')
-          .sign(privateKey);
+    // Signup endpoint
+    if (url.pathname.endsWith('/signup')) {
+      const jwt = await new jose.SignJWT({
+        sub: 'user_cs',
+        email: 'cs@example.com',
+        role: 'user',
+        jti: 'jwt_cs',
+        sid: 'sess_cs',
+      })
+        .setProtectedHeader({ alg: 'RS256', kid })
+        .setIssuedAt()
+        .setExpirationTime('1h')
+        .setIssuer(url.origin)
+        .setAudience('proj_cstest')
+        .sign(privateKey);
 
-        return new Response(
-          JSON.stringify({
-            user: { id: 'user_cs', email: 'cs@example.com' },
-            _tokens: { jwt, refreshToken: 'ref_cs' },
-          }),
-          { headers: { 'Content-Type': 'application/json' } },
-        );
-      }
+      return new Response(
+        JSON.stringify({
+          user: { id: 'user_cs', email: 'cs@example.com' },
+          _tokens: { jwt, refreshToken: 'ref_cs' },
+        }),
+        { headers: { 'Content-Type': 'application/json' } },
+      );
+    }
 
-      return new Response('Not Found', { status: 404 });
-    },
+    return new Response('Not Found', { status: 404 });
   });
 
-  cloudBaseUrl = `http://localhost:${mockCloudServer.port}`;
+  cloudBaseUrl = mockCloudServer.url;
 });
 
-afterAll(() => {
-  mockCloudServer?.stop();
+afterAll(async () => {
+  await mockCloudServer?.stop();
 });
 
-afterEach(() => {
+// Per-test servers, stopped in afterEach even when an assertion fails.
+const testServers: MockServer[] = [];
+
+afterEach(async () => {
+  await Promise.all(testServers.map((server) => server.stop()));
+  testServers.length = 0;
   if (originalEnv !== undefined) {
     process.env.VERTZ_CLOUD_TOKEN = originalEnv;
   } else {
@@ -132,7 +135,7 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('createServer — cloud mode bra
 
     it('then logs which auth source was resolved', () => {
       process.env.VERTZ_CLOUD_TOKEN = 'vtk_ci_token';
-      const infoSpy = spyOn(console, 'info');
+      const infoSpy = vi.spyOn(console, 'info');
 
       createServer({
         cloud: { projectId: 'proj_cstest', cloudBaseUrl },
@@ -152,8 +155,8 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('createServer — cloud mode bra
   describe('Given both cloud.projectId and auth config are set', () => {
     it('then logs a warning that cloud mode takes precedence', () => {
       process.env.VERTZ_CLOUD_TOKEN = 'vtk_ci_token';
-      const warnSpy = spyOn(console, 'warn');
-      const infoSpy = spyOn(console, 'info');
+      const warnSpy = vi.spyOn(console, 'warn');
+      const infoSpy = vi.spyOn(console, 'info');
 
       createServer({
         cloud: { projectId: 'proj_cstest', cloudBaseUrl },
@@ -204,43 +207,41 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('createServer — cloud mode bra
       process.env.VERTZ_CLOUD_TOKEN = 'vtk_ci_token';
 
       // Create a cloud server that returns _lifecycle.isNewUser
-      const lifecycleServer = Bun.serve({
-        port: 0,
-        async fetch(req) {
-          const url = new URL(req.url);
-          if (url.pathname.endsWith('/signup')) {
-            const jwt = await new jose.SignJWT({
-              sub: 'user_new',
-              email: 'new@test.com',
-              role: 'member',
-              jti: 'jwt_new',
-              sid: 'sess_new',
-            })
-              .setProtectedHeader({ alg: 'RS256', kid })
-              .setIssuedAt()
-              .setExpirationTime('1h')
-              .setIssuer(url.origin)
-              .setAudience('proj_cstest')
-              .sign(privateKey);
+      const lifecycleServer = await serveMock(async (req) => {
+        const url = new URL(req.url);
+        if (url.pathname.endsWith('/signup')) {
+          const jwt = await new jose.SignJWT({
+            sub: 'user_new',
+            email: 'new@test.com',
+            role: 'member',
+            jti: 'jwt_new',
+            sid: 'sess_new',
+          })
+            .setProtectedHeader({ alg: 'RS256', kid })
+            .setIssuedAt()
+            .setExpirationTime('1h')
+            .setIssuer(url.origin)
+            .setAudience('proj_cstest')
+            .sign(privateKey);
 
-            return new Response(
-              JSON.stringify({
-                user: { id: 'user_new', email: 'new@test.com', role: 'member' },
-                _tokens: { jwt, refreshToken: 'ref_new' },
-                _lifecycle: {
-                  isNewUser: true,
-                  provider: { id: 'github', name: 'GitHub' },
-                  rawProfile: { login: 'octocat' },
-                },
-              }),
-              { headers: { 'Content-Type': 'application/json' } },
-            );
-          }
-          return new Response('Not Found', { status: 404 });
-        },
+          return new Response(
+            JSON.stringify({
+              user: { id: 'user_new', email: 'new@test.com', role: 'member' },
+              _tokens: { jwt, refreshToken: 'ref_new' },
+              _lifecycle: {
+                isNewUser: true,
+                provider: { id: 'github', name: 'GitHub' },
+                rawProfile: { login: 'octocat' },
+              },
+            }),
+            { headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response('Not Found', { status: 404 });
       });
+      testServers.push(lifecycleServer);
 
-      const lcBaseUrl = `http://localhost:${lifecycleServer.port}`;
+      const lcBaseUrl = lifecycleServer.url;
 
       // Note: lifecycle callbacks are configured on the proxy, not on createServer directly.
       // This test verifies the proxy strips _lifecycle from the response.
@@ -260,8 +261,6 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('createServer — cloud mode bra
       // _lifecycle should be stripped by the proxy
       expect(body._lifecycle).toBeUndefined();
       expect(body.user.id).toBe('user_new');
-
-      lifecycleServer.stop();
     });
   });
 

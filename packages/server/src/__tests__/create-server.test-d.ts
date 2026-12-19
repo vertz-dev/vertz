@@ -1,4 +1,4 @@
-import { describe, it } from '@vertz/test';
+import { describe, it } from 'vitest';
 import { createDb, d } from '@vertz/db';
 import { authModels, createServer, type ServerInstance } from '..';
 

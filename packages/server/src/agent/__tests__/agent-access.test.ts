@@ -3,7 +3,7 @@
  * through the access definition, like entity and service routes do.
  */
 
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { InMemoryClosureStore } from '../../auth/closure-store';
 import { defineAccess } from '../../auth/define-access';
 import { InMemoryRoleAssignmentStore } from '../../auth/role-assignment-store';
@@ -24,7 +24,7 @@ const agent: AgentLike = {
   access: { invoke: rules.entitlement('workspace:ask') },
 };
 
-const runner: AgentRunnerFn = mock(async () => ({ status: 'complete', response: 'ok' }));
+const runner: AgentRunnerFn = vi.fn(async () => ({ status: 'complete', response: 'ok' }));
 
 async function invokeAs(role: string | null) {
   const roleStore = new InMemoryRoleAssignmentStore();

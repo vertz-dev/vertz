@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { d } from '@vertz/db';
 import { rules } from '../../auth/rules';
 import { response } from '../../response';
@@ -181,7 +181,7 @@ describe('generateEntityRoutes', () => {
     });
 
     it('skips operations with no access rule (deny by default = no route)', () => {
-      const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       try {
         const def = buildEntityDef({
           access: {
@@ -207,7 +207,7 @@ describe('generateEntityRoutes', () => {
     });
 
     it('logs warnings for skipped CRUD operations due to missing access rules', () => {
-      const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       try {
         const def = buildEntityDef({
           access: {
@@ -238,7 +238,7 @@ describe('generateEntityRoutes', () => {
     });
 
     it('logs warning for skipped custom action due to missing access rule', () => {
-      const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       try {
         const def = buildEntityDef({
           access: {
@@ -501,7 +501,7 @@ describe('generateEntityRoutes', () => {
 
     it('create handler rejects readOnly fields with validation error', async () => {
       const def = buildEntityDef();
-      const createSpy = mock(async (data: Record<string, unknown>) => ({
+      const createSpy = vi.fn(async (data: Record<string, unknown>) => ({
         id: '1',
         ...data,
       }));
@@ -913,7 +913,7 @@ describe('generateEntityRoutes', () => {
     });
 
     it('custom action handler executes and returns 200', async () => {
-      const handler = mock(async () => ({ success: true }));
+      const handler = vi.fn(async () => ({ success: true }));
       const def = buildEntityDef({
         access: {
           list: () => true,
@@ -978,7 +978,7 @@ describe('generateEntityRoutes', () => {
     });
 
     it('treats a path param that only starts with "id" as collection-level', async () => {
-      const handler = mock(async () => ({ found: true }));
+      const handler = vi.fn(async () => ({ found: true }));
       const def = buildEntityDef({
         access: { lookup: () => true },
         actions: {
@@ -1033,7 +1033,7 @@ describe('generateEntityRoutes', () => {
     });
 
     it('GET action reads input from ctx.query instead of ctx.body', async () => {
-      const handler = mock(async () => ({ count: 5 }));
+      const handler = vi.fn(async () => ({ count: 5 }));
       const def = buildEntityDef({
         access: {
           stats: () => true,
@@ -1076,7 +1076,7 @@ describe('Feature: Include pass-through in route handlers (#1130)', () => {
   describe('Given a GET /api/users request with q= containing include', () => {
     describe('When the request is processed', () => {
       it('Then the db.list receives include in its options', async () => {
-        const listSpy = mock(async (options?: Record<string, unknown>) => ({
+        const listSpy = vi.fn(async (options?: Record<string, unknown>) => ({
           data: [{ id: 'u1', name: 'Alice', email: 'a@b.com', role: 'user' }],
           total: 1,
         }));
@@ -1114,7 +1114,7 @@ describe('Feature: Include pass-through in route handlers (#1130)', () => {
   describe('Given a POST /api/users/query with include in body', () => {
     describe('When the request is processed', () => {
       it('Then the db.list receives include in its options', async () => {
-        const listSpy = mock(async (options?: Record<string, unknown>) => ({
+        const listSpy = vi.fn(async (options?: Record<string, unknown>) => ({
           data: [{ id: 'u1', name: 'Alice', email: 'a@b.com', role: 'user' }],
           total: 1,
         }));
@@ -1172,7 +1172,7 @@ describe('Feature: Include pass-through in route handlers (#1130)', () => {
   describe('Given a GET /api/users/:id with q= containing include', () => {
     describe('When the request is processed', () => {
       it('Then the db.get receives include in its options', async () => {
-        const getSpy = mock(async (_id: string, _options?: Record<string, unknown>) => ({
+        const getSpy = vi.fn(async (_id: string, _options?: Record<string, unknown>) => ({
           id: 'u1',
           name: 'Alice',
           email: 'a@b.com',
@@ -2458,7 +2458,7 @@ describe('generateEntityRoutes — composite PK (#1776)', () => {
     });
 
     it('action handler receives composite ID', async () => {
-      const handler = mock(async () => ({ deactivated: true }));
+      const handler = vi.fn(async () => ({ deactivated: true }));
       const def = buildCompositeDef({
         access: {
           list: () => true,

@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { d } from '@vertz/db';
 import {
   EntityForbiddenError,
@@ -53,21 +53,21 @@ function createStubDb() {
   };
 
   return {
-    get: mock(async (id: string) => rows[id] ?? null),
-    list: mock(async () => ({ data: Object.values(rows), total: 1 })),
-    create: mock(async (data: Record<string, unknown>) => ({
+    get: vi.fn(async (id: string) => rows[id] ?? null),
+    list: vi.fn(async () => ({ data: Object.values(rows), total: 1 })),
+    create: vi.fn(async (data: Record<string, unknown>) => ({
       id: 'new-id',
       ...data,
       createdAt: '2024-01-01',
       updatedAt: '2024-01-01',
       passwordHash: 'generated',
     })),
-    update: mock(async (id: string, data: Record<string, unknown>) => ({
+    update: vi.fn(async (id: string, data: Record<string, unknown>) => ({
       ...rows[id],
       ...data,
       updatedAt: '2024-01-02',
     })),
-    delete: mock(async (id: string) => rows[id] ?? null),
+    delete: vi.fn(async (id: string) => rows[id] ?? null),
   };
 }
 

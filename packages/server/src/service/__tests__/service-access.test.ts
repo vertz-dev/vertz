@@ -3,7 +3,7 @@
  * through the access definition, like entity CRUD routes do.
  */
 
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { s } from '@vertz/schema';
 import { InMemoryClosureStore } from '../../auth/closure-store';
 import { defineAccess } from '../../auth/define-access';

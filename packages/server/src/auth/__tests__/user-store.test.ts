@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { AuthUser } from '../types';
 import { InMemoryUserStore } from '../user-store';
 

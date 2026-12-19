@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { InMemoryOAuthAccountStore } from '../oauth-account-store';
 
 describe('InMemoryOAuthAccountStore', () => {

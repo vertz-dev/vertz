@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { d } from '@vertz/db';
 import { createServer } from '../../create-server';
 import type { EntityDbAdapter } from '../crud-pipeline';
@@ -106,7 +106,7 @@ describe('EDA v0.1.0 E2E', () => {
   // -------------------------------------------------------------------------
 
   describe('Given a "users" entity with full access rules and hooks', () => {
-    const afterCreateSpy = mock();
+    const afterCreateSpy = vi.fn();
 
     const usersEntity = entity('users', {
       model: usersModel,

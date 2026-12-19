@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import type { AccessSet } from '../access-set';
 import { InMemoryClosureStore } from '../closure-store';
