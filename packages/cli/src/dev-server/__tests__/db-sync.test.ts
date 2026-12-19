@@ -607,5 +607,50 @@ describe('createDbSyncer', () => {
         'Database schema sync timed out after 5ms; starting the server without it.',
       ]);
     });
+
+    describe('When the next save syncs while the timed-out sync is still running', () => {
+      it('then it waits for that sync instead of running a second one alongside it', async () => {
+        const { errors, log } = fakeLog();
+        let finishFirst = () => {};
+        const firstDone = new Promise<void>((resolve) => {
+          finishFirst = resolve;
+        });
+        const load = vi
+          .fn<() => Promise<DbSyncContext | null>>()
+          .mockImplementationOnce(async () => {
+            await firstDone;
+            return null;
+          })
+          .mockImplementation(async () => null);
+        const sync = createDbSyncer({ load, log, sync: vi.fn(), timeoutMs: 20 });
+
+        await sync();
+        const second = sync();
+        await Promise.resolve();
+        expect(load).toHaveBeenCalledTimes(1);
+        finishFirst();
+        await second;
+
+        expect(load).toHaveBeenCalledTimes(2);
+        expect(errors).toEqual([
+          'Database schema sync timed out after 20ms; starting the server without it.',
+        ]);
+      });
+
+      it('then it skips this sync when the earlier one is still running after the timeout', async () => {
+        const { errors, log } = fakeLog();
+        const load = vi.fn(() => new Promise<DbSyncContext | null>(() => {}));
+        const sync = createDbSyncer({ load, log, sync: vi.fn(), timeoutMs: 5 });
+
+        await sync();
+        await sync();
+
+        expect(load).toHaveBeenCalledTimes(1);
+        expect(errors).toEqual([
+          'Database schema sync timed out after 5ms; starting the server without it.',
+          'Database schema sync skipped: the previous sync is still running after 5ms; starting the server without it.',
+        ]);
+      });
+    });
   });
 });

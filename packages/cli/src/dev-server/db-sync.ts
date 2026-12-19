@@ -269,17 +269,33 @@ export function createDbSyncer(options: DbSyncerOptions): () => Promise<void> {
     }
   }
 
+  // A sync that timed out keeps running; the next one waits for it (within its own timeout)
+  // so two syncs never alter the same database at once.
+  let inFlight: Promise<void> | undefined;
+
   return async () => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timedOut = new Promise<'timeout'>((resolve) => {
       timer = setTimeout(() => resolve('timeout'), timeoutMs);
     });
-    const outcome = await Promise.race([run(), timedOut]);
-    clearTimeout(timer);
-    if (outcome === 'timeout') {
-      log.error(
-        `Database schema sync timed out after ${formatDuration(timeoutMs)}; starting the server without it.`,
-      );
+    try {
+      if (inFlight && (await Promise.race([inFlight, timedOut])) === 'timeout') {
+        log.error(
+          `Database schema sync skipped: the previous sync is still running after ${formatDuration(timeoutMs)}; starting the server without it.`,
+        );
+        return;
+      }
+      const current = run().finally(() => {
+        if (inFlight === current) inFlight = undefined;
+      });
+      inFlight = current;
+      if ((await Promise.race([current, timedOut])) === 'timeout') {
+        log.error(
+          `Database schema sync timed out after ${formatDuration(timeoutMs)}; starting the server without it.`,
+        );
+      }
+    } finally {
+      clearTimeout(timer);
     }
   };
 }
