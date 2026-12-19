@@ -16,11 +16,13 @@ import { sameColumnType } from './status';
  * What `vertz db migrate` runs on the development database for a migration file: the file's
  * statements minus what the database already has, plus the columns a table the dev sync
  * created still lacks. `problems` lists objects the database has, but not as the file creates
- * them; with any problem, nothing may run or be recorded.
+ * them; with any problem, nothing may run or be recorded. `warnings` lists columns whose only
+ * difference is their default: that changes no stored data, so the migration still runs.
  */
 export interface DevDatabasePlan {
   statements: string[];
   problems: string[];
+  warnings: string[];
 }
 
 interface PlanContext {
@@ -35,7 +37,7 @@ export async function planDevDatabase(
   statements: MigrationStatement[],
   ctx: PlanContext,
 ): Promise<DevDatabasePlan> {
-  const plan: DevDatabasePlan = { statements: [], problems: [] };
+  const plan: DevDatabasePlan = { statements: [], problems: [], warnings: [] };
   // Enum values the file adds itself (`ALTER TYPE ... ADD VALUE`).
   const addedValues = new Set(
     statements.flatMap(({ creates }) =>
@@ -44,7 +46,7 @@ export async function planDevDatabase(
   );
   for (const statement of statements) {
     if (statement.renames) {
-      planRename(statement, statement.renames, ctx, plan);
+      await planRename(statement, statement.renames, ctx, plan);
     } else if (!statement.creates || !existsInDatabase(statement.creates, ctx.live)) {
       plan.statements.push(statement.sql);
     } else {
@@ -74,18 +76,18 @@ function existsInDatabase(object: CreatedObject, live: SchemaSnapshot): boolean 
  * A `RENAME COLUMN` runs unless `from` is gone and `to` exists (renamed already, e.g. by
  * hand): then it is skipped when `to` is what the file declares.
  */
-function planRename(
+async function planRename(
   statement: MigrationStatement,
   rename: NonNullable<MigrationStatement['renames']>,
   ctx: PlanContext,
   plan: DevDatabasePlan,
-): void {
+): Promise<void> {
   const liveColumns = ctx.live.tables[rename.table]?.columns ?? {};
   if (rename.from in liveColumns || !(rename.to in liveColumns)) {
     plan.statements.push(statement.sql);
     return;
   }
-  checkColumn(rename.table, rename.to, ctx, plan);
+  await checkColumn(rename.table, rename.to, ctx, plan);
 }
 
 /** An object the file creates already exists: skip it if it matches, else report it. */
@@ -100,7 +102,7 @@ async function planExisting(
       await planExistingTable(object.table, ctx, plan);
       return;
     case 'column':
-      checkColumn(object.table, object.column, ctx, plan);
+      await checkColumn(object.table, object.column, ctx, plan);
       return;
     case 'index': {
       const index = ctx.live.tables[object.table]?.indexes.find((i) => i.name === object.name);
@@ -153,7 +155,7 @@ async function planExistingTable(
   const missing: string[] = [];
   for (const [columnKey] of Object.entries(table.columns)) {
     const column = camelToSnake(columnKey);
-    if (column in liveTable.columns) checkColumn(tableName, column, ctx, plan);
+    if (column in liveTable.columns) await checkColumn(tableName, column, ctx, plan);
     else missing.push(columnKey);
   }
 
@@ -209,8 +211,16 @@ async function planExistingTable(
   }
 }
 
-/** The live column `table.column` must be what the file declares. */
-function checkColumn(table: string, column: string, ctx: PlanContext, plan: DevDatabasePlan): void {
+/**
+ * The live column `table.column` must be what the file declares. A column that differs only
+ * in its default is a warning: the default changes no stored data.
+ */
+async function checkColumn(
+  table: string,
+  column: string,
+  ctx: PlanContext,
+  plan: DevDatabasePlan,
+): Promise<void> {
   const declaredEntry = declaredTable(ctx.schema, table);
   const declared = declaredEntry
     ? Object.entries(declaredEntry[1].columns).find(([key]) => camelToSnake(key) === column)?.[1]
@@ -218,12 +228,29 @@ function checkColumn(table: string, column: string, ctx: PlanContext, plan: DevD
   const live = ctx.live.tables[table]?.columns[column];
   if (!declared || !live) return;
   const differences = columnDifferences(declared, live, ctx.dialect, ctx.schema.enums);
+  let defaults = defaultDifference(declared, live, ctx.dialect);
+  if (defaults && (await sameValueInDatabase(defaults, ctx))) defaults = undefined;
+  const defaultText = defaults
+    ? defaults.live === undefined
+      ? `no default, the file sets DEFAULT ${defaults.expected}`
+      : `DEFAULT ${defaults.live}, the file sets DEFAULT ${defaults.expected}`
+    : undefined;
   if (differences.length > 0) {
-    plan.problems.push(`${table}.${column}: ${differences.join('; ')}`);
+    plan.problems.push(
+      `${table}.${column}: ${[...differences, defaultText].filter(Boolean).join('; ')}`,
+    );
+  } else if (defaultText) {
+    plan.warnings.push(
+      `${table}.${column}: ${defaultText}. The development database keeps its default; ` +
+        '`vertz db reset` rebuilds it from the migration files.',
+    );
   }
 }
 
-/** How the live column differs from the declared one, as far as both dialects can tell. */
+/**
+ * How the live column differs from the declared one, as far as both dialects can tell:
+ * type, primary key, nullability and `UNIQUE` (the default: see `defaultDifference`).
+ */
 export function columnDifferences(
   declared: ColumnSnapshot,
   live: ColumnSnapshot,
@@ -252,9 +279,13 @@ export function columnDifferences(
       declared.unique ? 'not UNIQUE, the file makes it UNIQUE' : 'UNIQUE, the file does not',
     );
   }
-  const defaultDifference = compareDefaults(declared, live, dialect);
-  if (defaultDifference) differences.push(defaultDifference);
   return differences;
+}
+
+/** A declared default the live column doesn't have, as SQL: `live` is absent without one. */
+export interface DefaultDifference {
+  live: string | undefined;
+  expected: string;
 }
 
 /**
@@ -262,20 +293,41 @@ export function columnDifferences(
  * default (`now()`, `gen_random_uuid()`) only has to be present: databases report expressions
  * in their own spelling.
  */
-function compareDefaults(
+export function defaultDifference(
   declared: ColumnSnapshot,
   live: ColumnSnapshot,
   dialect: Dialect,
-): string | undefined {
+): DefaultDifference | undefined {
   if (declared.default === undefined) return undefined;
   const expected = renderDefaultExpr(declared.default, dialect);
-  if (live.default === undefined) return `no default, the file sets DEFAULT ${expected}`;
+  if (live.default === undefined) return { live: undefined, expected };
   const expectedValue = literalValue(expected, dialect);
   const liveValue = literalValue(live.default, dialect);
   if (expectedValue === undefined || liveValue === undefined || expectedValue === liveValue) {
     return undefined;
   }
-  return `DEFAULT ${live.default}, the file sets DEFAULT ${expected}`;
+  return { live: live.default, expected };
+}
+
+/**
+ * Postgres stores a typed literal default in its canonical form (`'12:00'` as
+ * `'12:00:00'::time without time zone`, a uuid in lowercase). Ask the database whether the
+ * two literals are the same value of the column's type; `false` when it can't tell.
+ */
+async function sameValueInDatabase(
+  { live, expected }: DefaultDifference,
+  ctx: PlanContext,
+): Promise<boolean> {
+  if (ctx.dialect.name !== 'postgres' || live === undefined) return false;
+  try {
+    const { rows } = await ctx.queryFn(
+      `SELECT (${live}) IS NOT DISTINCT FROM (${expected}) AS "same"`,
+      [],
+    );
+    return rows[0]?.same === true;
+  } catch {
+    return false;
+  }
 }
 
 const SQL_STRING = /^'((?:[^']|'')*)'$/;

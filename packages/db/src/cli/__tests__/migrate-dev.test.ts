@@ -853,11 +853,52 @@ describe('Feature: vertz db migrate after the dev sync on Postgres', () => {
         }),
       ]);
 
-      it('then it refuses, naming both defaults', async () => {
+      it('then it records the migration and warns, naming both defaults', async () => {
         await queryFn('ALTER TABLE "tasks" ALTER COLUMN "priority" SET DEFAULT 1', []);
 
-        await expect(migrate(v1, changed, 'priority')).rejects.toThrow(
-          /tasks\.priority: DEFAULT 1, the file sets DEFAULT 3/,
+        const result = await migrate(v1, changed, 'priority');
+
+        expect(result.warnings).toEqual([
+          'tasks.priority: DEFAULT 1, the file sets DEFAULT 3. The development database keeps ' +
+            'its default; `vertz db reset` rebuilds it from the migration files.',
+        ]);
+        const { rows } = await queryFn('SELECT "name" FROM "_vertz_migrations" ORDER BY "id"', []);
+        expect(rows).toEqual([{ name: '0001_init.sql' }, { name: '0002_priority.sql' }]);
+      });
+    });
+  });
+
+  describe('Given db push created a table with literal defaults Postgres spells its own way', () => {
+    const events = createSnapshot([
+      d.table('events', {
+        id: d.uuid().primary(),
+        at: d.time().default('12:00'),
+        day: d.date().default('2024-1-5'),
+        ref: d.uuid().default('A0EEBC99-9C0B-4EF8-BB6D-6BB9BD380A11'),
+        label: d.text().default('x'),
+      }),
+    ]);
+
+    beforeEach(async () => {
+      await push({ queryFn, currentSnapshot: events, previousSnapshot: emptySnapshotFor() });
+    });
+
+    describe('When db migrate creates the same table', () => {
+      it('then it records the migration without a warning', async () => {
+        const result = await migrate(emptySnapshotFor(), events, 'events');
+
+        expect(result.warnings).toBeUndefined();
+        const { rows } = await queryFn('SELECT "name" FROM "_vertz_migrations"', []);
+        expect(rows).toEqual([{ name: '0001_events.sql' }]);
+      });
+    });
+
+    describe('When the file makes the time column NOT NULL', () => {
+      it('then it refuses, naming only the nullability', async () => {
+        await queryFn('ALTER TABLE "events" ALTER COLUMN "at" DROP NOT NULL', []);
+
+        await expect(migrate(emptySnapshotFor(), events, 'events')).rejects.toThrow(
+          /- events\.at: allows NULL, the file makes it NOT NULL\n/,
         );
       });
     });

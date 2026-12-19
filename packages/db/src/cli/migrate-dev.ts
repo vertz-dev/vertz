@@ -327,6 +327,8 @@ export async function migrateDev(options: MigrateDevOptions): Promise<MigrateDev
     );
   }
 
+  const warnings = [...plan.warnings, ...(applied.data.warnings ?? [])];
+
   // Write migration file
   await options.writeFile(filePath, sql);
 
@@ -352,7 +354,7 @@ export async function migrateDev(options: MigrateDevOptions): Promise<MigrateDev
     renames: renames.length > 0 ? renames : undefined,
     collisions: collisions.length > 0 ? collisions : undefined,
     snapshot: resultSnapshot,
-    ...(applied.data.warnings ? { warnings: applied.data.warnings } : {}),
+    ...(warnings.length > 0 ? { warnings } : {}),
   };
 }
 

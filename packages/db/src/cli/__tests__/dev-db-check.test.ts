@@ -4,7 +4,7 @@ import { defaultPostgresDialect, defaultSqliteDialect } from '../../dialect';
 import { createSnapshot, type MigrationQueryFn, type SchemaSnapshot } from '../../migration';
 import type { ColumnSnapshot } from '../../migration/snapshot';
 import { generateMigrationStatements } from '../../migration/sql-generator';
-import { columnDifferences, planDevDatabase } from '../dev-db-check';
+import { columnDifferences, defaultDifference, planDevDatabase } from '../dev-db-check';
 
 const noRows: MigrationQueryFn = async () => ({ rows: [], rowCount: 0 });
 const empty: SchemaSnapshot = { version: 1, tables: {}, enums: {} };
@@ -154,6 +154,82 @@ describe('Feature: planDevDatabase', () => {
   });
 });
 
+describe('Feature: planDevDatabase and literal defaults', () => {
+  const schema = createSnapshot([
+    d.table('notes', { id: d.uuid().primary(), label: d.text().default('a') }),
+  ]);
+  const live: SchemaSnapshot = {
+    ...empty,
+    tables: {
+      notes: {
+        columns: {
+          id: column({ type: 'uuid', nullable: false, primary: true }),
+          label: column({ nullable: false, default: "'b'::text" }),
+        },
+        indexes: [],
+        foreignKeys: [],
+        _metadata: {},
+      },
+    },
+  };
+  const warning =
+    "notes.label: DEFAULT 'b'::text, the file sets DEFAULT 'a'. The development database " +
+    'keeps its default; `vertz db reset` rebuilds it from the migration files.';
+
+  describe('Given Postgres says the two defaults differ', () => {
+    it('then it warns instead of refusing and skips the table', async () => {
+      const queryFn: MigrationQueryFn = async () => ({ rows: [{ same: false }], rowCount: 1 });
+
+      const plan = await planDevDatabase(tableAdded(schema, 'notes'), {
+        queryFn,
+        schema,
+        live,
+        dialect: defaultPostgresDialect,
+      });
+
+      expect(plan).toEqual({ statements: [], problems: [], warnings: [warning] });
+    });
+  });
+
+  describe('Given Postgres says the two defaults are the same value', () => {
+    it('then it neither warns nor refuses', async () => {
+      const queries: string[] = [];
+      const queryFn: MigrationQueryFn = async (sql) => {
+        queries.push(sql);
+        return { rows: [{ same: true }], rowCount: 1 };
+      };
+
+      const plan = await planDevDatabase(tableAdded(schema, 'notes'), {
+        queryFn,
+        schema,
+        live,
+        dialect: defaultPostgresDialect,
+      });
+
+      expect(plan).toEqual({ statements: [], problems: [], warnings: [] });
+      expect(queries).toEqual([`SELECT ('b'::text) IS NOT DISTINCT FROM ('a') AS "same"`]);
+    });
+  });
+
+  describe('Given Postgres cannot compare the two defaults', () => {
+    it('then it warns instead of refusing', async () => {
+      const queryFn: MigrationQueryFn = async () => {
+        throw new Error('operator does not exist: json = unknown');
+      };
+
+      const plan = await planDevDatabase(tableAdded(schema, 'notes'), {
+        queryFn,
+        schema,
+        live,
+        dialect: defaultPostgresDialect,
+      });
+
+      expect(plan.warnings).toEqual([warning]);
+      expect(plan.problems).toEqual([]);
+    });
+  });
+});
+
 describe('Feature: columnDifferences', () => {
   it('reports a primary key the file does not declare', () => {
     expect(
@@ -178,6 +254,19 @@ describe('Feature: columnDifferences', () => {
     ).toEqual(['UNIQUE, the file does not']);
   });
 
+  it('leaves the default to defaultDifference', () => {
+    expect(
+      columnDifferences(
+        column({ default: "'low'" }),
+        column({ default: "'high'::text" }),
+        defaultPostgresDialect,
+        {},
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('Feature: defaultDifference', () => {
   it.each([
     ["'low'", "'low'::text"],
     ['-1', "'-1'::integer"],
@@ -186,13 +275,12 @@ describe('Feature: columnDifferences', () => {
     ['now()', 'CURRENT_TIMESTAMP'],
   ])('treats Postgres default %s as the database default %s', (declared, live) => {
     expect(
-      columnDifferences(
+      defaultDifference(
         column({ default: declared }),
         column({ default: live }),
         defaultPostgresDialect,
-        {},
       ),
-    ).toEqual([]);
+    ).toBeUndefined();
   });
 
   it.each([
@@ -201,23 +289,27 @@ describe('Feature: columnDifferences', () => {
     ["'now()'", "'now()'"],
   ])('treats SQLite default %s as the database default %s', (declared, live) => {
     expect(
-      columnDifferences(
+      defaultDifference(
         column({ type: 'boolean', default: declared }),
         column({ type: 'integer', default: live }),
         defaultSqliteDialect,
-        {},
-      ).filter((difference) => difference.includes('DEFAULT')),
-    ).toEqual([]);
+      ),
+    ).toBeUndefined();
   });
 
-  it('reports different literal defaults', () => {
+  it('reports different literal defaults with both values', () => {
     expect(
-      columnDifferences(
+      defaultDifference(
         column({ default: "'low'" }),
         column({ default: "'high'::text" }),
         defaultPostgresDialect,
-        {},
       ),
-    ).toEqual(["DEFAULT 'high'::text, the file sets DEFAULT 'low'"]);
+    ).toEqual({ live: "'high'::text", expected: "'low'" });
+  });
+
+  it('reports a default the database lacks', () => {
+    expect(
+      defaultDifference(column({ default: "'low'" }), column({}), defaultPostgresDialect),
+    ).toEqual({ live: undefined, expected: "'low'" });
   });
 });
