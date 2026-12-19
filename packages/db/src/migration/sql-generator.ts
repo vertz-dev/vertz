@@ -155,7 +155,7 @@ function columnDef(
  * into dialect-specific SQL. SQLite has no `now()` function — we use
  * `datetime('now')` — and stores booleans as integers.
  */
-function renderDefaultExpr(expr: string, dialect: Dialect): string {
+export function renderDefaultExpr(expr: string, dialect: Dialect): string {
   if (dialect.name === 'sqlite') {
     if (expr === 'now()' || expr.toUpperCase() === 'CURRENT_TIMESTAMP') {
       return `(${dialect.now()})`;
@@ -375,7 +375,7 @@ export function generateBootstrapSql(
 export type CreatedObject =
   | { kind: 'table'; table: string }
   | { kind: 'column'; table: string; column: string }
-  | { kind: 'index'; table: string; name: string }
+  | { kind: 'index'; table: string; name: string; columns: string[]; unique: boolean }
   | { kind: 'enum'; name: string }
   | { kind: 'enumValue'; name: string; value: string };
 
@@ -388,6 +388,11 @@ export interface MigrationStatement {
    * renames, alters) always run.
    */
   creates?: CreatedObject;
+  /**
+   * The column a `RENAME COLUMN` statement renames (database names). `vertz db migrate` skips
+   * it on a development database where `from` is gone and `to` already exists.
+   */
+  renames?: { table: string; from: string; to: string };
 }
 
 /**
@@ -413,8 +418,9 @@ export function generateMigrationStatements(
   dialect: Dialect = defaultPostgresDialect,
 ): MigrationStatement[] {
   const statements: MigrationStatement[] = [];
-  const add = (sql: string, creates?: CreatedObject): void => {
-    statements.push(creates ? { sql, creates } : { sql });
+  const add = (sql: string, tags: CreatedObject | Omit<MigrationStatement, 'sql'> = {}): void => {
+    const tag = 'kind' in tags ? { creates: tags } : tags;
+    statements.push({ sql, ...tag });
   };
   const tables = ctx?.tables;
   const enums = ctx?.enums;
@@ -520,7 +526,13 @@ export function generateMigrationStatements(
           const where = idx.where ? ` WHERE ${idx.where}` : '';
           add(
             `CREATE ${unique}INDEX "${idxName}" ON "${tableName}"${using} (${idxColsStr})${withClause}${where};`,
-            { kind: 'index', table: tableName, name: idxName },
+            {
+              kind: 'index',
+              table: tableName,
+              name: idxName,
+              columns: idx.columns.map((c) => camelToSnake(c)),
+              unique: idx.unique === true,
+            },
           );
         }
         break;
@@ -593,9 +605,12 @@ export function generateMigrationStatements(
 
       case 'column_renamed': {
         if (!change.table || !change.oldColumn || !change.newColumn) break;
-        add(
-          `ALTER TABLE "${camelToSnake(change.table)}" RENAME COLUMN "${camelToSnake(change.oldColumn)}" TO "${camelToSnake(change.newColumn)}";`,
-        );
+        const table = camelToSnake(change.table);
+        const from = camelToSnake(change.oldColumn);
+        const to = camelToSnake(change.newColumn);
+        add(`ALTER TABLE "${table}" RENAME COLUMN "${from}" TO "${to}";`, {
+          renames: { table, from, to },
+        });
         break;
       }
 
@@ -621,7 +636,13 @@ export function generateMigrationStatements(
         const where = change.indexWhere ? ` WHERE ${change.indexWhere}` : '';
         add(
           `CREATE ${unique}INDEX "${idxName}" ON "${snakeTable}"${using} (${idxColsStr})${withClause}${where};`,
-          { kind: 'index', table: snakeTable, name: idxName },
+          {
+            kind: 'index',
+            table: snakeTable,
+            name: idxName,
+            columns: change.columns.map((c) => camelToSnake(c)),
+            unique: change.indexUnique === true,
+          },
         );
         break;
       }

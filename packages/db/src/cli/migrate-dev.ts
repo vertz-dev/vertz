@@ -19,15 +19,12 @@ import {
   nextMigrationNumber,
 } from '../migration';
 import { introspectPostgres, introspectSqlite } from '../migration/introspect';
-import {
-  type CreatedObject,
-  generateMigrationStatements,
-  sqliteAddColumnLimit,
-} from '../migration/sql-generator';
+import { generateMigrationStatements, sqliteAddColumnLimit } from '../migration/sql-generator';
 import { camelToSnake } from '../sql/casing';
 import { diffRlsPolicies } from '../migration/rls-differ';
 import type { RlsPolicyInput, RlsSnapshot } from '../migration/rls-snapshot';
 import { generateRlsMigrationSql } from '../migration/rls-sql-generator';
+import { planDevDatabase } from './dev-db-check';
 
 /** `vertz db migrate` could not apply the new migration to the development database. */
 export class MigrationApplyError extends DbError {
@@ -68,26 +65,11 @@ function sqliteColumnLimitError(
   );
 }
 
-/** Whether the live database (as introspected) already has `object`. */
-function existsInDatabase(object: CreatedObject, live: SchemaSnapshot): boolean {
-  switch (object.kind) {
-    case 'table':
-      return object.table in live.tables;
-    case 'column':
-      return object.column in (live.tables[object.table]?.columns ?? {});
-    case 'index':
-      return (live.tables[object.table]?.indexes ?? []).some((index) => index.name === object.name);
-    case 'enum':
-      return object.name in live.enums;
-    case 'enumValue':
-      return live.enums[object.name]?.includes(object.value) ?? false;
-  }
-}
-
 /**
- * A rename the development database can't take: the new column already exists there (the dev
- * sync or someone added it). Running the file's `RENAME COLUMN` would fail, and anything else
- * (dropping or filling a column) is not in the file.
+ * A rename the development database can't take: both the old and the new column exist there
+ * (the dev sync or someone added the new one). Running the file's `RENAME COLUMN` would fail,
+ * and anything else (dropping or filling a column) is not in the file. When only the new
+ * column exists, the rename was applied already (see `planDevDatabase`).
  */
 function renameConflict(
   changes: DiffChange[],
@@ -98,8 +80,11 @@ function renameConflict(
     if (change.type !== 'column_renamed' || !change.table || !change.oldColumn) continue;
     if (!change.newColumn) continue;
     const liveTable = live.tables[camelToSnake(change.table)];
+    const oldColumn = camelToSnake(change.oldColumn);
     const newColumn = camelToSnake(change.newColumn);
-    if (!liveTable || !(newColumn in liveTable.columns)) continue;
+    if (!liveTable || !(oldColumn in liveTable.columns) || !(newColumn in liveTable.columns)) {
+      continue;
+    }
     const from = `${change.table}.${change.oldColumn}`;
     const to = `${change.table}.${change.newColumn}`;
     return new MigrationApplyError(
@@ -311,10 +296,24 @@ export async function migrateDev(options: MigrateDevOptions): Promise<MigrateDev
   const live = await introspect(options.queryFn);
   const conflict = renameConflict(diff.changes, live, filename);
   if (conflict) throw conflict;
-  const pending = statements.filter(
-    (statement) => !statement.creates || !existsInDatabase(statement.creates, live),
-  );
-  let pendingSql = pending.map((statement) => statement.sql).join('\n\n');
+  const plan = await planDevDatabase(statements, {
+    queryFn: options.queryFn,
+    schema: options.currentSnapshot,
+    live,
+    dialect,
+  });
+  if (plan.problems.length > 0) {
+    throw new MigrationApplyError(
+      `Migration ${filename} was not applied: the development database already has these ` +
+        `objects, but not as the migration file creates them:\n` +
+        plan.problems.map((problem) => `  - ${problem}`).join('\n') +
+        '\nvertz db migrate would record the migration as applied without its effect. ' +
+        'Bring the development database in line with the file (in development, ' +
+        '`vertz db reset` rebuilds it from the migration files), then run `vertz db migrate` ' +
+        'again. No migration file was written.',
+    );
+  }
+  let pendingSql = plan.statements.join('\n\n');
   if (rlsSql) pendingSql = pendingSql ? `${pendingSql}\n\n${rlsSql}` : rlsSql;
 
   const applied = await runner.apply(options.queryFn, sql, filename, { executeSql: pendingSql });

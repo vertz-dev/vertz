@@ -4,6 +4,7 @@ import type { MigrationQueryFn, SchemaSnapshot } from '../../migration';
 import type { DiffChange } from '../../migration/differ';
 import { d } from '../../d';
 import { createSnapshot } from '../../migration';
+import { defaultPostgresDialect } from '../../dialect';
 import { generateMigrationName, migrateDev } from '../migrate-dev';
 import { push } from '../push';
 import { migrateStatus } from '../status';
@@ -735,6 +736,148 @@ describe('Feature: vertz db migrate after the dev sync on Postgres', () => {
         const { rows } = await queryFn('SELECT "title", "heading" FROM "tasks"', []);
         expect(rows).toEqual([{ title: 'keep me', heading: null }]);
       });
+    });
+
+    describe('When the development database already renamed title to heading', () => {
+      it('then db migrate treats the rename as applied, keeps the data and records the file', async () => {
+        await queryFn('ALTER TABLE "tasks" RENAME COLUMN "title" TO "heading"', []);
+        executed.length = 0;
+
+        await migrate(v1, renamed, 'rename');
+
+        expect(files.get('0002_rename.sql')).toContain('RENAME COLUMN "title" TO "heading"');
+        expect(executed.filter((sql) => /RENAME|DROP/.test(sql))).toEqual([]);
+        const { rows } = await queryFn('SELECT "heading", "priority" FROM "tasks"', []);
+        expect(rows).toEqual([{ heading: 'keep me', priority: 0 }]);
+        const { rows: history } = await queryFn(
+          'SELECT "name" FROM "_vertz_migrations" ORDER BY "id"',
+          [],
+        );
+        expect(history).toEqual([{ name: '0001_init.sql' }, { name: '0002_rename.sql' }]);
+      });
+    });
+  });
+
+  describe('Given db push created the notes table and it has a row', () => {
+    const notesV1 = createSnapshot([d.table('notes', { id: d.uuid().primary(), title: d.text() })]);
+
+    beforeEach(async () => {
+      await push({ queryFn, currentSnapshot: notesV1, previousSnapshot: emptySnapshotFor() });
+      await queryFn(`INSERT INTO "notes" ("id", "title") VALUES (gen_random_uuid(), 'n')`, []);
+    });
+
+    describe('When the schema adds a NOT NULL column without a default and db migrate runs', () => {
+      const notesV2 = createSnapshot([
+        d.table('notes', { id: d.uuid().primary(), title: d.text(), owner: d.text() }),
+      ]);
+
+      it('then it fails with the database error, records nothing and writes no file', async () => {
+        await expect(migrate(emptySnapshotFor(), notesV2, 'notes')).rejects.toThrow(
+          /0001_notes\.sql was not applied: column "owner" of relation "notes" contains null values/,
+        );
+
+        expect([...files.keys()]).toEqual([]);
+        const { rows } = await queryFn('SELECT count(*)::int AS n FROM "_vertz_migrations"', []);
+        expect(rows).toEqual([{ n: 0 }]);
+      });
+    });
+
+    describe('When the schema adds a column with a default and db migrate runs', () => {
+      const notesV2 = createSnapshot([
+        d.table('notes', {
+          id: d.uuid().primary(),
+          title: d.text(),
+          priority: d.integer().default(0),
+        }),
+      ]);
+
+      it('then it adds the column, records the migration and status shows no drift', async () => {
+        await migrate(emptySnapshotFor(), notesV2, 'notes');
+
+        const { rows } = await queryFn('SELECT "priority" FROM "notes"', []);
+        expect(rows).toEqual([{ priority: 0 }]);
+        const status = await migrateStatus({
+          queryFn,
+          migrationFiles: [...files.entries()]
+            .filter(([name]) => name.endsWith('.sql'))
+            .map(([name, sql]) => ({ name, sql, timestamp: Number.parseInt(name, 10) })),
+          savedSnapshot: notesV2,
+          dialect: defaultPostgresDialect,
+        });
+        expect(status.ok && status.data.pending).toEqual([]);
+        expect(status.ok && status.data.drift).toEqual([]);
+      });
+    });
+  });
+
+  describe('Given db push added priority as a nullable integer', () => {
+    const withPriority = createSnapshot([
+      d.table('tasks', {
+        id: d.uuid().primary(),
+        title: d.text(),
+        priority: d.integer().nullable(),
+      }),
+    ]);
+
+    beforeEach(async () => {
+      await migrate(emptySnapshotFor(), v1, 'init');
+      await push({ queryFn, currentSnapshot: withPriority, previousSnapshot: v1 });
+    });
+
+    describe('When the schema changes it to text with a default and db migrate runs', () => {
+      const changed = createSnapshot([
+        d.table('tasks', {
+          id: d.uuid().primary(),
+          title: d.text(),
+          priority: d.text().default('low'),
+        }),
+      ]);
+
+      it('then it refuses before recording, naming the differences', async () => {
+        await expect(migrate(v1, changed, 'priority')).rejects.toThrow(
+          /tasks\.priority: type integer, the file creates text; allows NULL.*no default/,
+        );
+
+        expect([...files.keys()].filter((f) => f.endsWith('.sql'))).toEqual(['0001_init.sql']);
+        const { rows } = await queryFn('SELECT "name" FROM "_vertz_migrations"', []);
+        expect(rows).toEqual([{ name: '0001_init.sql' }]);
+      });
+    });
+
+    describe('When the schema gives it a different default and db migrate runs', () => {
+      const changed = createSnapshot([
+        d.table('tasks', {
+          id: d.uuid().primary(),
+          title: d.text(),
+          priority: d.integer().nullable().default(3),
+        }),
+      ]);
+
+      it('then it refuses, naming both defaults', async () => {
+        await queryFn('ALTER TABLE "tasks" ALTER COLUMN "priority" SET DEFAULT 1', []);
+
+        await expect(migrate(v1, changed, 'priority')).rejects.toThrow(
+          /tasks\.priority: DEFAULT 1, the file sets DEFAULT 3/,
+        );
+      });
+    });
+  });
+
+  describe('Given the development database has a non-unique index named like a new unique one', () => {
+    it('then db migrate refuses, naming the index', async () => {
+      await migrate(emptySnapshotFor(), v1, 'init');
+      await queryFn('CREATE INDEX "idx_tasks_title" ON "tasks" ("title")', []);
+      const withIndex = createSnapshot([
+        d.table(
+          'tasks',
+          { id: d.uuid().primary(), title: d.text() },
+          { indexes: [d.index('title', { unique: true })] },
+        ),
+      ]);
+
+      await expect(migrate(v1, withIndex, 'unique-title')).rejects.toThrow(
+        /index idx_tasks_title on tasks: not unique, the file makes it unique/,
+      );
     });
   });
 

@@ -133,7 +133,9 @@ It diffs the schema against `migrations/_snapshot.json` and writes the **complet
 
 `vertz db migrate` never reports success for a migration it didn't apply. If a statement fails, it prints the database error, writes no migration file and leaves `_snapshot.json` unchanged, so you can fix the problem and run it again.
 
-If the file renames a column whose new name already exists in the development database (for example, you added the new column and removed the old one in two separate saves), `vertz db migrate` stops before running anything: running the rename would fail, and dropping or filling the other column isn't in the file. Move the values you need into the old column, drop the new one from the development database, and run it again.
+It only skips an object the database already has when it matches the file: a column with the same type, nullability, primary key, `UNIQUE` and default; an index on the same columns with the same uniqueness; a table with every column and foreign key the file declares. When the sync created a table but couldn't add some of its columns, `vertz db migrate` adds the ones the database can add in place. If something still differs (for example a column the sync skipped on SQLite, or a column whose type you changed after the sync added it), it stops before running or recording anything and lists what differs. Bring the development database in line, for example with `vertz db reset` (development only), and run it again.
+
+If the file renames a column and both the old and the new name exist in the development database (for example, you added the new column and removed the old one in two separate saves), `vertz db migrate` stops before running anything: running the rename would fail, and dropping or filling the other column isn't in the file. Move the values you need into the old column, drop the new one from the development database, and run it again. If the old column is already gone and the new one exists (you renamed it by hand), the rename counts as applied.
 
 ### Manual commands
 

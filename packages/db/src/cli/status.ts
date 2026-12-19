@@ -157,7 +157,7 @@ function normalizePostgresType(type: string): string {
 }
 
 /** Does the live column have the type the generator creates for the declared column? */
-function sameColumnType(
+export function sameColumnType(
   expected: ColumnSnapshot,
   actual: ColumnSnapshot,
   dialect: Dialect,

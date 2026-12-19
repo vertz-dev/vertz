@@ -263,6 +263,155 @@ describe('Feature: vertz db migrate, status and deploy on SQLite', () => {
     });
   });
 
+  describe('Given the dev sync created the notes table and it has a row', () => {
+    const notesV1 = () =>
+      createSnapshot([d.table('notes', { id: d.uuid().primary(), title: d.text() })]);
+
+    beforeEach(async () => {
+      await push({
+        queryFn,
+        currentSnapshot: notesV1(),
+        previousSnapshot: empty,
+        dialect: defaultSqliteDialect,
+      });
+      await queryFn(`INSERT INTO "notes" ("id", "title") VALUES ('n1', 'keep me')`, []);
+    });
+
+    describe('When the schema adds columns SQLite cannot add and db migrate runs', () => {
+      const notesV2 = () =>
+        createSnapshot([
+          d.table('notes', {
+            id: d.uuid().primary(),
+            title: d.text(),
+            createdAt: d.timestamp().default('now'),
+            slug: d.text().unique().nullable(),
+          }),
+        ]);
+
+      it('then it refuses and names the columns the table lacks', async () => {
+        // The dev sync skips both columns: the table stays as it was.
+        await expect(migrate(empty, notesV2(), 'notes')).rejects.toThrow(
+          /notes\.created_at: missing.*notes\.slug: missing/s,
+        );
+      });
+
+      it('then it writes no file, records nothing and leaves the row', async () => {
+        await migrate(empty, notesV2(), 'notes').catch(() => {});
+
+        expect([...files.keys()]).toEqual([]);
+        expect((await queryFn('SELECT "name" FROM "_vertz_migrations"', [])).rows).toEqual([]);
+        const { rows } = await queryFn('SELECT * FROM "notes"', []);
+        expect(rows).toEqual([{ id: 'n1', title: 'keep me' }]);
+      });
+    });
+
+    describe('When the schema adds a column SQLite can add and db migrate runs', () => {
+      const notesV2 = () =>
+        createSnapshot([
+          d.table('notes', {
+            id: d.uuid().primary(),
+            title: d.text(),
+            priority: d.integer().default(0),
+          }),
+        ]);
+
+      it('then it adds the column, records the migration and status shows no drift', async () => {
+        await migrate(empty, notesV2(), 'notes');
+
+        const { rows } = await queryFn('SELECT "id", "priority" FROM "notes"', []);
+        expect(rows).toEqual([{ id: 'n1', priority: 0 }]);
+        const status = await migrateStatus({
+          queryFn,
+          migrationFiles: migrationFiles(),
+          savedSnapshot: notesV2(),
+          dialect: defaultSqliteDialect,
+        });
+        expect(status.ok && status.data.pending).toEqual([]);
+        expect(status.ok && status.data.drift).toEqual([]);
+      });
+    });
+  });
+
+  describe('Given the dev sync added priority as a nullable integer', () => {
+    const withPriority = () =>
+      createSnapshot([
+        d.table('tasks', {
+          id: d.uuid().primary(),
+          title: d.text(),
+          completed: d.boolean().default(false),
+          priority: d.integer().nullable(),
+        }),
+      ]);
+    const changedPriority = () =>
+      createSnapshot([
+        d.table('tasks', {
+          id: d.uuid().primary(),
+          title: d.text(),
+          completed: d.boolean().default(false),
+          priority: d.text().default('low'),
+        }),
+      ]);
+
+    beforeEach(async () => {
+      await migrate(empty, tasksV1(), 'init');
+      await push({
+        queryFn,
+        currentSnapshot: withPriority(),
+        previousSnapshot: tasksV1(),
+        dialect: defaultSqliteDialect,
+      });
+    });
+
+    describe('When the schema changes it to text with a default and db migrate runs', () => {
+      it('then it refuses, naming the type, nullability and default', async () => {
+        await expect(migrate(tasksV1(), changedPriority(), 'priority')).rejects.toThrow(
+          /tasks\.priority: type integer.*allows NULL.*no default/,
+        );
+      });
+
+      it('then it writes no file and records nothing', async () => {
+        await migrate(tasksV1(), changedPriority(), 'priority').catch(() => {});
+
+        expect([...files.keys()].filter((f) => f.endsWith('.sql'))).toEqual(['0001_init.sql']);
+        const { rows } = await queryFn('SELECT "name" FROM "_vertz_migrations"', []);
+        expect(rows).toEqual([{ name: '0001_init.sql' }]);
+      });
+    });
+
+    describe('When the schema keeps it as declared and db migrate runs', () => {
+      it('then it skips the ADD COLUMN and records the migration', async () => {
+        await migrate(tasksV1(), withPriority(), 'priority');
+
+        const { rows } = await queryFn('SELECT "name" FROM "_vertz_migrations" ORDER BY "id"', []);
+        expect(rows).toEqual([{ name: '0001_init.sql' }, { name: '0002_priority.sql' }]);
+      });
+    });
+  });
+
+  describe('Given title was already renamed to heading by hand', () => {
+    it('then db migrate treats the rename as applied, keeps the data and records it', async () => {
+      const renamed = () =>
+        createSnapshot([
+          d.table('tasks', {
+            id: d.uuid().primary(),
+            heading: d.text(),
+            completed: d.boolean().default(false),
+          }),
+        ]);
+      await migrate(empty, tasksV1(), 'init');
+      await queryFn(`INSERT INTO "tasks" ("id", "title") VALUES ('1', 'keep me')`, []);
+      await queryFn('ALTER TABLE "tasks" RENAME COLUMN "title" TO "heading"', []);
+
+      await migrate(tasksV1(), renamed(), 'rename');
+
+      expect((await queryFn('SELECT "heading" FROM "tasks"', [])).rows).toEqual([
+        { heading: 'keep me' },
+      ]);
+      const { rows } = await queryFn('SELECT "name" FROM "_vertz_migrations" ORDER BY "id"', []);
+      expect(rows).toEqual([{ name: '0001_init.sql' }, { name: '0002_rename.sql' }]);
+    });
+  });
+
   describe('Given a migration file whose second statement fails', () => {
     const broken = {
       name: '0001_audit.sql',
