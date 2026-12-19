@@ -1,11 +1,18 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateKeyPairSync } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createDb } from '@vertz/db';
 import { authModels, createServer } from '@vertz/server';
 import {
   initializeApp,
+  listenApp,
   publicUrl,
   resolveApiHandler,
+  serveApiOnly,
+  setupGracefulShutdown,
+  validateBuildOutputs,
   withErrorLogging,
   withPublicUrl,
 } from '../serve-shared';
@@ -232,6 +239,259 @@ describe('Feature: initializeApp prepares the app before serving', () => {
 
       expect(result.ok).toBe(true);
     });
+  });
+});
+
+describe('Feature: listenApp serves an app module through a server adapter', () => {
+  function fakeAdapter(options: { fail?: Error } = {}) {
+    const close = vi.fn(async () => {});
+    const listen = vi.fn(
+      async (
+        port: number,
+        _handler: (request: Request) => Promise<Response>,
+        _options?: { hostname?: string },
+      ) => {
+        if (options.fail) throw options.fail;
+        return { port: port === 0 ? 4567 : port, hostname: 'localhost', close };
+      },
+    );
+    return { adapter: { listen }, listen, close };
+  }
+
+  describe('Given an app with a handler', () => {
+    it('then listens on the given port and host and returns the bound port', async () => {
+      const { adapter, listen } = fakeAdapter();
+
+      const result = await listenApp(
+        { default: { handler } },
+        { port: 0, host: '127.0.0.1' },
+        async () => adapter,
+      );
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.data.port).toBe(4567);
+      expect(listen).toHaveBeenCalledWith(0, expect.any(Function), { hostname: '127.0.0.1' });
+    });
+
+    it('then the listening handler answers through the app handler', async () => {
+      const { adapter, listen } = fakeAdapter();
+      await listenApp(
+        { default: { handler } },
+        { port: 0, host: 'localhost' },
+        async () => adapter,
+      );
+
+      const served = listen.mock.calls[0]?.[1];
+      const response = await served?.(new Request('http://localhost/api/tasks'));
+
+      expect(await response?.text()).toBe('handler');
+    });
+
+    it('then close() closes the server', async () => {
+      const { adapter, close } = fakeAdapter();
+      const result = await listenApp(
+        { default: { handler } },
+        { port: 0, host: 'localhost' },
+        async () => adapter,
+      );
+      if (!result.ok) throw result.error;
+
+      await result.data.close();
+
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Given a module without a handler', () => {
+    it('then returns the resolveApiHandler error without listening', async () => {
+      const { adapter, listen } = fakeAdapter();
+
+      const result = await listenApp(
+        { default: {} },
+        { port: 0, host: 'localhost' },
+        async () => adapter,
+      );
+
+      expect(result.ok).toBe(false);
+      expect(listen).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Given an app whose initialize() rejects', () => {
+    it('then returns the initialize error without listening', async () => {
+      const { adapter, listen } = fakeAdapter();
+      const app = {
+        handler,
+        initialize: async () => {
+          throw new Error('no such table');
+        },
+      };
+
+      const result = await listenApp(
+        { default: app },
+        { port: 0, host: 'localhost' },
+        async () => adapter,
+      );
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.message).toContain('no such table');
+      expect(listen).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Given the port is already in use', () => {
+    it('then returns an error naming the address', async () => {
+      const { adapter } = fakeAdapter({
+        fail: new Error('listen EADDRINUSE: address already in use'),
+      });
+
+      const result = await listenApp(
+        { default: { handler } },
+        { port: 3000, host: 'localhost' },
+        async () => adapter,
+      );
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.message).toBe(
+        'Failed to listen on localhost:3000: listen EADDRINUSE: address already in use',
+      );
+    });
+  });
+});
+
+describe('Feature: serveApiOnly serves the API build', () => {
+  let projectRoot: string;
+
+  beforeEach(() => {
+    projectRoot = mkdtempSync(join(tmpdir(), 'vertz-serve-'));
+  });
+
+  afterEach(() => {
+    rmSync(projectRoot, { recursive: true, force: true });
+  });
+
+  function writeBuild(content: string) {
+    mkdirSync(join(projectRoot, '.vertz', 'build'), { recursive: true });
+    writeFileSync(join(projectRoot, '.vertz', 'build', 'index.js'), content);
+  }
+
+  function fakeAdapter() {
+    const close = vi.fn(async () => {});
+    return {
+      close,
+      loadAdapter: async () => ({
+        listen: vi.fn(async (port: number) => ({
+          port: port === 0 ? 4568 : port,
+          hostname: 'localhost',
+          close,
+        })),
+      }),
+    };
+  }
+
+  describe('Given no .vertz/build/index.js', () => {
+    it('then validateBuildOutputs returns an error telling to run vertz build', () => {
+      const result = validateBuildOutputs(projectRoot);
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.message).toContain('Run "vertz build" first.');
+    });
+  });
+
+  describe('Given .vertz/build/index.js exists', () => {
+    it('then validateBuildOutputs succeeds', () => {
+      writeBuild('export default {};');
+
+      expect(validateBuildOutputs(projectRoot).ok).toBe(true);
+    });
+  });
+
+  describe('Given a built module with a handler', () => {
+    it('then it listens and reports localhost for 0.0.0.0', async () => {
+      writeBuild('export default { handler: () => new Response("ok") };');
+      const { loadAdapter, close } = fakeAdapter();
+
+      const result = await serveApiOnly({
+        projectRoot,
+        port: 0,
+        host: '0.0.0.0',
+        verbose: false,
+        loadAdapter,
+      });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.data.url).toBe('http://localhost:4568');
+      await result.data.server.stop();
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Given a built module that fails to import', () => {
+    it('then it returns an import error', async () => {
+      writeBuild('this is not javascript }{');
+
+      const result = await serveApiOnly({
+        projectRoot,
+        port: 0,
+        host: 'localhost',
+        verbose: false,
+      });
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.message).toContain('Failed to import API module');
+    });
+  });
+
+  describe('Given a built module without a handler', () => {
+    it('then it returns the handler error', async () => {
+      writeBuild('export default {};');
+      const { loadAdapter } = fakeAdapter();
+
+      const result = await serveApiOnly({
+        projectRoot,
+        port: 0,
+        host: 'localhost',
+        verbose: false,
+        loadAdapter,
+      });
+
+      expect(result.ok).toBe(false);
+    });
+  });
+});
+
+describe('Feature: setupGracefulShutdown', () => {
+  it('then SIGINT, SIGTERM and SIGHUP stop the server and exit with code 0', async () => {
+    const handlers = new Map<string, () => Promise<void>>();
+    const onSpy = vi.spyOn(process, 'on').mockImplementation(((
+      event: string,
+      handler: () => Promise<void>,
+    ) => {
+      handlers.set(event, handler);
+      return process;
+    }) as typeof process.on);
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const stop = vi.fn(async () => {});
+      setupGracefulShutdown({ stop });
+
+      expect([...handlers.keys()]).toEqual(['SIGINT', 'SIGTERM', 'SIGHUP']);
+      await handlers.get('SIGINT')?.();
+
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(exitSpy).toHaveBeenCalledWith(0);
+    } finally {
+      onSpy.mockRestore();
+      exitSpy.mockRestore();
+      logSpy.mockRestore();
+    }
   });
 });
 

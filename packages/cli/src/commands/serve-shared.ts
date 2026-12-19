@@ -10,6 +10,7 @@
 
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import type { ServerAdapter } from '@vertz/core';
 import { loadNodeAdapter } from '@vertz/core/internals';
 import { err, ok, type Result } from '@vertz/errors';
 
@@ -18,6 +19,8 @@ export interface ServeOptions {
   port: number;
   host: string;
   verbose: boolean;
+  /** Defaults to the `@vertz/core` Node adapter. */
+  loadAdapter?: () => Promise<ServerAdapter>;
 }
 
 export interface ServeResult {
@@ -129,11 +132,46 @@ export async function initializeApp(mod: { default?: unknown }): Promise<Result<
   }
 }
 
+export interface ListeningApp {
+  port: number;
+  close(): Promise<void>;
+}
+
+/**
+ * Serve an imported app module (its default export's `requestHandler`, else `handler`)
+ * through a server adapter, after the app's `initialize()`. Shared by `vertz start`,
+ * `vertz preview` and the `vertz dev` server process.
+ */
+export async function listenApp(
+  mod: { default?: unknown },
+  options: { port: number; host: string },
+  loadAdapter: () => Promise<ServerAdapter> = loadNodeAdapter,
+): Promise<Result<ListeningApp, Error>> {
+  const { port, host } = options;
+
+  const handler = resolveApiHandler(mod);
+  if (!handler.ok) return handler;
+
+  const initialized = await initializeApp(mod);
+  if (!initialized.ok) return initialized;
+
+  const adapter = await loadAdapter();
+  try {
+    const handle = await adapter.listen(port, withPublicUrl(withErrorLogging(handler.data)), {
+      hostname: host,
+    });
+    return ok({ port: handle.port, close: () => handle.close() });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return err(new Error(`Failed to listen on ${host}:${port}: ${message}`, { cause: error }));
+  }
+}
+
 /**
  * Serve an API-only app. Returns server instance — caller handles logging and signals.
  */
 export async function serveApiOnly(options: ServeOptions): Promise<Result<ServeResult, Error>> {
-  const { projectRoot, port, host } = options;
+  const { projectRoot, port, host, loadAdapter } = options;
 
   const entryPath = resolve(projectRoot, '.vertz', 'build', 'index.js');
 
@@ -148,17 +186,10 @@ export async function serveApiOnly(options: ServeOptions): Promise<Result<ServeR
     );
   }
 
-  const handler = resolveApiHandler(mod);
-  if (!handler.ok) return handler;
+  const listening = await listenApp(mod, { port, host }, loadAdapter);
+  if (!listening.ok) return listening;
 
-  const initialized = await initializeApp(mod);
-  if (!initialized.ok) return initialized;
-
-  const adapter = await loadNodeAdapter();
-  const handle = await adapter.listen(port, withPublicUrl(withErrorLogging(handler.data)), {
-    hostname: host,
-  });
-  const server = { port: handle.port, stop: () => handle.close() };
+  const server = { port: listening.data.port, stop: () => listening.data.close() };
 
   const displayHost = host === '0.0.0.0' ? 'localhost' : host;
   return ok({ server, url: `http://${displayHost}:${server.port}` });

@@ -48,14 +48,12 @@ vertz create my-app --no-example   # Exclude example (default)
 
 ### `vertz dev`
 
-Start the development server with hot reload. Runs the full pipeline (analyze → generate → build → serve) and watches for file changes.
+Start the development server on Node. It serves the default export of `src/server.ts` (like `vertz start`), watches `src/` and restarts the server on every change, and reruns codegen (`.vertz/generated/`) next to the restart. Build and codegen errors are printed and the loop keeps running; a failed build keeps the previous server up. The project's `.env` files are loaded.
 
 ```bash
-vertz dev                          # Start on localhost:3000
+vertz dev                          # Start on localhost:3000 (or the PORT env var)
 vertz dev --port 4000              # Custom port
 vertz dev --host 0.0.0.0           # Expose to network
-vertz dev --open                   # Open browser on start
-vertz dev --no-typecheck           # Disable background type-checking
 vertz dev -v                       # Verbose output
 ```
 

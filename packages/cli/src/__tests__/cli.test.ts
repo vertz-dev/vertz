@@ -41,6 +41,13 @@ describe('createCLI', () => {
     expect(cmd).toBeDefined();
   });
 
+  it('dev command has no vtz-only --open or --no-typecheck options', () => {
+    const program = createCLI();
+    const cmd = program.commands.find((c) => c.name() === 'dev');
+    const longs = cmd?.options.map((o) => o.long);
+    expect(longs).toEqual(['--port', '--host', '--verbose']);
+  });
+
   it('registers generate command', () => {
     const program = createCLI();
     const cmd = program.commands.find((c) => c.name() === 'generate');
@@ -271,6 +278,22 @@ describe('createCLI', () => {
 
       expect(errorSpy).toHaveBeenCalledWith('dev failed');
       expect(exitSpy).toHaveBeenCalledWith(1);
+    });
+
+    it('passes --port as a number and leaves it undefined when omitted', async () => {
+      const devMod = await import('../commands/dev');
+      devSpy = vi.spyOn(devMod, 'devAction').mockResolvedValue({
+        ok: true,
+        data: undefined,
+      }) as Mock<(...args: unknown[]) => unknown>;
+
+      await createCLI().parseAsync(['node', 'vertz', 'dev', '--port', '0', '--host', '0.0.0.0']);
+      await createCLI().parseAsync(['node', 'vertz', 'dev']);
+
+      expect(devSpy.mock.calls).toEqual([
+        [{ port: 0, host: '0.0.0.0', verbose: undefined }],
+        [{ port: undefined, host: 'localhost', verbose: undefined }],
+      ]);
     });
 
     it('does not call process.exit when dev action returns ok', async () => {

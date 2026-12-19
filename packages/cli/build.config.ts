@@ -13,4 +13,10 @@ export default defineConfig([
     external: ['@vertz/compiler', 'commander', 'esbuild', 'jiti', 'postgres'],
     banner: '#!/usr/bin/env node',
   },
+  {
+    // The `vertz dev` server process, forked by the dev loop (src/dev-server/dev-loop.ts).
+    entry: ['src/dev-server/dev-child.ts'],
+    dts: false,
+    external: ['@vertz/compiler', 'commander', 'esbuild', 'jiti', 'postgres'],
+  },
 ]);

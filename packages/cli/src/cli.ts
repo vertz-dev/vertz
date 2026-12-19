@@ -85,21 +85,16 @@ export function createCLI(): Command {
       }
     });
 
-  // Unified dev command - Phase 1 implementation
   program
     .command('dev')
-    .description('Start development server with hot reload (unified pipeline)')
-    .option('-p, --port <port>', 'Server port', '3000')
+    .description('Start the development server: restarts on file changes and reruns codegen')
+    .option('-p, --port <port>', 'Server port (default: PORT env or 3000)')
     .option('--host <host>', 'Server host', 'localhost')
-    .option('--open', 'Open browser on start')
-    .option('--no-typecheck', 'Disable background type checking')
     .option('-v, --verbose', 'Verbose output')
     .action(async (opts) => {
       const result = await devAction({
-        port: parseInt(opts.port, 10),
+        port: opts.port !== undefined ? Number(opts.port) : undefined,
         host: opts.host,
-        open: opts.open,
-        typecheck: opts.typecheck !== false && !opts.noTypecheck,
         verbose: opts.verbose,
       });
       if (!result.ok) {
