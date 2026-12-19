@@ -1,4 +1,4 @@
-import { describe, expectTypeOf, it } from '@vertz/test';
+import { describe, expectTypeOf, it } from 'vitest';
 import type { Schema } from '@vertz/schema';
 import type { InferSchema } from '../schema-infer';
 

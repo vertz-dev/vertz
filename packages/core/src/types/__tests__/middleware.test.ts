@@ -1,4 +1,4 @@
-import { describe, expectTypeOf, it } from '@vertz/test';
+import { describe, expectTypeOf, it } from 'vitest';
 import type { MiddlewareDef } from '../middleware';
 
 describe('MiddlewareDef', () => {

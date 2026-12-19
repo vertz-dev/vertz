@@ -13,7 +13,7 @@
  * Every assertion here verifies something a consumer integration-tests against.
  */
 
-import { describe, expect, it, spyOn } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { NotFoundException } from '../../exceptions';
 import { err, ok } from '../../result';
 import { createApp } from '../app-builder';
@@ -573,7 +573,7 @@ describe('Schema validation error message sanitization', () => {
 describe('Feature: unknown handler errors are logged with their real cause', () => {
   describe('Given a handler that throws an Error', () => {
     it('then logs the error and answers a generic 500', async () => {
-      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       try {
         const failure = new Error('pg: connection refused');
         const app = makeApp('GET', '/items', () => {
@@ -593,7 +593,7 @@ describe('Feature: unknown handler errors are logged with their real cause', () 
 
   describe('Given a handler that throws a { code, message } value with cause and sql', () => {
     it('then logs code, message, sql and cause without leaking them', async () => {
-      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       try {
         const cause = new Error('SQLITE_ERROR: no such table: items');
         const app = makeApp('GET', '/items', () => {
@@ -617,7 +617,7 @@ describe('Feature: unknown handler errors are logged with their real cause', () 
 
   describe('Given a handler that throws a VertzException', () => {
     it('then does not log it (it is an expected HTTP error)', async () => {
-      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       try {
         const app = makeApp('GET', '/items', () => {
           throw new NotFoundException('Item not found');

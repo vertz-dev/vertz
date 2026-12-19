@@ -1,4 +1,4 @@
-import { describe, expectTypeOf, it } from '@vertz/test';
+import { describe, expectTypeOf, it } from 'vitest';
 import type { Module, ModuleDef, RouterDef, ServiceDef } from '../module';
 
 describe('ModuleDef', () => {

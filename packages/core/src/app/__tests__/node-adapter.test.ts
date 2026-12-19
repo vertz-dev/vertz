@@ -1,11 +1,7 @@
-import { afterEach, describe, expect, it, spyOn } from '@vertz/test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { connect } from 'node:net';
 import type { ServerHandle } from '../../types/server-adapter';
 import { createNodeAdapter } from '../node-adapter';
-
-// vtz ships a partial `node:http` shim (buffered request bodies, collapsed
-// Set-Cookie headers), and picks its own adapter in detectAdapter() anyway.
-const hasVtz = '__vtz_runtime' in globalThis;
 
 const handles: ServerHandle[] = [];
 
@@ -53,7 +49,7 @@ function rawRequest(port: number, payload: string, host = '127.0.0.1'): Promise<
   );
 }
 
-describe.skipIf(hasVtz)('Feature: app.listen() on Node', () => {
+describe('Feature: app.listen() on Node', () => {
   describe('Given a handler that sets two cookies', () => {
     it('then the client receives two Set-Cookie headers', async () => {
       const handle = await listen(async () => {
@@ -158,7 +154,7 @@ describe.skipIf(hasVtz)('Feature: app.listen() on Node', () => {
 
   describe('Given a handler that throws', () => {
     it('then the client receives a 500 and the server keeps serving', async () => {
-      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       let calls = 0;
       const handle = await listen(async () => {
         calls++;
@@ -240,7 +236,7 @@ describe.skipIf(hasVtz)('Feature: app.listen() on Node', () => {
 
   describe('Given a response stream that errors after the first chunk', () => {
     it('then the connection is aborted and the server keeps serving', async () => {
-      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       let calls = 0;
       const handle = await listen(async () => {
         calls++;

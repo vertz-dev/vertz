@@ -1,4 +1,4 @@
-import { describe, expectTypeOf, it } from '@vertz/test';
+import { describe, expectTypeOf, it } from 'vitest';
 import type { EnvConfig } from '../env';
 
 describe('EnvConfig', () => {

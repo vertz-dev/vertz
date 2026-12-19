@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { CorsConfig } from '../../types/app';
 import { applyCorsHeaders, handleCors } from '../cors';
 
