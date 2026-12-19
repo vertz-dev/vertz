@@ -3,17 +3,10 @@ pre-push:
     trojan-source:
       run: bash scripts/check-unicode.sh
     lint:
-      run: node_modules/.bin/vtzx oxlint packages/ && node_modules/.bin/vtzx oxfmt --check packages/
+      run: pnpm exec oxlint packages/ && pnpm exec oxfmt --check packages/
+    repo-guards:
+      run: pnpm run test:repo && pnpm run test:codemods
     build-typecheck:
-      run: node_modules/.bin/vtz ci build-typecheck --concurrency 2
+      run: pnpm turbo run build typecheck --filter='!contacts-api-example' --concurrency 2
     test:
-      run: bash scripts/ensure-better-sqlite3.sh && node_modules/.bin/vtz ci test --concurrency 2
-    rust-fmt:
-      run: cd native && cargo fmt --all -- --check
-      glob: "native/**/*.rs"
-    rust-clippy:
-      run: cd native && cargo clippy --all-targets --release -- -D warnings
-      glob: "native/**/*.rs"
-    rust-test:
-      run: cd native && cargo test --all
-      glob: "native/**/*.rs"
+      run: pnpm turbo run test --filter='!contacts-api-example' --concurrency 2

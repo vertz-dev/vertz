@@ -90,5 +90,7 @@ native/target/
 # are the permanent record.
 reviews/
 
-# Installs use vertz.lock (vtz install)
+# Installs use pnpm-lock.yaml (pnpm install)
 bun.lock
+package-lock.json
+yarn.lock
