@@ -5,42 +5,38 @@ Execute the following steps in order, reporting results as you go:
 ## 1. Quality Gates (all packages)
 
 Run from the repository root:
+
 ```
-vtz install --frozen
-node_modules/.bin/vtzx oxlint packages/ && node_modules/.bin/vtzx oxfmt --check packages/
-node_modules/.bin/vtz ci build-typecheck --concurrency 2
-node_modules/.bin/vtz ci test --concurrency 2
-vtz test scripts/__tests__
+pnpm install --frozen-lockfile
+pnpm exec oxlint packages/ && pnpm exec oxfmt --check packages/
+pnpm turbo run build typecheck --concurrency 2
+pnpm turbo run test --concurrency 2
+pnpm run test:repo && pnpm run test:codemods
 ```
 
 Report: total tasks passed/total, any failures (note if pre-existing on main).
 
 ## 2. Integration Tests
 
-Run from `packages/integration-tests`:
-```
-vtz test
-```
+Run from the repository root:
 
-Report: tests passed/total.
-
-## 3. Rust Gates (if `native/` changed)
-
-Run from `native/`:
 ```
-cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo test --all
+pnpm --filter @vertz/integration-tests test
+pnpm --filter @vertz/cli test:integration
 ```
 
-Report: passed/failed.
+`@vertz/cli`'s `test:integration` runs the local-only `*.local.ts` tests (real `vertz dev` / `vertz start` processes) against the built CLI, so it needs step 1's build.
 
-## 4. Summary Table
+Report: tests passed/total for each.
+
+## 3. Summary Table
 
 After all steps, produce a summary table:
 
-| Suite | Result | Notes |
-|-------|--------|-------|
-| Quality gates | X/Y passed | ... |
-| Integration tests | X/Y passed | ... |
-| Rust gates | pass/fail/skipped | ... |
+| Suite             | Result     | Notes |
+| ----------------- | ---------- | ----- |
+| Quality gates     | X/Y passed | ...   |
+| Integration tests | X/Y passed | ...   |
+| CLI local tests   | X/Y passed | ...   |
 
 Flag any failure that is NOT pre-existing on main as a blocker that must be fixed before merging.

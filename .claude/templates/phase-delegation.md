@@ -45,8 +45,9 @@ From the design doc, state the **how** (not just the what):
 
 ## Success Criteria
 
-- [ ] All tests pass (`vtz test`)
-- [ ] Typecheck passes (`vtz run typecheck`)
+- [ ] All tests pass (`pnpm turbo run test`)
+- [ ] Typecheck passes (`pnpm turbo run typecheck`)
+- [ ] Lint and format pass (`pnpm exec oxlint packages/ && pnpm exec oxfmt --check packages/`)
 - [ ] [Phase-specific criterion 1]
 - [ ] [Phase-specific criterion 2]
 - [ ] Matches design doc approach (not just behavior)
