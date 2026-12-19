@@ -65,7 +65,7 @@
   "scripts": {
     "build": "rm -rf dist && tsc",
     "typecheck": "tsgo --noEmit -p tsconfig.typecheck.json",
-    "test": "vtz test"
+    "test": "vitest run"
   },
   "dependencies": {
     "@vertz/cli": "workspace:^",
