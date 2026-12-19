@@ -21,17 +21,10 @@ import {
   parseMigrationName,
 } from '@vertz/db';
 import { createLocalSqliteDriver, NodeSnapshotStorage } from '@vertz/db/internals';
-import { detectRuntime } from '../utils/runtime-detect';
 import type { DbCommandContext } from './db';
-
-/** vtz runtime natively compiles TypeScript — jiti is not needed */
-const isVtzRuntime = detectRuntime() === 'vtz';
 
 /** @internal — exported for test spying (avoids global vi.mock on 'jiti') */
 export async function _importConfig(configPath: string): Promise<Record<string, unknown>> {
-  if (isVtzRuntime) {
-    return import(configPath) as Promise<Record<string, unknown>>;
-  }
   const { createJiti } = await import('jiti');
   const jiti = createJiti(import.meta.url, { interopDefault: true });
   return jiti.import(configPath) as Promise<Record<string, unknown>>;
