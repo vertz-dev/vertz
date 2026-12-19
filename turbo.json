@@ -6,12 +6,13 @@
       "inputs": ["src/**", "package.json", "tsconfig.json", "build.config.ts"],
       "outputs": ["dist/**"]
     },
-    "lint": {
-      "inputs": ["src/**", "package.json", "../../.oxlintrc.json"],
+    "typecheck": {
+      "dependsOn": ["^build", "build"],
+      "inputs": ["src/**", "tests/**", "package.json", "tsconfig.json", "tsconfig.typecheck.json"],
       "outputs": []
     },
     "test": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "build"],
       "env": ["DATABASE_TEST_URL"],
       "inputs": [
         "src/**",
@@ -20,19 +21,9 @@
         "tests/**",
         "package.json",
         "tsconfig.json",
+        "tsconfig.typecheck.json",
         "vitest.config.ts"
       ],
-      "outputs": []
-    },
-    "test:tree-shaking": {
-      "cache": false,
-      "dependsOn": ["build"],
-      "inputs": ["tests/tree-shaking/**", "packages/*/dist/**"],
-      "outputs": []
-    },
-    "typecheck": {
-      "dependsOn": ["^build"],
-      "inputs": ["src/**", "package.json", "tsconfig.json"],
       "outputs": []
     }
   }

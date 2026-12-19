@@ -1,0 +1,35 @@
+packages:
+  - packages/*
+  - examples/*
+  - sites/*
+  # Removed in the AX pivot (plans/ax-pivot/phase-04-off-vtz.md, Task 12). Kept out of
+  # the workspace so nothing installs, builds or publishes them until they are deleted.
+  - '!packages/ci'
+  - '!packages/runtime'
+  - '!packages/runtime-*'
+  - '!packages/sqlite'
+  - '!packages/test'
+
+# pnpm 10 skips dependency install scripts unless listed here.
+onlyBuiltDependencies:
+  # Compiles/downloads the native binding used by db, agents, cli and server tests.
+  - better-sqlite3
+  - esbuild
+
+# Install scripts we don't need: lefthook hooks are installed by the root postinstall,
+# sharp and workerd ship prebuilt binaries as optional dependencies.
+ignoredBuiltDependencies:
+  - lefthook
+  - sharp
+  - workerd
+
+# `@vertz/cli` still lists the vtz runtime as an optional dependency until `vertz dev`
+# moves to Node (Task 11). Don't install it in the workspace.
+ignoredOptionalDependencies:
+  - '@vertz/runtime'
+
+overrides:
+  '@vitest/mocker': ^4.0.18
+  esbuild: 0.27.3
+  rollup: ^4.59.0
+  vite: ^7.3.1

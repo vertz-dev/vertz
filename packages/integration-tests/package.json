@@ -28,11 +28,10 @@
     "@vertz/fetch": "workspace:^",
     "@vertz/schema": "workspace:^",
     "@vertz/server": "workspace:^",
-    "@vertz/test": "workspace:*",
     "better-sqlite3": "^12.6.2",
-    "bun-types": "^1.3.10",
     "typescript": "^5.7.0",
     "vertz": "workspace:^",
+    "vitest": "4.1.4",
     "yaml": "^2.3.0"
   }
 }

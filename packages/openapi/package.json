@@ -34,7 +34,7 @@
     "provenance": true
   },
   "scripts": {
-    "build": "vtzx vertz-build",
+    "build": "vertz-build",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsgo --noEmit"
@@ -45,8 +45,9 @@
   "devDependencies": {
     "@types/node": "^25.3.1",
     "@vertz/build": "workspace:^",
-    "@vertz/test": "workspace:*",
-    "typescript": "^5.7.0"
+    "@vertz/fetch": "workspace:^",
+    "typescript": "^5.7.0",
+    "vitest": "4.1.4"
   },
   "peerDependencies": {
     "@vertz/fetch": ">=0.2.47"
