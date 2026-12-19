@@ -124,6 +124,22 @@ describe('fromSqliteValue', () => {
     expect((result as Date).toISOString()).toBe('2024-06-20T15:00:00.000Z');
   });
 
+  describe("Given the text SQLite writes for a datetime('now') default (UTC, no zone)", () => {
+    it('then it reads it as UTC whatever the process time zone is', () => {
+      const tz = process.env.TZ;
+      process.env.TZ = 'America/Sao_Paulo';
+      try {
+        const result = fromSqliteValue('2026-12-19 05:31:14', 'timestamp');
+        expect((result as Date).toISOString()).toBe('2026-12-19T05:31:14.000Z');
+        const fraction = fromSqliteValue('2026-12-19 05:31:14.250', 'timestamp with time zone');
+        expect((fraction as Date).toISOString()).toBe('2026-12-19T05:31:14.250Z');
+      } finally {
+        if (tz === undefined) delete process.env.TZ;
+        else process.env.TZ = tz;
+      }
+    });
+  });
+
   it('passes through non-0/1 values for boolean columns unchanged', () => {
     // Values other than 0 and 1 should fall through the boolean branch
     expect(fromSqliteValue(null, 'boolean')).toBe(null);
