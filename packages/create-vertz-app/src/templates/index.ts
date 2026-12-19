@@ -10,7 +10,7 @@ A TypeScript API built with [Vertz](https://vertz.dev).
 
 ## Stack
 
-- Runtime: Vertz (vtz)
+- Runtime: Node.js 22+
 - Framework: Vertz (backend TypeScript)
 - Language: TypeScript (strict mode)
 - Docs: https://docs.vertz.dev
@@ -23,6 +23,7 @@ npm run dev          # Start dev server (API at http://localhost:3000/api)
 npm run build        # Production build
 npm start            # Serve the production build
 npm run codegen      # Regenerate the typed SDK in .vertz/generated/
+npm test             # Run tests (Vitest)
 \`\`\`
 
 The dev server automatically runs codegen and migrations when files change.
@@ -248,6 +249,8 @@ type CompleteTaskInput = s.infer<typeof CompleteTaskInput>;
  * Package.json template — vertz meta-package + CLI scripts.
  * `@vertz/fetch` and `@vertz/schema` are direct dependencies because the generated SDK
  * (`.vertz/generated`) imports them, so API consumers can use it without `vertz`.
+ * `better-sqlite3` is the SQLite driver `src/db.ts` needs on Node; `@vertz/db` only lists
+ * it as an optional peer dependency.
  */
 export function packageJsonTemplate(projectName: string): string {
   const pkg = {
@@ -259,18 +262,19 @@ export function packageJsonTemplate(projectName: string): string {
       dev: 'vertz dev',
       build: 'vertz build',
       start: 'vertz start',
-      test: 'vertz test',
+      test: 'vitest run --passWithNoTests',
       codegen: 'vertz codegen',
     },
     dependencies: {
       '@vertz/fetch': '^0.2.0',
       '@vertz/schema': '^0.2.0',
+      'better-sqlite3': '^12.6.2',
       vertz: '^0.2.0',
     },
     devDependencies: {
       '@vertz/cli': '^0.2.0',
-      '@vertz/test': '^0.2.0',
       typescript: '^5.8.0',
+      vitest: '^4.1.4',
     },
   };
 

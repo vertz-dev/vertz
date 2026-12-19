@@ -49,15 +49,22 @@ describe('Feature: API-only starter templates', () => {
       expect(pkg.name).toBe('my-app');
     });
 
-    it('depends on vertz plus the packages the generated SDK imports', () => {
+    it('depends on vertz, the packages the generated SDK imports and the SQLite driver', () => {
       const pkg = JSON.parse(packageJsonTemplate('my-app'));
       // The generated SDK (.vertz/generated) imports @vertz/fetch and @vertz/schema
       // directly so API consumers can use it without the vertz meta-package.
       expect(Object.keys(pkg.dependencies).sort()).toEqual([
         '@vertz/fetch',
         '@vertz/schema',
+        'better-sqlite3',
         'vertz',
       ]);
+    });
+
+    it('depends on better-sqlite3, the SQLite driver src/db.ts needs on Node', () => {
+      const pkg = JSON.parse(packageJsonTemplate('my-app'));
+      // better-sqlite3 is only an optional peer of @vertz/db, so the app must list it.
+      expect(pkg.dependencies['better-sqlite3']).toBe('^12.6.2');
     });
 
     it('depends on no UI package', () => {
@@ -66,20 +73,22 @@ describe('Feature: API-only starter templates', () => {
       expect(allDeps.filter((d) => UI_PACKAGES.some((u) => d.startsWith(u)))).toEqual([]);
     });
 
-    it('includes @vertz/cli, @vertz/test and typescript as devDependencies', () => {
+    it('includes @vertz/cli, typescript and vitest as devDependencies', () => {
       const pkg = JSON.parse(packageJsonTemplate('my-app'));
-      expect(pkg.devDependencies['@vertz/cli']).toBeDefined();
-      expect(pkg.devDependencies['@vertz/test']).toBeDefined();
-      expect(pkg.devDependencies.typescript).toBeDefined();
+      expect(Object.keys(pkg.devDependencies).sort()).toEqual([
+        '@vertz/cli',
+        'typescript',
+        'vitest',
+      ]);
     });
 
-    it('includes vertz dev/build/start/test/codegen scripts', () => {
+    it('includes vertz dev/build/start/codegen scripts and a Vitest test script', () => {
       const pkg = JSON.parse(packageJsonTemplate('my-app'));
       expect(pkg.scripts).toEqual({
         dev: 'vertz dev',
         build: 'vertz build',
         start: 'vertz start',
-        test: 'vertz test',
+        test: 'vitest run --passWithNoTests',
         codegen: 'vertz codegen',
       });
     });
@@ -235,6 +244,17 @@ describe('Feature: API-only starter templates', () => {
       expect(result).not.toMatch(/^(vertz|vtz) (dev|build|start|codegen)/m);
       expect(result).not.toMatch(/`(vertz|vtz) (dev|build|start|codegen)`/);
       expect(result).not.toContain('vtz install');
+    });
+
+    it('names Node.js as the runtime, not the removed vtz runtime', () => {
+      const result = claudeMdTemplate('test-app');
+      expect(result).toContain('- Runtime: Node.js 22+');
+      expect(result).not.toMatch(/\bvtz\b/);
+    });
+
+    it('documents npm test (Vitest)', () => {
+      const result = claudeMdTemplate('test-app');
+      expect(result).toMatch(/^npm test +# .*Vitest/m);
     });
 
     it('points to docs.vertz.dev and .claude/rules/', () => {
