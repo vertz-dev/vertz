@@ -5,8 +5,6 @@ packages:
   # Removed in the AX pivot (plans/ax-pivot/phase-04-off-vtz.md, Task 12). Kept out of
   # the workspace so nothing installs, builds or publishes them until they are deleted.
   - '!packages/ci'
-  - '!packages/runtime'
-  - '!packages/runtime-*'
   - '!packages/sqlite'
   - '!packages/test'
 

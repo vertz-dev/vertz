@@ -48,6 +48,11 @@ const REMOVED_PACKAGES = [
   '@vertz/ci',
   '@vertz/sqlite',
   '@vertz/test',
+  '@vertz/runtime',
+  '@vertz/runtime-darwin-arm64',
+  '@vertz/runtime-darwin-x64',
+  '@vertz/runtime-linux-arm64',
+  '@vertz/runtime-linux-x64',
 ];
 
 const DEPENDENCY_FIELDS = [
