@@ -26,6 +26,18 @@ import { err, ok, type Result } from '@vertz/errors';
 import { type LeftoverColumn, type SkippedColumn, syncSchema } from '../dev-server/db-sync';
 import type { IntrospectContext } from './load-db-context';
 
+/**
+ * A command's error, keeping the database's own message (the `cause`), e.g.
+ * `Failed to apply migration: 0002_x.sql: no such table: nope`.
+ */
+function withCause(error: { message: string; cause?: unknown }): Error {
+  const { cause } = error;
+  if (!(cause instanceof Error) || error.message.includes(cause.message)) {
+    return new Error(error.message, cause === undefined ? undefined : { cause });
+  }
+  return new Error(`${error.message}: ${cause.message}`, { cause });
+}
+
 // ---------------------------------------------------------------------------
 // Shared context — assembled by loadDbContext() in cli.ts
 // ---------------------------------------------------------------------------
@@ -142,7 +154,7 @@ export async function dbDeployAction(
     dialect: options.ctx.dialect,
   });
   if (!result.ok) {
-    return err(new Error(result.error.message));
+    return err(withCause(result.error));
   }
   return ok(result.data);
 }
@@ -166,7 +178,7 @@ export async function dbStatusAction(
     dialect: options.ctx.dialect,
   });
   if (!result.ok) {
-    return err(new Error(result.error.message));
+    return err(withCause(result.error));
   }
   return ok(result.data);
 }
@@ -186,7 +198,7 @@ export async function dbResetAction(options: DbResetOptions): Promise<Result<Res
     dialect: options.ctx.dialect,
   });
   if (!result.ok) {
-    return err(new Error(result.error.message));
+    return err(withCause(result.error));
   }
   return ok(result.data);
 }
@@ -208,7 +220,7 @@ export async function dbBaselineAction(
     dialect: options.ctx.dialect,
   });
   if (!result.ok) {
-    return err(new Error(result.error.message));
+    return err(withCause(result.error));
   }
   return ok(result.data);
 }

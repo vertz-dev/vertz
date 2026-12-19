@@ -158,6 +158,35 @@ describe('db command actions', () => {
     });
   });
 
+  describe.each([
+    [
+      'dbDeployAction',
+      () => migrateDeployMock,
+      () => dbDeployAction({ ctx: createMockContext(), dryRun: false }),
+    ],
+    ['dbStatusAction', () => migrateStatusMock, () => dbStatusAction({ ctx: createMockContext() })],
+    ['dbResetAction', () => resetMock, () => dbResetAction({ ctx: createMockContext() })],
+    ['dbBaselineAction', () => baselineMock, () => dbBaselineAction({ ctx: createMockContext() })],
+  ] as const)('%s with an error caused by the database', (_, mock, run) => {
+    it("then the message keeps the database's own message", async () => {
+      const cause = new Error('no such table: nope');
+      mock().mockResolvedValue({
+        ok: false,
+        error: { message: 'Failed to apply migration: 0002_x.sql', cause },
+      });
+
+      const result = await run();
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.message).toBe(
+          'Failed to apply migration: 0002_x.sql: no such table: nope',
+        );
+        expect(result.error.cause).toBe(cause);
+      }
+    });
+  });
+
   describe('dbStatusAction', () => {
     it('calls migrateStatus with context fields', async () => {
       const ctx = createMockContext({
