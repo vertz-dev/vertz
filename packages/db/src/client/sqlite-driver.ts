@@ -269,6 +269,8 @@ interface LocalSqliteDatabase {
   };
   exec(sql: string): void;
   close(): void;
+  /** better-sqlite3: whether a transaction is open. */
+  readonly inTransaction?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -480,7 +482,16 @@ export async function createLocalSqliteDriver(
     query,
     execute,
     exec: async (sql: string) => {
-      db.exec(sql);
+      try {
+        db.exec(sql);
+      } catch (error) {
+        // A script stops at its first failing statement. Don't leave its transaction open
+        // (later statements would join it) or foreign keys off (a table rebuild turns them
+        // off around its transaction).
+        if (db.inTransaction) db.exec('ROLLBACK');
+        db.exec('PRAGMA foreign_keys = ON');
+        throw error;
+      }
     },
     close: async () => {
       db.close();
