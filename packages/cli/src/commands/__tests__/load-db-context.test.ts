@@ -391,6 +391,67 @@ export const db = { dialect: 'sqlite', url: process.env.VERTZ_TEST_DB_URL, schem
     expect(process.env.VERTZ_TEST_DB_URL).toBeUndefined();
   });
 
+  describe("Given env: 'base' (vertz db deploy and db status)", () => {
+    const config = `export default {};
+export const db = { dialect: 'sqlite', url: process.env.VERTZ_TEST_DB_URL, schema: './schema.ts' };`;
+
+    beforeEach(async () => {
+      await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+      await writeFile(join(tempDir, 'vertz.config.ts'), config);
+      await writeFile(join(tempDir, '.env'), `VERTZ_TEST_DB_URL=${join(tempDir, 'base.db')}\n`);
+      await writeFile(
+        join(tempDir, '.env.development'),
+        `VERTZ_TEST_DB_URL=${join(tempDir, 'dev.db')}\n`,
+      );
+      await writeFile(
+        join(tempDir, '.env.development.local'),
+        `VERTZ_TEST_DB_URL=${join(tempDir, 'dev-local.db')}\n`,
+      );
+    });
+
+    afterEach(() => {
+      delete process.env.VERTZ_TEST_DB_URL;
+    });
+
+    async function openedDatabase(env?: 'development' | 'base'): Promise<string[]> {
+      const { loadDbContext } = await import('../load-db-context');
+      const ctx = await loadDbContext(env ? { env } : undefined);
+      await ctx.queryFn('SELECT 1', []);
+      await ctx.close();
+      return ['base.db', 'local.db', 'dev.db', 'dev-local.db', 'shell.db'].filter((f) =>
+        existsSync(join(tempDir, f)),
+      );
+    }
+
+    it('then .env.development files are not read', async () => {
+      expect(await openedDatabase('base')).toEqual(['base.db']);
+    });
+
+    it('then .env.local wins over .env', async () => {
+      await writeFile(
+        join(tempDir, '.env.local'),
+        `VERTZ_TEST_DB_URL=${join(tempDir, 'local.db')}\n`,
+      );
+
+      expect(await openedDatabase('base')).toEqual(['local.db']);
+    });
+
+    it('then the shell wins over the files', async () => {
+      process.env.VERTZ_TEST_DB_URL = join(tempDir, 'shell.db');
+
+      expect(await openedDatabase('base')).toEqual(['shell.db']);
+    });
+
+    it('then the default (development) reads .env.development.local last', async () => {
+      await writeFile(
+        join(tempDir, '.env.local'),
+        `VERTZ_TEST_DB_URL=${join(tempDir, 'local.db')}\n`,
+      );
+
+      expect(await openedDatabase()).toEqual(['dev-local.db']);
+    });
+  });
+
   it('returns a fully populated DbCommandContext with sqlite dialect', async () => {
     await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
     await writeFile(

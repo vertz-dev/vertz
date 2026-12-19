@@ -25,7 +25,7 @@ import {
   NodeSnapshotStorage,
   sqliteMigrationQueryFn,
 } from '@vertz/db/internals';
-import { withDevEnv } from '../dev-server/dev-env';
+import { type EnvFileSet, withDevEnv } from '../dev-server/dev-env';
 import type { DbCommandContext } from './db';
 
 /** @internal — exported for test spying (avoids global vi.mock on 'jiti') */
@@ -88,12 +88,21 @@ function missingPostgresUrl(): Error {
   );
 }
 
+export interface LoadDbContextOptions {
+  /**
+   * Which .env files apply while `vertz.config.ts` is evaluated (the shell always wins).
+   * Default: `development`, like `vertz dev`. `base` reads only `.env` and `.env.local`
+   * (`vertz db deploy` and `vertz db status`).
+   */
+  env?: EnvFileSet;
+}
+
 /**
  * The context for the `vertz db` commands, from `vertz.config.ts` in the current directory.
- * The config is evaluated with the project's .env files applied, like `vertz dev` does.
+ * The config is evaluated with the project's .env files applied (see `options.env`).
  */
-export async function loadDbContext(): Promise<DbCommandContext> {
-  return withDevEnv(process.cwd(), loadDbContextInEnv);
+export async function loadDbContext(options: LoadDbContextOptions = {}): Promise<DbCommandContext> {
+  return withDevEnv(process.cwd(), loadDbContextInEnv, options.env);
 }
 
 async function loadDbContextInEnv(): Promise<DbCommandContext> {

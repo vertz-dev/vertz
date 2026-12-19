@@ -697,6 +697,37 @@ describe('createCLI', () => {
       mockCtx.readFile.mockClear();
     });
 
+    it.each([
+      [['migrate'], 'development'],
+      [['push'], 'development'],
+      [['reset', '--force'], 'development'],
+      [['deploy'], 'base'],
+      [['status'], 'base'],
+      [['baseline'], 'base'],
+    ])('db %s reads the %s .env files', async (args, env) => {
+      const dbMod = await import('../commands/db');
+      const result = { ok: false, error: new Error('stop') } as never;
+      const spies = [
+        vi.spyOn(dbMod, 'dbMigrateAction').mockResolvedValue(result),
+        vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue(result),
+        vi.spyOn(dbMod, 'dbResetAction').mockResolvedValue(result),
+        vi.spyOn(dbMod, 'dbDeployAction').mockResolvedValue(result),
+        vi.spyOn(dbMod, 'dbStatusAction').mockResolvedValue(result),
+        vi.spyOn(dbMod, 'dbBaselineAction').mockResolvedValue(result),
+      ];
+
+      const program = createCLI();
+      program.exitOverride();
+      try {
+        await program.parseAsync(['node', 'vertz', 'db', ...args]);
+      } catch {
+        // Commander may throw on exitOverride
+      }
+
+      expect(loadDbSpy).toHaveBeenCalledWith({ env });
+      for (const spy of spies) spy.mockRestore();
+    });
+
     it('calls process.exit(1) when loadDbContext throws', async () => {
       loadDbSpy.mockRejectedValue(new Error('config error'));
 
