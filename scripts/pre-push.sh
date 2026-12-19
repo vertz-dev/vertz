@@ -26,7 +26,7 @@ echo "▶ Repo guard and codemod tests"
 pnpm run test:repo
 pnpm run test:codemods
 
-# Runs: turbo run build typecheck test (excludes the vtz-based example)
+# Runs: turbo run build typecheck test
 echo "▶ Running: pnpm run ci"
 pnpm run ci
 

@@ -38,7 +38,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # The landing site is private and deployed separately.
+      # The landing site and the example are private; only published packages need a build.
       - name: Build packages
         run: pnpm turbo run build --filter='!@vertz/landing-astro' --filter='!contacts-api-example'
 

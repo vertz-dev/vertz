@@ -7,6 +7,6 @@ pre-push:
     repo-guards:
       run: pnpm run test:repo && pnpm run test:codemods
     build-typecheck:
-      run: pnpm turbo run build typecheck --filter='!contacts-api-example' --concurrency 2
+      run: pnpm turbo run build typecheck --concurrency 2
     test:
-      run: pnpm turbo run test --filter='!contacts-api-example' --concurrency 2
+      run: pnpm turbo run test --concurrency 2

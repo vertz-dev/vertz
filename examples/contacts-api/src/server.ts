@@ -3,8 +3,6 @@ import { createServer } from '@vertz/server';
 import { contacts } from './entities';
 import { contactsModel } from './schema';
 
-const PORT = Number(process.env.PORT) || 3000;
-
 const db = createDb({
   models: { contacts: contactsModel },
   dialect: 'sqlite',
@@ -12,9 +10,8 @@ const db = createDb({
   migrations: { autoApply: true },
 });
 
-const app = createServer({
+// `vertz dev` and `vertz start` import this module and serve the default export.
+export default createServer({
   entities: [contacts],
   db,
 });
-
-app.listen(PORT);

@@ -1,13 +1,13 @@
-import { entity } from '@vertz/server';
+import { entity, rules } from '@vertz/server';
 import { contactsModel } from './schema';
 
 export const contacts = entity('contacts', {
   model: contactsModel,
   access: {
-    list: () => true,
-    get: () => true,
-    create: () => true,
-    update: () => true,
-    delete: () => true,
+    list: rules.public,
+    get: rules.public,
+    create: rules.public,
+    update: rules.public,
+    delete: rules.public,
   },
 });
