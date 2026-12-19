@@ -11,7 +11,6 @@
 #
 # Connection URLs (also documented in .env.example):
 #   DATABASE_URL=postgres://postgres:postgres@localhost:5432/vertz_dev
-#   DATABASE_TEST_URL=postgres://postgres:postgres@localhost:5432/vertz_test
 
 services:
   postgres:

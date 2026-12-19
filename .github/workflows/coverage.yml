@@ -14,21 +14,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: vertz_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 5
-
     steps:
       - uses: actions/checkout@v5
         with:
@@ -49,8 +34,6 @@ jobs:
         run: pnpm turbo run build --concurrency 2
 
       - name: Run tests with coverage
-        env:
-          DATABASE_TEST_URL: postgres://postgres:postgres@localhost:5432/vertz_test
         run: |
           FAILED_PKGS=()
 

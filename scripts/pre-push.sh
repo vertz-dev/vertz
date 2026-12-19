@@ -9,15 +9,6 @@ set -euo pipefail
 echo "🔒 Running pre-push quality gate..."
 echo ""
 
-# Ensure Postgres is running (integration tests need it)
-if ! pg_isready -h localhost -p 5432 -U postgres &>/dev/null; then
-  echo "▶ Starting Postgres (docker compose up -d)..."
-  docker compose up -d --wait
-  echo ""
-fi
-
-export DATABASE_TEST_URL=postgres://postgres:postgres@localhost:5432/vertz_test
-
 echo "▶ Lint & format"
 pnpm exec oxlint packages/
 pnpm exec oxfmt --check packages/
