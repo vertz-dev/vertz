@@ -1,16 +1,16 @@
-import { describe, expect, it, mock, spyOn, vi } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import type { AppBuilder } from '@vertz/core';
 import { createHandler, INIT_TIMEOUT_MS } from '../src/handler.js';
 
 function mockApp(handler?: (...args: unknown[]) => Promise<Response>): AppBuilder {
   return {
-    handler: handler ?? mock().mockResolvedValue(new Response('OK')),
+    handler: handler ?? vi.fn().mockResolvedValue(new Response('OK')),
   } as unknown as AppBuilder;
 }
 
 describe('createHandler', () => {
   it('returns proper Worker export with fetch method', () => {
-    const mockHandler = mock().mockResolvedValue(new Response('OK'));
+    const mockHandler = vi.fn().mockResolvedValue(new Response('OK'));
     const mockApp = {
       handler: mockHandler,
     } as unknown as AppBuilder;
@@ -23,7 +23,7 @@ describe('createHandler', () => {
 
   it('forwards requests to the vertz handler', async () => {
     const mockResponse = new Response('Hello from handler');
-    const mockHandler = mock().mockResolvedValue(mockResponse);
+    const mockHandler = vi.fn().mockResolvedValue(mockResponse);
     const mockApp = {
       handler: mockHandler,
     } as unknown as AppBuilder;
@@ -40,7 +40,7 @@ describe('createHandler', () => {
   });
 
   it('strips apiPrefix prefix from pathname', async () => {
-    const mockHandler = mock().mockResolvedValue(new Response('OK'));
+    const mockHandler = vi.fn().mockResolvedValue(new Response('OK'));
     const mockApp = {
       handler: mockHandler,
     } as unknown as AppBuilder;
@@ -59,7 +59,7 @@ describe('createHandler', () => {
   });
 
   it('strips apiPrefix with trailing slash correctly', async () => {
-    const mockHandler = mock().mockResolvedValue(new Response('OK'));
+    const mockHandler = vi.fn().mockResolvedValue(new Response('OK'));
     const mockApp = {
       handler: mockHandler,
     } as unknown as AppBuilder;
@@ -77,7 +77,7 @@ describe('createHandler', () => {
   });
 
   it('handles apiPrefix when pathname does not start with apiPrefix', async () => {
-    const mockHandler = mock().mockResolvedValue(new Response('OK'));
+    const mockHandler = vi.fn().mockResolvedValue(new Response('OK'));
     const mockApp = {
       handler: mockHandler,
     } as unknown as AppBuilder;
@@ -95,7 +95,7 @@ describe('createHandler', () => {
   });
 
   it('preserves query parameters when stripping apiPrefix', async () => {
-    const mockHandler = mock().mockResolvedValue(new Response('OK'));
+    const mockHandler = vi.fn().mockResolvedValue(new Response('OK'));
     const mockApp = {
       handler: mockHandler,
     } as unknown as AppBuilder;
@@ -115,7 +115,7 @@ describe('createHandler', () => {
   });
 
   it('preserves request headers and method', async () => {
-    const mockHandler = mock().mockResolvedValue(new Response('OK'));
+    const mockHandler = vi.fn().mockResolvedValue(new Response('OK'));
     const mockApp = {
       handler: mockHandler,
     } as unknown as AppBuilder;
@@ -141,7 +141,7 @@ describe('createHandler', () => {
 
   it('works without apiPrefix option', async () => {
     const mockResponse = new Response('No apiPrefix');
-    const mockHandler = mock().mockResolvedValue(mockResponse);
+    const mockHandler = vi.fn().mockResolvedValue(mockResponse);
     const mockApp = {
       handler: mockHandler,
     } as unknown as AppBuilder;
@@ -160,9 +160,9 @@ describe('createHandler', () => {
   });
 
   it('returns 500 response when handler throws an error', async () => {
-    const consoleErrorSpy = spyOn(console, 'error').mockImplementation(() => {});
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const testError = new Error('Test error');
-    const mockHandler = mock().mockRejectedValue(testError);
+    const mockHandler = vi.fn().mockRejectedValue(testError);
     const mockApp = {
       handler: mockHandler,
     } as unknown as AppBuilder;
@@ -187,8 +187,8 @@ describe('Feature: createHandler(app) serves auth routes', () => {
   describe('Given an app with requestHandler (ServerInstance with auth)', () => {
     describe('When a request arrives at /api/auth/session', () => {
       it('Then routes it to requestHandler instead of handler', async () => {
-        const handler = mock().mockResolvedValue(new Response('handler'));
-        const requestHandler = mock().mockResolvedValue(new Response('requestHandler'));
+        const handler = vi.fn().mockResolvedValue(new Response('handler'));
+        const requestHandler = vi.fn().mockResolvedValue(new Response('requestHandler'));
         const appWithAuth = { handler, requestHandler } as unknown as AppBuilder;
 
         const worker = createHandler(appWithAuth);
@@ -218,7 +218,7 @@ describe('createHandler (config object)', () => {
     describe('Given a config without apiPrefix', () => {
       describe('When a request arrives at /api/todos', () => {
         it('Then routes to the app handler', async () => {
-          const apiHandler = mock().mockResolvedValue(new Response('OK'));
+          const apiHandler = vi.fn().mockResolvedValue(new Response('OK'));
           const worker = createHandler({ app: () => mockApp(apiHandler) });
 
           const response = await worker.fetch(
@@ -234,7 +234,7 @@ describe('createHandler (config object)', () => {
 
       describe('When a request arrives at a non-API path /dashboard', () => {
         it('Then returns a 404 JSON response without calling the app handler', async () => {
-          const apiHandler = mock().mockResolvedValue(new Response('API'));
+          const apiHandler = vi.fn().mockResolvedValue(new Response('API'));
           const worker = createHandler({ app: () => mockApp(apiHandler) });
 
           const response = await worker.fetch(
@@ -256,7 +256,7 @@ describe('createHandler (config object)', () => {
     describe('Given a config with explicit apiPrefix "/v1"', () => {
       describe('When a request arrives at /v1/todos', () => {
         it('Then routes to the app handler', async () => {
-          const apiHandler = mock().mockResolvedValue(new Response('OK'));
+          const apiHandler = vi.fn().mockResolvedValue(new Response('OK'));
           const worker = createHandler({ app: () => mockApp(apiHandler), apiPrefix: '/v1' });
 
           const response = await worker.fetch(
@@ -272,7 +272,7 @@ describe('createHandler (config object)', () => {
 
       describe('When a request arrives at /api/todos', () => {
         it('Then returns 404 JSON', async () => {
-          const apiHandler = mock().mockResolvedValue(new Response('OK'));
+          const apiHandler = vi.fn().mockResolvedValue(new Response('OK'));
           const worker = createHandler({ app: () => mockApp(apiHandler), apiPrefix: '/v1' });
 
           const response = await worker.fetch(
@@ -289,7 +289,7 @@ describe('createHandler (config object)', () => {
 
     describe('Given a config with an empty apiPrefix', () => {
       it('Then routes every request to the app handler', async () => {
-        const apiHandler = mock().mockResolvedValue(new Response('OK'));
+        const apiHandler = vi.fn().mockResolvedValue(new Response('OK'));
         const worker = createHandler({ app: () => mockApp(apiHandler), apiPrefix: '' });
 
         const response = await worker.fetch(
@@ -305,7 +305,7 @@ describe('createHandler (config object)', () => {
 
     describe('Given a config without apiPrefix and an app with apiPrefix "/v2" (#2131)', () => {
       it('Then reads apiPrefix from the app instance', async () => {
-        const apiHandler = mock().mockResolvedValue(new Response('OK'));
+        const apiHandler = vi.fn().mockResolvedValue(new Response('OK'));
         const appInstance = { ...mockApp(apiHandler), apiPrefix: '/v2' };
         const worker = createHandler({ app: () => appInstance as unknown as AppBuilder });
 
@@ -325,7 +325,7 @@ describe('createHandler (config object)', () => {
     describe('Given a config without securityHeaders', () => {
       it('Then includes security headers on API responses', async () => {
         const worker = createHandler({
-          app: () => mockApp(mock().mockResolvedValue(new Response('OK'))),
+          app: () => mockApp(vi.fn().mockResolvedValue(new Response('OK'))),
         });
 
         const response = await worker.fetch(
@@ -358,7 +358,7 @@ describe('createHandler (config object)', () => {
     describe('Given securityHeaders: false', () => {
       it('Then does not include security headers', async () => {
         const worker = createHandler({
-          app: () => mockApp(mock().mockResolvedValue(new Response('OK'))),
+          app: () => mockApp(vi.fn().mockResolvedValue(new Response('OK'))),
           securityHeaders: false,
         });
 
@@ -376,8 +376,8 @@ describe('createHandler (config object)', () => {
   });
 
   it('passes env to the app factory and caches the result', async () => {
-    const apiHandler = mock().mockImplementation(() => Promise.resolve(new Response('OK')));
-    const appFactory = mock().mockReturnValue(mockApp(apiHandler));
+    const apiHandler = vi.fn().mockImplementation(() => Promise.resolve(new Response('OK')));
+    const appFactory = vi.fn().mockReturnValue(mockApp(apiHandler));
 
     const worker = createHandler({ app: appFactory, apiPrefix: '/api' });
 
@@ -392,7 +392,7 @@ describe('createHandler (config object)', () => {
   });
 
   it('passes full URL to app handler (no apiPrefix stripping)', async () => {
-    const apiHandler = mock().mockResolvedValue(new Response('OK'));
+    const apiHandler = vi.fn().mockResolvedValue(new Response('OK'));
     const worker = createHandler({ app: () => mockApp(apiHandler), apiPrefix: '/api' });
 
     await worker.fetch(new Request('https://example.com/api/todos/123'), mockEnv, mockCtx);
@@ -402,9 +402,9 @@ describe('createHandler (config object)', () => {
   });
 
   it('returns 500 when app handler throws', async () => {
-    const consoleErrorSpy = spyOn(console, 'error').mockImplementation(() => {});
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const worker = createHandler({
-      app: () => mockApp(mock().mockRejectedValue(new Error('DB connection failed'))),
+      app: () => mockApp(vi.fn().mockRejectedValue(new Error('DB connection failed'))),
       apiPrefix: '/api',
     });
 
@@ -423,8 +423,8 @@ describe('createHandler (config object)', () => {
   describe('Feature: Auto-detect requestHandler', () => {
     describe('Given an app with requestHandler (ServerInstance with auth)', () => {
       it('Then routes API requests to requestHandler', async () => {
-        const handler = mock().mockResolvedValue(new Response('handler'));
-        const requestHandler = mock().mockResolvedValue(new Response('requestHandler'));
+        const handler = vi.fn().mockResolvedValue(new Response('handler'));
+        const requestHandler = vi.fn().mockResolvedValue(new Response('requestHandler'));
         const appWithAuth = { handler, requestHandler } as unknown as AppBuilder;
 
         const worker = createHandler({ app: () => appWithAuth, apiPrefix: '/api' });
@@ -443,7 +443,7 @@ describe('createHandler (config object)', () => {
 
     describe('Given an app without requestHandler (plain AppBuilder)', () => {
       it('Then routes to handler', async () => {
-        const handler = mock().mockResolvedValue(new Response('handler'));
+        const handler = vi.fn().mockResolvedValue(new Response('handler'));
         const plainApp = { handler } as unknown as AppBuilder;
 
         const worker = createHandler({ app: () => plainApp, apiPrefix: '/api' });
@@ -467,7 +467,7 @@ describe('createHandler (config object)', () => {
 
 function initializableApp(initialize: () => Promise<void>): AppBuilder {
   return {
-    handler: mock().mockResolvedValue(new Response('handler')),
+    handler: vi.fn().mockResolvedValue(new Response('handler')),
     initialize,
   } as unknown as AppBuilder;
 }
@@ -485,7 +485,7 @@ describe('Feature: createHandler initializes the app before serving', () => {
         it('Then calls initialize() once and waits for it before handling', async () => {
           const order: string[] = [];
           let release: () => void = () => {};
-          const initialize = mock(
+          const initialize = vi.fn(
             () =>
               new Promise<void>((resolve) => {
                 release = () => {
@@ -515,11 +515,11 @@ describe('Feature: createHandler initializes the app before serving', () => {
 
       describe('When initialize() fails on the first request', () => {
         it('Then answers 500, logs the cause, and retries on the next request', async () => {
-          const consoleErrorSpy = spyOn(console, 'error').mockImplementation(() => {});
+          const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
           try {
             const cause = new Error('no such table: auth_users');
             let attempts = 0;
-            const initialize = mock(async () => {
+            const initialize = vi.fn(async () => {
               attempts++;
               if (attempts === 1) throw cause;
             });
@@ -545,13 +545,13 @@ describe('Feature: createHandler initializes the app before serving', () => {
       describe('When the request that starts initialize() carries an ExecutionContext', () => {
         it('Then hands the pending initialize() to ctx.waitUntil() once', async () => {
           let release: () => void = () => {};
-          const initialize = mock(
+          const initialize = vi.fn(
             () =>
               new Promise<void>((resolve) => {
                 release = resolve;
               }),
           );
-          const waitUntil = mock();
+          const waitUntil = vi.fn();
           const workerCtx = { waitUntil, passThroughOnException: () => {} } as ExecutionContext;
           const worker = build(initializableApp(initialize));
 
@@ -568,11 +568,11 @@ describe('Feature: createHandler initializes the app before serving', () => {
 
       describe('When initialize() never settles', () => {
         it('Then answers 500 after the init timeout, logs it, and retries on the next request', async () => {
-          const consoleErrorSpy = spyOn(console, 'error').mockImplementation(() => {});
+          const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
           vi.useFakeTimers();
           try {
             let attempts = 0;
-            const initialize = mock(() => {
+            const initialize = vi.fn(() => {
               attempts++;
               return attempts === 1 ? new Promise<void>(() => {}) : Promise.resolve();
             });
@@ -607,11 +607,11 @@ describe('Feature: createHandler({ app }) survives an app factory that throws', 
   describe('Given config.app(env) throws on the first request', () => {
     describe('When requests arrive', () => {
       it('Then answers a generic 500, logs the cause, and retries the factory next time', async () => {
-        const consoleErrorSpy = spyOn(console, 'error').mockImplementation(() => {});
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         try {
           const cause = new Error('missing binding: DB');
           let calls = 0;
-          const factory = mock(() => {
+          const factory = vi.fn(() => {
             calls++;
             if (calls === 1) throw cause;
             return mockApp();

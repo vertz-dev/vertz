@@ -18,8 +18,8 @@
   },
   "scripts": {
     "build": "rm -rf dist && tsc",
-    "typecheck": "tsgo --noEmit",
-    "test": "vtz test"
+    "typecheck": "tsgo --noEmit -p tsconfig.typecheck.json",
+    "test": "vitest run"
   },
   "dependencies": {
     "@vertz/core": "workspace:^"
