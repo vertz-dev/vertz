@@ -15,6 +15,9 @@ dist/
 # Keep config files
 !*.config.js
 
+# Checked-in bin wrappers (linked by pnpm before dist/ exists)
+!/*/bin/*.js
+
 # Environment
 .env
 .env.local

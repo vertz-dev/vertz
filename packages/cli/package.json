@@ -9,10 +9,11 @@
     "directory": "packages/cli"
   },
   "bin": {
-    "vertz": "./dist/vertz.js"
+    "vertz": "bin/vertz.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "bin"
   ],
   "type": "module",
   "main": "dist/index.js",

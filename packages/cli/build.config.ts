@@ -8,7 +8,7 @@ export default defineConfig([
     external: ['@vertz/compiler', 'commander', 'esbuild', 'jiti', 'postgres'],
   },
   {
-    entry: ['bin/vertz.ts'],
+    entry: ['src/vertz.ts'],
     dts: false,
     external: ['@vertz/compiler', 'commander', 'esbuild', 'jiti', 'postgres'],
     banner: '#!/usr/bin/env node',
