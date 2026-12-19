@@ -10,7 +10,8 @@ export function validateIdentifier(name: string): string {
   return name;
 }
 
-function mapSqliteType(rawType: string): string {
+/** The type name `introspectSqlite` reports for a declared SQLite column type. */
+export function sqliteTypeAffinity(rawType: string): string {
   const upper = rawType.toUpperCase();
   if (upper === 'TEXT') return 'text';
   if (upper === 'INTEGER' || upper === 'INT') return 'integer';
@@ -45,7 +46,7 @@ export async function introspectSqlite(queryFn: MigrationQueryFn): Promise<Schem
     for (const col of colRows) {
       const colName = col.name as string;
       const colSnap: ColumnSnapshot = {
-        type: mapSqliteType(col.type as string),
+        type: sqliteTypeAffinity(col.type as string),
         nullable: (col.notnull as number) === 0 && (col.pk as number) === 0,
         primary: (col.pk as number) > 0,
         unique: false,

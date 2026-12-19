@@ -1,3 +1,6 @@
+import type { Dialect } from '../dialect';
+import { defaultPostgresDialect } from '../dialect';
+import { DbError } from '../errors/db-error';
 import type {
   CollisionInfo,
   DiffChange,
@@ -16,9 +19,21 @@ import {
   generateMigrationSql,
   nextMigrationNumber,
 } from '../migration';
+import { introspectPostgres, introspectSqlite } from '../migration/introspect';
+import { reconcileWithDatabase } from '../migration/live-baseline';
 import { diffRlsPolicies } from '../migration/rls-differ';
 import type { RlsPolicyInput, RlsSnapshot } from '../migration/rls-snapshot';
 import { generateRlsMigrationSql } from '../migration/rls-sql-generator';
+
+/** `vertz db migrate` could not apply the new migration to the development database. */
+export class MigrationApplyError extends DbError {
+  readonly code = 'MIGRATION_APPLY_FAILED';
+}
+
+function causeMessage(error: { message: string; cause?: unknown }): string {
+  const cause = error.cause;
+  return cause instanceof Error ? cause.message : cause ? String(cause) : error.message;
+}
 
 export interface RenameSuggestion {
   table: string;
@@ -39,6 +54,8 @@ export interface MigrateDevOptions {
   dryRun: boolean;
   /** RLS policy definitions from codegen — when provided, RLS changes are included in the migration. */
   rlsPolicies?: RlsPolicyInput;
+  /** The database's SQL dialect. Default: Postgres. */
+  dialect?: Dialect;
 }
 
 export interface MigrateDevResult {
@@ -112,15 +129,21 @@ export function generateMigrationName(changes: DiffChange[]): string {
  * In dry-run mode, generates SQL and returns it WITHOUT applying or writing files.
  */
 export async function migrateDev(options: MigrateDevOptions): Promise<MigrateDevResult> {
+  const dialect = options.dialect ?? defaultPostgresDialect;
   const diff = computeDiff(options.previousSnapshot, options.currentSnapshot);
 
-  let sql = generateMigrationSql(diff.changes, {
-    tables: options.currentSnapshot.tables,
-    enums: options.currentSnapshot.enums,
-  });
+  let sql = generateMigrationSql(
+    diff.changes,
+    {
+      tables: options.currentSnapshot.tables,
+      enums: options.currentSnapshot.enums,
+    },
+    dialect,
+  );
 
   // Generate RLS policy changes if rlsPolicies are provided
   let rlsSnapshot: RlsSnapshot | undefined;
+  let rlsSql = '';
   if (options.rlsPolicies) {
     // Build current RLS snapshot from the input
     rlsSnapshot = rlsPolicyInputToSnapshot(options.rlsPolicies);
@@ -130,7 +153,7 @@ export async function migrateDev(options: MigrateDevOptions): Promise<MigrateDev
 
     const rlsChanges = diffRlsPolicies(previousRls, rlsSnapshot);
     if (rlsChanges.length > 0) {
-      const rlsSql = generateRlsMigrationSql(rlsChanges);
+      rlsSql = generateRlsMigrationSql(rlsChanges);
       sql = sql ? `${sql}\n\n${rlsSql}` : rlsSql;
     }
   }
@@ -181,6 +204,43 @@ export async function migrateDev(options: MigrateDevOptions): Promise<MigrateDev
     };
   }
 
+  // Apply to the development database first: when it fails, nothing is written, so the
+  // next run generates the same migration again.
+  const runner = createMigrationRunner({ dialect });
+  const created = await runner.createHistoryTable(options.queryFn);
+  if (!created.ok) {
+    throw new MigrationApplyError(
+      `Migration ${filename} was not applied: ${causeMessage(created.error)}`,
+      { cause: created.error },
+    );
+  }
+
+  // `vertz dev` / `vertz db push` may already have added some of these changes. Run only
+  // what the database still lacks, then record the whole file as applied.
+  const introspect = dialect.name === 'sqlite' ? introspectSqlite : introspectPostgres;
+  const live = await introspect(options.queryFn);
+  const baseline = reconcileWithDatabase(
+    options.previousSnapshot,
+    options.currentSnapshot,
+    live,
+    dialect.name,
+  );
+  let pendingSql = generateMigrationSql(
+    computeDiff(baseline, options.currentSnapshot).changes,
+    { tables: options.currentSnapshot.tables, enums: options.currentSnapshot.enums },
+    dialect,
+  );
+  if (rlsSql) pendingSql = pendingSql ? `${pendingSql}\n\n${rlsSql}` : rlsSql;
+
+  const applied = await runner.apply(options.queryFn, sql, filename, { executeSql: pendingSql });
+  if (!applied.ok) {
+    throw new MigrationApplyError(
+      `Migration ${filename} was not applied: ${causeMessage(applied.error)}. ` +
+        'No migration file was written; fix the problem and run `vertz db migrate` again.',
+      { cause: applied.error },
+    );
+  }
+
   // Write migration file
   await options.writeFile(filePath, sql);
 
@@ -197,11 +257,6 @@ export async function migrateDev(options: MigrateDevOptions): Promise<MigrateDev
   // Write snapshot (including RLS state if present)
   const snapshotPath = `${options.migrationsDir}/_snapshot.json`;
   await options.writeFile(snapshotPath, JSON.stringify(resultSnapshot, null, 2));
-
-  // Apply migration
-  const runner = createMigrationRunner();
-  await runner.createHistoryTable(options.queryFn);
-  await runner.apply(options.queryFn, sql, filename, { dryRun: false });
 
   return {
     migrationFile: filename,

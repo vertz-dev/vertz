@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import type { MigrationQueryFn, SchemaSnapshot } from '../../migration';
 import type { DiffChange } from '../../migration/differ';
+import { d } from '../../d';
+import { createSnapshot } from '../../migration';
 import { generateMigrationName, migrateDev } from '../migrate-dev';
+import { push } from '../push';
+import { migrateStatus } from '../status';
 
 describe('migrateDev', () => {
   let db: PGlite;
@@ -513,6 +517,88 @@ describe('migrateDev', () => {
     });
   });
 });
+
+describe('Feature: vertz db migrate after the dev sync on Postgres', () => {
+  let pg: PGlite;
+  let queryFn: MigrationQueryFn;
+  let files: Map<string, string>;
+
+  const v1 = createSnapshot([d.table('tasks', { id: d.uuid().primary(), title: d.text() })]);
+  const v2 = createSnapshot([
+    d.table('tasks', {
+      id: d.uuid().primary(),
+      title: d.text(),
+      priority: d.integer().default(0),
+      status: d.enum('taskStatus', ['open', 'done']).default('open'),
+    }),
+  ]);
+
+  function migrate(previous: SchemaSnapshot, current: SchemaSnapshot, name: string) {
+    return migrateDev({
+      queryFn,
+      currentSnapshot: current,
+      previousSnapshot: previous,
+      migrationName: name,
+      existingFiles: [...files.keys()].filter((f) => f.endsWith('.sql')),
+      migrationsDir: 'migrations',
+      writeFile: async (path, content) => {
+        files.set(path.slice('migrations/'.length), content);
+      },
+      dryRun: false,
+    });
+  }
+
+  beforeEach(async () => {
+    pg = new PGlite();
+    files = new Map();
+    queryFn = async (sql, params) => {
+      if (params.length === 0) {
+        const results = await pg.exec(sql);
+        const rows = (results.at(-1)?.rows ?? []) as Record<string, unknown>[];
+        return { rows, rowCount: rows.length };
+      }
+      const result = await pg.query(sql, [...params]);
+      return { rows: result.rows as Record<string, unknown>[], rowCount: result.rows.length };
+    };
+  });
+
+  afterEach(async () => {
+    await pg.close();
+  });
+
+  describe('Given db push already added the new columns and the enum type', () => {
+    it('then db migrate records the migration and status has nothing pending', async () => {
+      await migrate(emptySnapshotFor(), v1, 'init');
+      await push({ queryFn, currentSnapshot: v2, previousSnapshot: v1 });
+
+      await migrate(v1, v2, 'add-priority');
+
+      const { rows } = await queryFn('SELECT "name" FROM "_vertz_migrations" ORDER BY "id"', []);
+      expect(rows).toEqual([{ name: '0001_init.sql' }, { name: '0002_add-priority.sql' }]);
+      const status = await migrateStatus({
+        queryFn,
+        migrationFiles: [...files.entries()]
+          .filter(([name]) => name.endsWith('.sql'))
+          .map(([name, sql]) => ({ name, sql, timestamp: Number.parseInt(name, 10) })),
+      });
+      expect(status.ok && status.data.pending).toEqual([]);
+    });
+  });
+
+  describe('Given the statements fail against the database', () => {
+    it('then db migrate rejects, records nothing and writes no file', async () => {
+      // The previous snapshot claims tasks exists; the database has no such table.
+      await expect(migrate(v1, v2, 'add-priority')).rejects.toThrow(
+        /0001_add-priority\.sql was not applied: relation "tasks" does not exist/,
+      );
+      expect([...files.keys()]).toEqual([]);
+    });
+  });
+});
+
+function emptySnapshotFor(): SchemaSnapshot {
+  return { version: 1, tables: {}, enums: {} };
+}
 
 describe('generateMigrationName', () => {
   it('returns empty-migration for no changes', () => {

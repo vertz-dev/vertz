@@ -1,0 +1,195 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createLocalSqliteDriver, sqliteMigrationQueryFn } from '../../client/sqlite-driver';
+import { d } from '../../d';
+import { defaultSqliteDialect } from '../../dialect';
+import { createSnapshot, type MigrationQueryFn, type SchemaSnapshot } from '../../migration';
+import { migrateDeploy } from '../migrate-deploy';
+import { migrateDev } from '../migrate-dev';
+import { push } from '../push';
+import { migrateStatus } from '../status';
+
+const empty: SchemaSnapshot = { version: 1, tables: {}, enums: {} };
+
+function tasksV2(): SchemaSnapshot {
+  return createSnapshot([
+    d.table('tasks', {
+      id: d.uuid().primary(),
+      title: d.text(),
+      completed: d.boolean().default(false),
+      priority: d.integer().default(0),
+    }),
+  ]);
+}
+
+function tasksV1(): SchemaSnapshot {
+  return createSnapshot([
+    d.table('tasks', {
+      id: d.uuid().primary(),
+      title: d.text(),
+      completed: d.boolean().default(false),
+    }),
+  ]);
+}
+
+describe('Feature: vertz db migrate, status and deploy on SQLite', () => {
+  let dir: string;
+  let close: () => Promise<void>;
+  let queryFn: MigrationQueryFn;
+  let files: Map<string, string>;
+
+  async function open(name: string): Promise<void> {
+    const driver = await createLocalSqliteDriver(join(dir, name));
+    queryFn = sqliteMigrationQueryFn(driver);
+    close = () => driver.close();
+  }
+
+  function migrate(previous: SchemaSnapshot, current: SchemaSnapshot, name: string) {
+    return migrateDev({
+      queryFn,
+      currentSnapshot: current,
+      previousSnapshot: previous,
+      migrationName: name,
+      existingFiles: [...files.keys()].filter((f) => f.endsWith('.sql')),
+      migrationsDir: 'migrations',
+      writeFile: async (path, content) => {
+        files.set(path.slice('migrations/'.length), content);
+      },
+      readFile: async (path) =>
+        files.get(path.slice('migrations/'.length)) ?? '{"version":1,"migrations":[]}',
+      dryRun: false,
+      dialect: defaultSqliteDialect,
+    });
+  }
+
+  function migrationFiles() {
+    return [...files.entries()]
+      .filter(([name]) => name.endsWith('.sql'))
+      .map(([name, sql]) => ({ name, sql, timestamp: Number.parseInt(name, 10) }));
+  }
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'vertz-sqlite-migrations-'));
+    files = new Map();
+    await open('dev.db');
+  });
+
+  afterEach(async () => {
+    await close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  describe('Given a fresh SQLite database', () => {
+    describe('When db migrate creates the first migration', () => {
+      it('then the file uses SQLite types and the migration is recorded', async () => {
+        await migrate(empty, tasksV1(), 'init');
+
+        const sql = files.get('0001_init.sql') ?? '';
+        expect(sql).toContain('"id" TEXT NOT NULL');
+        expect(sql).toContain('"completed" INTEGER NOT NULL DEFAULT 0');
+        const { rows } = await queryFn('SELECT "name" FROM "_vertz_migrations"', []);
+        expect(rows).toEqual([{ name: '0001_init.sql' }]);
+      });
+    });
+
+    describe('When db status runs after db migrate', () => {
+      it('then nothing is pending', async () => {
+        await migrate(empty, tasksV1(), 'init');
+
+        const status = await migrateStatus({
+          queryFn,
+          migrationFiles: migrationFiles(),
+          dialect: defaultSqliteDialect,
+        });
+
+        expect(status.ok && status.data.pending).toEqual([]);
+      });
+    });
+
+    describe('When db deploy applies the migrations to another database', () => {
+      it('then it records them there', async () => {
+        await migrate(empty, tasksV1(), 'init');
+        await close();
+        await open('prod.db');
+
+        const result = await migrateDeploy({
+          queryFn,
+          migrationFiles: migrationFiles(),
+          dialect: defaultSqliteDialect,
+        });
+
+        expect(result.ok && result.data.applied).toEqual(['0001_init.sql']);
+      });
+    });
+  });
+
+  describe('Given vertz dev (or db push) already added the new column to the database', () => {
+    beforeEach(async () => {
+      await migrate(empty, tasksV1(), 'init');
+      await queryFn(`INSERT INTO "tasks" ("id", "title") VALUES ('1', 'keep me')`, []);
+      await push({
+        queryFn,
+        currentSnapshot: tasksV2(),
+        previousSnapshot: tasksV1(),
+        dialect: defaultSqliteDialect,
+      });
+    });
+
+    describe('When db migrate generates the migration for it', () => {
+      it('then the file adds the column and the migration is recorded', async () => {
+        await migrate(tasksV1(), tasksV2(), 'add-priority');
+
+        expect(files.get('0002_add-priority.sql')).toContain('ADD COLUMN "priority"');
+        const { rows } = await queryFn('SELECT "name" FROM "_vertz_migrations" ORDER BY "id"', []);
+        expect(rows).toEqual([{ name: '0001_init.sql' }, { name: '0002_add-priority.sql' }]);
+      });
+
+      it('then db status reports nothing pending', async () => {
+        await migrate(tasksV1(), tasksV2(), 'add-priority');
+
+        const status = await migrateStatus({
+          queryFn,
+          migrationFiles: migrationFiles(),
+          dialect: defaultSqliteDialect,
+        });
+
+        expect(status.ok && status.data.pending).toEqual([]);
+      });
+
+      it('then db deploy on a fresh database applies both migrations', async () => {
+        await migrate(tasksV1(), tasksV2(), 'add-priority');
+        await close();
+        await open('prod.db');
+
+        const result = await migrateDeploy({
+          queryFn,
+          migrationFiles: migrationFiles(),
+          dialect: defaultSqliteDialect,
+        });
+
+        expect(result.ok && result.data.applied).toEqual([
+          '0001_init.sql',
+          '0002_add-priority.sql',
+        ]);
+        const { rows } = await queryFn('PRAGMA table_info("tasks")', []);
+        expect(rows.map((row) => row.name)).toContain('priority');
+      });
+    });
+  });
+
+  describe('Given a migration whose SQL fails against the database', () => {
+    describe('When db migrate runs', () => {
+      it('then it rejects with the failure and writes no migration file', async () => {
+        // The previous snapshot claims tasks exists, but the database has no such table.
+        const result = migrate(tasksV1(), tasksV2(), 'add-priority');
+
+        await expect(result).rejects.toThrow(
+          /0001_add-priority\.sql was not applied.*no such table/s,
+        );
+        expect([...files.keys()]).toEqual([]);
+      });
+    });
+  });
+});

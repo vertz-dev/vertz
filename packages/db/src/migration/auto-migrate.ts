@@ -64,7 +64,7 @@ export async function autoMigrate(options: AutoMigrateOptions): Promise<void> {
   const dialectObj = defaultSqliteDialect;
 
   // Create migration runner
-  const runner = createMigrationRunner();
+  const runner = createMigrationRunner({ dialect: dialectObj });
 
   // Ensure history table exists
   await runner.createHistoryTable(db);

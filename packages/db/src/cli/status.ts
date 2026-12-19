@@ -1,5 +1,6 @@
 import type { Result } from '@vertz/errors';
 import type { Dialect } from '../dialect';
+import { defaultPostgresDialect } from '../dialect';
 import type {
   ChangeType,
   MigrationError,
@@ -8,7 +9,10 @@ import type {
   SchemaSnapshot,
 } from '../migration';
 import { computeDiff, createMigrationRunner } from '../migration';
-import { introspectPostgres, introspectSqlite } from '../migration/introspect';
+import { introspectPostgres, introspectSqlite, sqliteTypeAffinity } from '../migration/introspect';
+import type { ColumnSnapshot } from '../migration/snapshot';
+import { columnSqlType, isEnumType } from '../migration/sql-generator';
+import { camelToSnake } from '../sql/casing';
 
 export interface MigrateStatusOptions {
   queryFn: MigrationQueryFn;
@@ -125,12 +129,74 @@ function diffChangeToCodeChange(change: {
   }
 }
 
-export function detectSchemaDrift(expected: SchemaSnapshot, actual: SchemaSnapshot): DriftEntry[] {
+const POSTGRES_TYPE_ALIASES: Record<string, string> = {
+  varchar: 'character varying',
+  char: 'character',
+  decimal: 'numeric',
+  serial: 'integer',
+  bigserial: 'bigint',
+  int: 'integer',
+  int4: 'integer',
+  int8: 'bigint',
+  float: 'double precision',
+  float8: 'double precision',
+  float4: 'real',
+  bool: 'boolean',
+  json: 'jsonb',
+  timestamptz: 'timestamp with time zone',
+  timestamp: 'timestamp without time zone',
+  time: 'time without time zone',
+};
+
+/** `NUMERIC(10,2)` → `numeric`, `text[]` → `array`, then resolve aliases. */
+function normalizePostgresType(type: string): string {
+  const lower = type.toLowerCase().trim();
+  if (lower.endsWith('[]') || lower === 'array') return 'array';
+  const base = lower.replace(/\(.*\)$/, '').trim();
+  return POSTGRES_TYPE_ALIASES[base] ?? base;
+}
+
+/** Does the live column have the type the generator creates for the declared column? */
+function sameColumnType(
+  expected: ColumnSnapshot,
+  actual: ColumnSnapshot,
+  dialect: Dialect,
+  enums: Record<string, string[]>,
+): boolean {
+  if (expected.type === actual.type) return true;
+  if (dialect.name === 'sqlite') {
+    return sqliteTypeAffinity(columnSqlType(expected, dialect, enums)) === actual.type;
+  }
+  if (isEnumType(expected, enums)) {
+    return actual.udtName === camelToSnake(expected.type) || actual.type === expected.type;
+  }
+  if (actual.type === 'USER-DEFINED' && actual.udtName) {
+    return normalizePostgresType(actual.udtName) === normalizePostgresType(expected.type);
+  }
+  return (
+    normalizePostgresType(columnSqlType(expected, dialect, enums)) ===
+    normalizePostgresType(actual.type)
+  );
+}
+
+/**
+ * Compare the schema with the live database. Tables and columns are matched by their
+ * database (snake_case) names, and column types by the SQL type the migration generator
+ * creates for them in `dialect` (default: Postgres).
+ */
+export function detectSchemaDrift(
+  expected: SchemaSnapshot,
+  actual: SchemaSnapshot,
+  dialect: Dialect = defaultPostgresDialect,
+): DriftEntry[] {
   const drift: DriftEntry[] = [];
+  const expectedTables = new Map(
+    Object.entries(expected.tables).map(([name, table]) => [camelToSnake(name), { name, table }]),
+  );
 
   // Tables in DB but not in schema
   for (const tableName of Object.keys(actual.tables)) {
-    if (!(tableName in expected.tables)) {
+    if (!expectedTables.has(tableName)) {
       drift.push({
         description: `Table '${tableName}' exists in database but not in schema`,
         type: 'extra_table',
@@ -139,27 +205,28 @@ export function detectSchemaDrift(expected: SchemaSnapshot, actual: SchemaSnapsh
     }
   }
 
-  // Tables in schema but not in DB
-  for (const tableName of Object.keys(expected.tables)) {
-    if (!(tableName in actual.tables)) {
+  for (const [dbName, { name: tableName, table: expectedTable }] of expectedTables) {
+    const actualTable = actual.tables[dbName];
+    // Tables in schema but not in DB
+    if (!actualTable) {
       drift.push({
         description: `Table '${tableName}' exists in schema but not in database`,
         type: 'missing_table',
         table: tableName,
       });
+      continue;
     }
-  }
 
-  // Column-level drift for tables that exist in both
-  for (const tableName of Object.keys(expected.tables)) {
-    if (!(tableName in actual.tables)) continue;
-    const expectedTable = expected.tables[tableName];
-    const actualTable = actual.tables[tableName];
-    if (!expectedTable || !actualTable) continue;
+    const expectedColumns = new Map(
+      Object.entries(expectedTable.columns).map(([name, col]) => [
+        camelToSnake(name),
+        { name, col },
+      ]),
+    );
 
     // Columns in DB but not in schema
     for (const colName of Object.keys(actualTable.columns)) {
-      if (!(colName in expectedTable.columns)) {
+      if (!expectedColumns.has(colName)) {
         drift.push({
           description: `Column '${colName}' exists in database table '${tableName}' but not in schema`,
           type: 'extra_column',
@@ -169,26 +236,21 @@ export function detectSchemaDrift(expected: SchemaSnapshot, actual: SchemaSnapsh
       }
     }
 
-    // Columns in schema but not in DB
-    for (const colName of Object.keys(expectedTable.columns)) {
-      if (!(colName in actualTable.columns)) {
+    for (const [dbColumn, { name: colName, col: expectedCol }] of expectedColumns) {
+      const actualCol = actualTable.columns[dbColumn];
+      // Columns in schema but not in DB
+      if (!actualCol) {
         drift.push({
           description: `Column '${colName}' exists in schema table '${tableName}' but not in database`,
           type: 'missing_column',
           table: tableName,
           column: colName,
         });
+        continue;
       }
-    }
 
-    // Column type mismatches
-    for (const colName of Object.keys(expectedTable.columns)) {
-      if (!(colName in actualTable.columns)) continue;
-      const expectedCol = expectedTable.columns[colName];
-      const actualCol = actualTable.columns[colName];
-      if (!expectedCol || !actualCol) continue;
-
-      if (expectedCol.type !== actualCol.type) {
+      // Column type mismatches
+      if (!sameColumnType(expectedCol, actualCol, dialect, expected.enums)) {
         drift.push({
           description: `Column '${colName}' in table '${tableName}' has type '${actualCol.type}' in database but '${expectedCol.type}' in schema`,
           type: 'column_type_mismatch',
@@ -209,7 +271,7 @@ export function detectSchemaDrift(expected: SchemaSnapshot, actual: SchemaSnapsh
 export async function migrateStatus(
   options: MigrateStatusOptions,
 ): Promise<Result<MigrateStatusResult, MigrationError>> {
-  const runner = createMigrationRunner();
+  const runner = createMigrationRunner({ dialect: options.dialect });
   const createResult = await runner.createHistoryTable(options.queryFn);
   if (!createResult.ok) {
     return createResult;
@@ -237,7 +299,7 @@ export async function migrateStatus(
     const actualSchema = await introspect(options.queryFn);
     const expectedSchema = options.savedSnapshot ?? options.currentSnapshot;
     if (expectedSchema) {
-      drift = detectSchemaDrift(expectedSchema, actualSchema);
+      drift = detectSchemaDrift(expectedSchema, actualSchema, options.dialect);
     }
   }
 

@@ -41,6 +41,12 @@ export interface MigrationFile {
 export interface ApplyOptions {
   /** When true, return the SQL statements without executing them. */
   dryRun?: boolean;
+  /**
+   * SQL to run instead of the migration's own SQL, e.g. only the part the database still
+   * lacks (`vertz db migrate` after `vertz dev` added some of it). The history still records
+   * the migration's checksum. An empty string runs nothing and only records the migration.
+   */
+  executeSql?: string;
 }
 
 /**
@@ -157,9 +163,10 @@ export function createMigrationRunner(options?: MigrationRunnerOptions): Migrati
     ): Promise<Result<ApplyResult, MigrationError>> {
       const checksum = await computeChecksum(sql);
       const recordSql = `INSERT INTO "${HISTORY_TABLE}" ("name", "checksum") VALUES (${dialect.param(1)}, ${dialect.param(2)})`;
+      const executeSql = options?.executeSql ?? sql;
 
       // Collect all statements that would be executed
-      const statements = [sql, recordSql];
+      const statements = executeSql.trim() ? [executeSql, recordSql] : [recordSql];
 
       if (options?.dryRun) {
         return ok({
@@ -173,7 +180,7 @@ export function createMigrationRunner(options?: MigrationRunnerOptions): Migrati
 
       try {
         // Execute the migration SQL
-        await queryFn(sql, []);
+        if (executeSql.trim()) await queryFn(executeSql, []);
 
         // Record in history
         await queryFn(recordSql, [name, checksum]);
@@ -188,7 +195,7 @@ export function createMigrationRunner(options?: MigrationRunnerOptions): Migrati
       } catch (cause) {
         return err(
           createMigrationQueryError(`Failed to apply migration: ${name}`, {
-            sql,
+            sql: executeSql,
             cause,
           }),
         );

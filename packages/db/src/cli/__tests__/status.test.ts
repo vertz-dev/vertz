@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { unwrap } from '@vertz/errors';
+import { defaultPostgresDialect, defaultSqliteDialect } from '../../dialect';
 import type { MigrationQueryFn, SchemaSnapshot } from '../../migration';
 import { detectSchemaDrift, migrateStatus } from '../status';
 
@@ -313,6 +314,81 @@ describe('migrateStatus', () => {
         table: 'users',
         column: 'age',
       });
+    });
+  });
+
+  describe('drift detection against database names and types', () => {
+    it('matches camelCase tables and columns to their snake_case database names', () => {
+      const expected = makeSnapshot({ taskComments: { createdAt: { type: 'text' } } });
+      const actual = makeSnapshot({ task_comments: { created_at: { type: 'text' } } });
+
+      expect(detectSchemaDrift(expected, actual)).toEqual([]);
+    });
+
+    it('compares SQLite columns by the type the generator creates', () => {
+      const expected = makeSnapshot({
+        tasks: {
+          id: { type: 'uuid' },
+          done: { type: 'boolean' },
+          createdAt: { type: 'timestamp with time zone' },
+          meta: { type: 'jsonb' },
+        },
+      });
+      const actual = makeSnapshot({
+        tasks: {
+          id: { type: 'text' },
+          done: { type: 'integer' },
+          created_at: { type: 'text' },
+          meta: { type: 'text' },
+        },
+      });
+
+      expect(detectSchemaDrift(expected, actual, defaultSqliteDialect)).toEqual([]);
+    });
+
+    it('compares Postgres columns through type aliases and enum type names', () => {
+      const expected: SchemaSnapshot = {
+        ...makeSnapshot({
+          tasks: {
+            id: { type: 'serial' },
+            name: { type: 'varchar' },
+            price: { type: 'decimal' },
+            at: { type: 'time' },
+            tags: { type: 'text[]' },
+            status: { type: 'taskStatus' },
+          },
+        }),
+        enums: { taskStatus: ['open', 'done'] },
+      };
+      const actual = makeSnapshot({
+        tasks: {
+          id: { type: 'integer' },
+          name: { type: 'character varying' },
+          price: { type: 'numeric' },
+          at: { type: 'time without time zone' },
+          tags: { type: 'ARRAY' },
+          status: { type: 'USER-DEFINED' },
+        },
+      });
+      const liveStatus = actual.tables.tasks?.columns.status;
+      if (liveStatus) liveStatus.udtName = 'task_status';
+
+      expect(detectSchemaDrift(expected, actual, defaultPostgresDialect)).toEqual([]);
+    });
+
+    it('still reports a real type difference on SQLite', () => {
+      const expected = makeSnapshot({ tasks: { count: { type: 'integer' } } });
+      const actual = makeSnapshot({ tasks: { count: { type: 'text' } } });
+
+      expect(detectSchemaDrift(expected, actual, defaultSqliteDialect)).toEqual([
+        {
+          description:
+            "Column 'count' in table 'tasks' has type 'text' in database but 'integer' in schema",
+          type: 'column_type_mismatch',
+          table: 'tasks',
+          column: 'count',
+        },
+      ]);
     });
   });
 

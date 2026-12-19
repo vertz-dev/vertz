@@ -25,7 +25,7 @@ function escapeSqlString(value: string): string {
 /**
  * Detect if a column type is an enum type (starts with underscore prefix in snapshot or is in enums).
  */
-function isEnumType(col: ColumnSnapshot, enums?: Record<string, string[]>): boolean {
+export function isEnumType(col: ColumnSnapshot, enums?: Record<string, string[]>): boolean {
   const typeLower = col.type.toLowerCase();
   // Check if the type name matches any enum name (case-insensitive)
   if (enums) {
@@ -54,6 +54,48 @@ function getEnumValues(col: ColumnSnapshot, enums: Record<string, string[]>): st
 }
 
 /**
+ * The SQL type the generator gives a column in `dialect` (`TEXT`, `uuid`, `NUMERIC(10,2)`, ...).
+ */
+export function columnSqlType(
+  col: ColumnSnapshot,
+  dialect: Dialect,
+  enums?: Record<string, string[]>,
+): string {
+  if (isEnumType(col, enums) && dialect.name === 'sqlite') {
+    // SQLite: TEXT with a CHECK constraint (see columnDef)
+    return dialect.mapColumnType('text');
+  }
+
+  // Build ColumnTypeMeta from snapshot fields for parameterized types
+  const hasMeta =
+    col.dimensions != null || col.length != null || col.precision != null || col.scale != null;
+  const meta: ColumnTypeMeta | undefined = hasMeta
+    ? {
+        ...(col.dimensions != null && { dimensions: col.dimensions }),
+        ...(col.length != null && { length: col.length }),
+        ...(col.precision != null && { precision: col.precision }),
+        ...(col.scale != null && { scale: col.scale }),
+      }
+    : undefined;
+
+  // Use dialect's type mapping
+  // For backward compatibility:
+  // - PostgresDialect with lowercase types preserves them as-is
+  // - SQLiteDialect always applies mapping (uuid->TEXT, boolean->INTEGER, etc.)
+  // - Uppercase types are normalized and mapped via dialect
+  // - Parameterized types (vector, varchar, decimal) always go through dialect.mapColumnType()
+  if (dialect.name === 'postgres' && col.type === col.type.toLowerCase() && !hasMeta) {
+    // PostgresDialect with lowercase type (no params) - preserve as-is for backward compatibility
+    return col.type;
+  }
+  // Apply dialect mapping:
+  // - For SQLite: maps all types (UUID->TEXT, BOOLEAN->INTEGER, etc.)
+  // - For Postgres with uppercase types: normalize and map
+  // - For parameterized types: pass meta for dimensions/length/precision
+  return dialect.mapColumnType(normalizeColumnType(col.type), meta);
+}
+
+/**
  * Generate the SQL column definition string for a column.
  */
 function columnDef(
@@ -63,49 +105,14 @@ function columnDef(
   enums?: Record<string, string[]>,
 ): string {
   const snakeName = camelToSnake(name);
-  const isEnum = isEnumType(col, enums);
+  const sqlType = columnSqlType(col, dialect, enums);
 
-  // Map the column type using dialect
-  let sqlType: string;
   let checkConstraint: string | undefined;
-
-  if (isEnum && enums && dialect.name === 'sqlite') {
-    // SQLite: use TEXT with CHECK constraint for enums
-    sqlType = dialect.mapColumnType('text');
+  if (isEnumType(col, enums) && enums && dialect.name === 'sqlite') {
     const enumValues = getEnumValues(col, enums);
     if (enumValues.length > 0) {
       const escapedValues = enumValues.map((v) => `'${escapeSqlString(v)}'`).join(', ');
       checkConstraint = `CHECK("${snakeName}" IN (${escapedValues}))`;
-    }
-  } else {
-    // Build ColumnTypeMeta from snapshot fields for parameterized types
-    const hasMeta =
-      col.dimensions != null || col.length != null || col.precision != null || col.scale != null;
-    const meta: ColumnTypeMeta | undefined = hasMeta
-      ? {
-          ...(col.dimensions != null && { dimensions: col.dimensions }),
-          ...(col.length != null && { length: col.length }),
-          ...(col.precision != null && { precision: col.precision }),
-          ...(col.scale != null && { scale: col.scale }),
-        }
-      : undefined;
-
-    // Use dialect's type mapping
-    // For backward compatibility:
-    // - PostgresDialect with lowercase types preserves them as-is
-    // - SQLiteDialect always applies mapping (uuid->TEXT, boolean->INTEGER, etc.)
-    // - Uppercase types are normalized and mapped via dialect
-    // - Parameterized types (vector, varchar, decimal) always go through dialect.mapColumnType()
-    if (dialect.name === 'postgres' && col.type === col.type.toLowerCase() && !hasMeta) {
-      // PostgresDialect with lowercase type (no params) - preserve as-is for backward compatibility
-      sqlType = col.type;
-    } else {
-      // Apply dialect mapping:
-      // - For SQLite: maps all types (UUID->TEXT, BOOLEAN->INTEGER, etc.)
-      // - For Postgres with uppercase types: normalize and map
-      // - For parameterized types: pass meta for dimensions/length/precision
-      const normalizedType = normalizeColumnType(col.type);
-      sqlType = dialect.mapColumnType(normalizedType, meta);
     }
   }
 
