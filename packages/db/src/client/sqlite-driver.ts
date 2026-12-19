@@ -310,9 +310,13 @@ export async function resolveLocalSqliteDatabase(
 // Parameter binding
 // ---------------------------------------------------------------------------
 
-/** String literals, quoted identifiers and comments — never placeholders. */
-const NON_CODE_SQL = /'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|\/\*[\s\S]*?\*\//g;
-const DOLLAR_PLACEHOLDER = /\$\d+/;
+/**
+ * String literals, quoted identifiers ("x", `x`, [x]) and comments: never placeholders or
+ * statement separators.
+ */
+const NON_CODE_SQL =
+  /'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\//g;
+const DOLLAR_PLACEHOLDER = /\$(\d+)/g;
 
 /**
  * Turn positional params into better-sqlite3 arguments.
@@ -326,8 +330,16 @@ const DOLLAR_PLACEHOLDER = /\$\d+/;
  */
 function toBindArgs(sql: string, params: unknown[] | undefined): unknown[] {
   if (!params || params.length === 0) return [];
-  if (!sql.includes('$') || !DOLLAR_PLACEHOLDER.test(sql.replace(NON_CODE_SQL, ''))) {
-    return params;
+  if (!sql.includes('$')) return params;
+  let highest = 0;
+  for (const match of sql.replace(NON_CODE_SQL, '').matchAll(DOLLAR_PLACEHOLDER)) {
+    highest = Math.max(highest, Number(match[1]));
+  }
+  if (highest === 0) return params;
+  // better-sqlite3 ignores unused named values; positional binding rejects extras, so do
+  // the same here. A missing value is rejected by better-sqlite3 itself.
+  if (params.length > highest) {
+    throw new RangeError('Too many parameter values were provided');
   }
   const named: Record<number, unknown> = {};
   params.forEach((value, index) => {
@@ -339,6 +351,41 @@ function toBindArgs(sql: string, params: unknown[] | undefined): unknown[] {
 /** better-sqlite3's error when `prepare()` gets more than one statement. */
 function isMultiStatementError(error: unknown): boolean {
   return error instanceof RangeError && error.message.includes('more than one statement');
+}
+
+/**
+ * Whether `sql` holds more than one statement (a `;` followed by more SQL, outside string
+ * literals, quoted identifiers and comments). A trigger body counts as several.
+ */
+function isScript(sql: string): boolean {
+  return /;\s*[^\s;]/.test(sql.replace(NON_CODE_SQL, ' '));
+}
+
+/** A local SQLite driver, which can also run multi-statement scripts. */
+export interface LocalSqliteDriver extends SqliteDriver {
+  /** Runs a script of one or more statements (e.g. a migration file). Takes no params. */
+  exec(sql: string): Promise<void>;
+}
+
+/**
+ * The migration runner's query function over a local SQLite driver. Migration files hold
+ * several statements, which `query()` rejects (better-sqlite3 prepares one statement at a
+ * time): a param-less script runs through `exec()`, anything else through `query()`.
+ */
+export function sqliteMigrationQueryFn(
+  driver: LocalSqliteDriver,
+): (
+  sql: string,
+  params: readonly unknown[],
+) => Promise<{ rows: Record<string, unknown>[]; rowCount: number }> {
+  return async (sql, params) => {
+    if (params.length === 0 && isScript(sql)) {
+      await driver.exec(sql);
+      return { rows: [], rowCount: 0 };
+    }
+    const rows = await driver.query<Record<string, unknown>>(sql, [...params]);
+    return { rows, rowCount: rows.length };
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -355,7 +402,7 @@ function isMultiStatementError(error: unknown): boolean {
 export async function createLocalSqliteDriver(
   dbPath: string,
   tableSchema?: TableSchemaRegistry,
-): Promise<SqliteDriver> {
+): Promise<LocalSqliteDriver> {
   // Dynamic import to avoid crashing Cloudflare Workers
   // (this function is only called for local SQLite, never on Workers)
   const fs = await import('node:fs');
@@ -405,11 +452,12 @@ export async function createLocalSqliteDriver(
     try {
       stmt = db.prepare(sql);
     } catch (error) {
-      // Migration files hold several statements; better-sqlite3 prepares only
-      // one, so run them as a script. Params can't be bound to a script.
-      if (args.length === 0 && isMultiStatementError(error)) {
-        db.exec(sql);
-        return [];
+      if (isMultiStatementError(error)) {
+        throw new RangeError(
+          'query() runs one statement, but the SQL holds more than one statement. ' +
+            'Run a multi-statement script (e.g. a migration file) with exec().',
+          { cause: error },
+        );
       }
       throw error;
     }
@@ -431,6 +479,9 @@ export async function createLocalSqliteDriver(
   return {
     query,
     execute,
+    exec: async (sql: string) => {
+      db.exec(sql);
+    },
     close: async () => {
       db.close();
     },

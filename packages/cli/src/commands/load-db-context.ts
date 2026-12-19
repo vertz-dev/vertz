@@ -20,7 +20,11 @@ import {
   defaultSqliteDialect,
   parseMigrationName,
 } from '@vertz/db';
-import { createLocalSqliteDriver, NodeSnapshotStorage } from '@vertz/db/internals';
+import {
+  createLocalSqliteDriver,
+  NodeSnapshotStorage,
+  sqliteMigrationQueryFn,
+} from '@vertz/db/internals';
 import type { DbCommandContext } from './db';
 
 /** @internal — exported for test spying (avoids global vi.mock on 'jiti') */
@@ -234,11 +238,9 @@ export async function createConnection(config: DbConfig): Promise<DbConnection> 
     // so commands that never touch SQLite don't need the native module. A missing
     // install surfaces as @vertz/db's "npm install better-sqlite3" error.
     const driver = await createLocalSqliteDriver(parseSqliteUrl(config.url));
-    const queryFn: MigrationQueryFn = async (sql: string, params: readonly unknown[]) => {
-      const rows = await driver.query<Record<string, unknown>>(sql, [...params]);
-      return { rows, rowCount: rows.length };
-    };
-    return { queryFn, close: () => driver.close() };
+    // Migration files hold several statements: the migration query function runs those
+    // as a script and everything else as a single query.
+    return { queryFn: sqliteMigrationQueryFn(driver), close: () => driver.close() };
   }
 
   // Postgres — dynamic import because `postgres` is an optional peer dependency.

@@ -3,7 +3,11 @@ import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TableSchemaRegistry } from '../sqlite-driver';
-import { createLocalSqliteDriver, resolveLocalSqliteDatabase } from '../sqlite-driver';
+import {
+  createLocalSqliteDriver,
+  resolveLocalSqliteDatabase,
+  sqliteMigrationQueryFn,
+} from '../sqlite-driver';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -174,6 +178,29 @@ describe('createLocalSqliteDriver', () => {
         expect(rows).toEqual([{ literal: '$1', value: 'bound' }]);
         await driver.close();
       });
+
+      it.each([
+        { kind: 'backtick', alias: '`col$1`' },
+        { kind: 'bracket', alias: '[col$1]' },
+      ])('Then a "$1" inside a $kind-quoted identifier is not a placeholder', async ({ alias }) => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        const rows = await driver.query<Record<string, string>>(`SELECT ? AS ${alias}`, ['bound']);
+
+        expect(rows).toEqual([{ col$1: 'bound' }]);
+        await driver.close();
+      });
+    });
+
+    describe('When more params are passed than the $N placeholders use', () => {
+      it('Then rejects like positional binding does', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        await expect(driver.query('SELECT $1 AS a', ['one', 'two'])).rejects.toThrow(
+          /Too many parameter values/,
+        );
+        await driver.close();
+      });
     });
   });
 
@@ -196,17 +223,28 @@ describe('createLocalSqliteDriver', () => {
 
   describe('Given SQL with several statements and no params (a migration file)', () => {
     describe('When running it through query()', () => {
-      it('Then runs every statement and returns []', async () => {
+      it('Then rejects and points to exec(), running none of the statements', async () => {
         const driver = await createLocalSqliteDriver(':memory:');
 
-        const result = await driver.query(
-          'CREATE TABLE a (id INTEGER);\n\nCREATE TABLE b (id INTEGER);',
+        await expect(driver.query('CREATE TABLE a (id INTEGER);\n\nSELECT 1;')).rejects.toThrow(
+          /one statement.*exec\(\)/s,
         );
+        const tables = await driver.query("SELECT name FROM sqlite_master WHERE type = 'table'");
+
+        expect(tables).toEqual([]);
+        await driver.close();
+      });
+    });
+
+    describe('When running it through exec()', () => {
+      it('Then runs every statement', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        await driver.exec('CREATE TABLE a (id INTEGER);\n\nCREATE TABLE b (id INTEGER);');
         const tables = await driver.query<{ name: string }>(
           "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
         );
 
-        expect(result).toEqual([]);
         expect(tables).toEqual([{ name: 'a' }, { name: 'b' }]);
         await driver.close();
       });
@@ -307,6 +345,40 @@ describe('resolveLocalSqliteDatabase', () => {
         const db = await resolveLocalSqliteDatabase(':memory:', () => MockDatabase);
         expect(db).toBe(mockDb);
       });
+    });
+  });
+});
+
+describe('sqliteMigrationQueryFn', () => {
+  describe('Given a migration file with several statements', () => {
+    it('Then runs every statement and returns no rows', async () => {
+      const driver = await createLocalSqliteDriver(':memory:');
+      const queryFn = sqliteMigrationQueryFn(driver);
+
+      const result = await queryFn(
+        "CREATE TABLE a (id INTEGER);\n-- a; comment\nCREATE TABLE b (note TEXT DEFAULT 'x;y');",
+        [],
+      );
+      const tables = await queryFn(
+        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+        [],
+      );
+
+      expect(result).toEqual({ rows: [], rowCount: 0 });
+      expect(tables).toEqual({ rows: [{ name: 'a' }, { name: 'b' }], rowCount: 2 });
+      await driver.close();
+    });
+  });
+
+  describe('Given a single statement with params and a trailing semicolon', () => {
+    it('Then binds the params and returns the rows', async () => {
+      const driver = await createLocalSqliteDriver(':memory:');
+      const queryFn = sqliteMigrationQueryFn(driver);
+
+      const result = await queryFn('SELECT $1 AS name;', ['0001_init.sql']);
+
+      expect(result).toEqual({ rows: [{ name: '0001_init.sql' }], rowCount: 1 });
+      await driver.close();
     });
   });
 });
