@@ -204,7 +204,7 @@ describe('Content descriptor type flow', () => {
           handler: async (input) => {
             // service() infers handler input as `any` today (see the contextual-typing note in
             // service.ts). @vertz/test's expectTypeOf never checked this; drop the directive once fixed.
-            // @ts-expect-error -- input is `any`, not `string`
+            // @ts-expect-error -- input is `any`, not `string` (#3038)
             expectTypeOf(input).toEqualTypeOf<string>();
             return input.toUpperCase();
           },
@@ -247,7 +247,7 @@ describe('Content descriptor type flow', () => {
           body: bodySchema,
           response: responseSchema,
           handler: async (input) => {
-            // @ts-expect-error -- handler input is `any` here too; see the content.xml() test above.
+            // @ts-expect-error -- handler input is `any` here too (#3038)
             expectTypeOf(input).toEqualTypeOf<{ email: string }>();
             return { token: 'tok' };
           },
