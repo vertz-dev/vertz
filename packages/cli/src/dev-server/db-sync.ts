@@ -14,11 +14,10 @@
  */
 
 import { introspectPostgres, introspectSqlite, push, type SchemaSnapshot } from '@vertz/db';
+import { reconcileWithDatabase } from '@vertz/db/internals';
 import { camelToSnake } from '@vertz/db/sql';
 import type { DbSyncContext } from '../commands/load-db-context';
 import type { DevLogger } from './dev-loop';
-
-type TableSnapshot = SchemaSnapshot['tables'][string];
 
 /** A column the database has but the schema no longer declares. */
 export interface LeftoverColumn {
@@ -47,17 +46,7 @@ export interface SchemaSyncResult {
   sql: string;
 }
 
-function baselineTable(declared: TableSnapshot, liveColumns: Set<string>): TableSnapshot {
-  const columns = Object.fromEntries(
-    Object.entries(declared.columns).filter(([name]) => liveColumns.has(camelToSnake(name))),
-  );
-  return {
-    ...declared,
-    columns,
-    indexes: declared.indexes.filter((index) => index.columns.every((name) => name in columns)),
-    foreignKeys: declared.foreignKeys.filter((fk) => fk.column in columns),
-  };
-}
+const EMPTY: SchemaSnapshot = { version: 1, tables: {}, enums: {} };
 
 /**
  * Compare the declared schema with the live database. Tables and columns are matched by
@@ -69,7 +58,6 @@ export function planSchemaSync(
   live: SchemaSnapshot,
   dialectName: DbSyncContext['dialectName'],
 ): SchemaSyncPlan {
-  const tables: Record<string, TableSnapshot> = {};
   const additions: string[] = [];
   const leftovers: LeftoverColumn[] = [];
 
@@ -80,7 +68,6 @@ export function planSchemaSync(
       continue;
     }
     const liveColumns = new Set(Object.keys(liveTable.columns));
-    tables[name] = baselineTable(declared, liveColumns);
     for (const column of Object.keys(declared.columns)) {
       if (!liveColumns.has(camelToSnake(column))) additions.push(`${name}.${column}`);
     }
@@ -96,18 +83,20 @@ export function planSchemaSync(
     }
   }
 
-  // SQLite has no enum types (enums are CHECK constraints on the column), so there is
-  // nothing to create. Postgres enums the database lacks are left out so they get created.
-  const enums =
-    dialectName === 'sqlite'
-      ? current.enums
-      : Object.fromEntries(Object.entries(current.enums).filter(([name]) => name in live.enums));
+  // The declared schema reduced to what the database has: tables, columns, indexes (by
+  // name) and, on Postgres, enum types and their values. SQLite has no enum types.
+  const baseline = reconcileWithDatabase(EMPTY, current, live, dialectName);
+  if (dialectName === 'postgres') {
+    for (const [name, values] of Object.entries(current.enums)) {
+      const existing = baseline.enums[name];
+      if (!existing) continue;
+      for (const value of values) {
+        if (!existing.includes(value)) additions.push(`enum ${name} value ${value}`);
+      }
+    }
+  }
 
-  return {
-    baseline: { version: 1, tables, enums, rls: current.rls },
-    additions,
-    leftovers,
-  };
+  return { baseline: { ...baseline, rls: current.rls }, additions, leftovers };
 }
 
 /** Create the tables and columns the database lacks. */

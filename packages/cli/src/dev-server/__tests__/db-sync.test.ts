@@ -145,6 +145,26 @@ describe('Feature: vertz dev database schema sync', () => {
     });
   });
 
+  describe('Given the schema adds an index on an existing column', () => {
+    it('then the sync creates the index', async () => {
+      await syncSchema(sqliteContext(tasksSchema()));
+      const indexed = createSnapshot([
+        d.table(
+          'tasks',
+          { id: d.uuid().primary(), title: d.text() },
+          { indexes: [d.index('title')] },
+        ),
+      ]);
+
+      const result = await syncSchema(sqliteContext(indexed));
+
+      expect(result.sql).toContain('CREATE INDEX "idx_tasks_title"');
+      const { rows } = await connection.queryFn(`PRAGMA index_list("tasks")`, []);
+      expect(rows.map((row) => row.name)).toContain('idx_tasks_title');
+      expect((await syncSchema(sqliteContext(indexed))).sql).toBe('');
+    });
+  });
+
   describe('Given a table the schema does not declare', () => {
     it('then it is left alone and not reported', async () => {
       await connection.queryFn('CREATE TABLE "other_app_table" ("id" TEXT)', []);
@@ -201,6 +221,55 @@ describe('Feature: vertz dev database schema sync on Postgres', () => {
       expect(rows.map((row) => row.column_name)).toEqual(['id', 'title', 'notes']);
     });
   });
+
+  describe('Given a table with a camelCase Postgres enum column', () => {
+    const context = (currentSnapshot: SchemaSnapshot): DbSyncContext => ({
+      dialectName: 'postgres',
+      dialect: defaultPostgresDialect,
+      currentSnapshot,
+      queryFn,
+      close: async () => {},
+    });
+    const withStatus = (values: string[]) =>
+      createSnapshot([
+        d.table('tasks', {
+          id: d.uuid().primary(),
+          status: d.enum('taskStatus', values).default('open'),
+        }),
+      ]);
+
+    it('then the first sync creates the type and the table', async () => {
+      const result = await syncSchema(context(withStatus(['open', 'done'])));
+
+      expect(result.additions).toEqual(['table tasks']);
+      const { rows } = await queryFn(
+        `SELECT udt_name FROM information_schema.columns WHERE table_name = 'tasks' AND column_name = 'status'`,
+        [],
+      );
+      expect(rows).toEqual([{ udt_name: 'task_status' }]);
+    });
+
+    it('then the next sync runs no SQL', async () => {
+      await syncSchema(context(withStatus(['open', 'done'])));
+
+      const result = await syncSchema(context(withStatus(['open', 'done'])));
+
+      expect(result.sql).toBe('');
+    });
+
+    it('then a value added to the enum is added to the type', async () => {
+      await syncSchema(context(withStatus(['open', 'done'])));
+
+      const result = await syncSchema(context(withStatus(['open', 'done', 'archived'])));
+
+      expect(result.additions).toEqual(['enum taskStatus value archived']);
+      const { rows } = await queryFn(
+        `SELECT unnest(enum_range(NULL::task_status))::text AS value`,
+        [],
+      );
+      expect(rows.map((row) => row.value)).toEqual(['open', 'done', 'archived']);
+    });
+  });
 });
 
 describe('planSchemaSync', () => {
@@ -236,7 +305,7 @@ describe('planSchemaSync', () => {
   });
 
   describe('Given indexes and foreign keys on existing and new columns', () => {
-    it('then the baseline keeps only those whose columns the database has', () => {
+    it('then the baseline keeps the indexes the database has and the foreign keys of its columns', () => {
       const column = { type: 'text', nullable: true, primary: false, unique: false };
       const current: SchemaSnapshot = {
         version: 1,
@@ -258,7 +327,7 @@ describe('planSchemaSync', () => {
         tables: {
           comments: {
             columns: { id: column, task_id: column },
-            indexes: [],
+            indexes: [{ columns: ['task_id'], name: 'idx_comments_task_id' }],
             foreignKeys: [],
             _metadata: {},
           },
@@ -269,6 +338,7 @@ describe('planSchemaSync', () => {
       const { baseline, additions } = planSchemaSync(current, live, 'sqlite');
 
       expect(additions).toEqual(['comments.authorId']);
+      // The index on authorId is missing from the database, so the sync creates it.
       expect(baseline.tables.comments?.indexes).toEqual([{ columns: ['taskId'] }]);
       expect(baseline.tables.comments?.foreignKeys).toEqual([
         { column: 'taskId', targetTable: 'tasks', targetColumn: 'id' },
@@ -288,7 +358,8 @@ describe('planSchemaSync', () => {
       expect(planSchemaSync(current, live, 'postgres').baseline.enums).toEqual({
         status: ['open', 'done'],
       });
-      expect(planSchemaSync(current, live, 'sqlite').baseline.enums).toEqual(current.enums);
+      // SQLite has no enum types: the generator emits nothing for them either way.
+      expect(planSchemaSync(current, live, 'sqlite').baseline.enums).toEqual({});
     });
   });
 });
