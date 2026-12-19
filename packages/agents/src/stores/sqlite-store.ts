@@ -1,6 +1,7 @@
 import type BetterSqlite3 from 'better-sqlite3';
 import type { Message } from '../loop/react-loop';
 import type { AgentSession, AgentStore, ListSessionsFilter } from './types';
+import { SqliteDriverUnavailableError } from './errors';
 
 // ---------------------------------------------------------------------------
 // Schema
@@ -100,13 +101,24 @@ function rowToMessage(row: MessageRow): Message {
   };
 }
 
+function nodeRequire(id: string): unknown {
+  const { createRequire } = process.getBuiltinModule('node:module');
+  return createRequire(import.meta.url)(id);
+}
+
 /**
  * Load better-sqlite3 (an optional peer dependency) on demand. A static import would make
  * bundlers resolve it for every `@vertz/agents` consumer, including Cloudflare Workers.
+ * @internal — `requireFn` is replaceable for tests.
  */
-function loadBetterSqlite3(): typeof BetterSqlite3 {
-  const { createRequire } = process.getBuiltinModule('node:module');
-  return createRequire(import.meta.url)('better-sqlite3') as typeof BetterSqlite3;
+export function loadBetterSqlite3(
+  requireFn: (id: string) => unknown = nodeRequire,
+): typeof BetterSqlite3 {
+  try {
+    return requireFn('better-sqlite3') as typeof BetterSqlite3;
+  } catch (error) {
+    throw new SqliteDriverUnavailableError(error);
+  }
 }
 
 /**
