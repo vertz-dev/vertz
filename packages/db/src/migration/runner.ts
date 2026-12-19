@@ -7,7 +7,13 @@ import {
 } from '@vertz/errors';
 import type { Dialect } from '../dialect';
 import { defaultPostgresDialect } from '../dialect';
+import { DbError } from '../errors/db-error';
 import { sha256Hex } from '../util/hash';
+
+/** A SQLite migration left rows that reference a missing parent row; it was rolled back. */
+export class MigrationForeignKeyError extends DbError {
+  readonly code = 'MIGRATION_FOREIGN_KEY_CHECK_FAILED';
+}
 
 /**
  * The query function type expected by the migration runner.
@@ -228,7 +234,7 @@ async function assertNoForeignKeyViolations(queryFn: MigrationQueryFn): Promise<
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   const details = [...counts].map(([key, count]) => `${count} row(s) in ${key}`).join(', ');
-  throw new Error(
+  throw new MigrationForeignKeyError(
     `foreign key check failed: ${details} without a matching parent row. ` +
       'The migration was rolled back.',
   );
