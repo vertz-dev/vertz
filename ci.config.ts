@@ -72,6 +72,7 @@ export default pipe({
           'package.json',
           'tsconfig.json',
           'bunfig.toml',
+          'vitest.config.ts',
         ],
         outputs: [],
       },
