@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { FetchError } from '@vertz/errors';
 import { FetchClient } from './client';
 
@@ -19,7 +19,7 @@ describe('FetchClient.requestStream (SSE)', () => {
     const sseBody = 'data: {"id":1,"message":"hello"}\n\ndata: {"id":2,"message":"world"}\n\n';
     const stream = createStream([sseBody]);
 
-    const mockFetch = mock().mockResolvedValue(
+    const mockFetch = vi.fn().mockResolvedValue(
       new Response(stream, {
         status: 200,
         headers: { 'Content-Type': 'text/event-stream' },
@@ -49,7 +49,7 @@ describe('FetchClient.requestStream (SSE)', () => {
   it('handles SSE events split across chunks', async () => {
     const stream = createStream(['data: {"id":1}\n', '\ndata: {"id":2}\n\n']);
 
-    const mockFetch = mock().mockResolvedValue(new Response(stream, { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(stream, { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -71,7 +71,7 @@ describe('FetchClient.requestStream (SSE)', () => {
   it('ignores non-data SSE fields (event, id, retry)', async () => {
     const sseBody = 'event: update\nid: 42\nretry: 3000\ndata: {"type":"update"}\n\n';
     const stream = createStream([sseBody]);
-    const mockFetch = mock().mockResolvedValue(new Response(stream, { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(stream, { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -91,7 +91,7 @@ describe('FetchClient.requestStream (SSE)', () => {
   });
 
   it('throws on non-OK response', async () => {
-    const mockFetch = mock(() =>
+    const mockFetch = vi.fn(() =>
       Promise.resolve(new Response('Unauthorized', { status: 401, statusText: 'Unauthorized' })),
     );
 
@@ -120,7 +120,7 @@ describe('FetchClient.requestStream (SSE)', () => {
 
   it('sets Accept header for SSE', async () => {
     const stream = createStream([]);
-    const mockFetch = mock().mockResolvedValue(new Response(stream, { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(stream, { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -144,7 +144,7 @@ describe('FetchClient.requestStream (NDJSON)', () => {
   it('yields parsed NDJSON lines', async () => {
     const ndjsonBody = '{"id":1,"name":"alice"}\n{"id":2,"name":"bob"}\n';
     const stream = createStream([ndjsonBody]);
-    const mockFetch = mock().mockResolvedValue(new Response(stream, { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(stream, { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -168,7 +168,7 @@ describe('FetchClient.requestStream (NDJSON)', () => {
 
   it('handles NDJSON split across chunks', async () => {
     const stream = createStream(['{"id":1}\n{"id', '":2}\n']);
-    const mockFetch = mock().mockResolvedValue(new Response(stream, { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(stream, { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -190,7 +190,7 @@ describe('FetchClient.requestStream (NDJSON)', () => {
   it('skips blank lines in NDJSON', async () => {
     const ndjsonBody = '{"id":1}\n\n{"id":2}\n';
     const stream = createStream([ndjsonBody]);
-    const mockFetch = mock().mockResolvedValue(new Response(stream, { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(stream, { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -211,7 +211,7 @@ describe('FetchClient.requestStream (NDJSON)', () => {
 
   it('sets Accept header for NDJSON', async () => {
     const stream = createStream([]);
-    const mockFetch = mock().mockResolvedValue(new Response(stream, { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(stream, { status: 200 }));
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',
@@ -234,11 +234,11 @@ describe('FetchClient.requestStream (NDJSON)', () => {
 describe('FetchClient.requestStream hooks', () => {
   it('calls onStreamStart, onStreamChunk, and onStreamEnd hooks', async () => {
     const stream = createStream(['data: {"id":1}\n\ndata: {"id":2}\n\n']);
-    const mockFetch = mock().mockResolvedValue(new Response(stream, { status: 200 }));
+    const mockFetch = vi.fn().mockResolvedValue(new Response(stream, { status: 200 }));
 
-    const onStreamStart = mock();
-    const onStreamChunk = mock();
-    const onStreamEnd = mock();
+    const onStreamStart = vi.fn();
+    const onStreamChunk = vi.fn();
+    const onStreamEnd = vi.fn();
 
     const client = new FetchClient({
       baseURL: 'http://localhost:3000',

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { queryKey } from './query-key';
 
 describe('queryKey', () => {
