@@ -15,7 +15,7 @@
     "lint:fix": "oxlint --fix packages/",
     "postinstall": "if [ \"$(git rev-parse --git-dir 2>/dev/null)\" = \"$(git rev-parse --git-common-dir 2>/dev/null)\" ]; then lefthook install || true; fi",
     "test:tree-shaking": "turbo run build --filter='@vertz/schema' --filter='@vertz/server' --filter='@vertz/db' --filter='@vertz/core' --filter='@vertz/fetch' && vitest run --config scripts/vitest.config.ts tests/tree-shaking",
-    "test:repo": "vitest run --config scripts/vitest.config.ts scripts/__tests__",
+    "test:repo": "vitest run --config scripts/vitest.config.ts scripts/__tests__ oxlint-plugins/__tests__",
     "test:codemods": "node --test 'scripts/codemods/__tests__/*.test.mjs'"
   },
   "devDependencies": {
