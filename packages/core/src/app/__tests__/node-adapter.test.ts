@@ -1,13 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Server } from 'node:http';
 import { connect } from 'node:net';
 import type { ServerHandle } from '../../types/server-adapter';
+import { parseBody } from '../../server/request-utils';
 import { createNodeAdapter } from '../node-adapter';
+
+// Captures each node:http server the adapter creates, to emit server-level events.
+const servers = vi.hoisted(() => [] as Server[]);
+vi.mock('node:http', async (importOriginal) => {
+  const http = await importOriginal<typeof import('node:http')>();
+  const createServer = (...args: Parameters<typeof http.createServer>) => {
+    const server = http.createServer(...args);
+    servers.push(server);
+    return server;
+  };
+  return { ...http, createServer };
+});
 
 const handles: ServerHandle[] = [];
 
 afterEach(async () => {
   for (const handle of handles) await handle.close();
   handles.length = 0;
+  servers.length = 0;
 });
 
 async function listen(handler: (request: Request) => Promise<Response>): Promise<ServerHandle> {
@@ -47,6 +62,53 @@ function rawRequest(port: number, payload: string, host = '127.0.0.1'): Promise<
     }),
     'raw request',
   );
+}
+
+/**
+ * Writes `payload` on one keep-alive connection and collects the raw responses until `done`
+ * returns true or the server closes the connection. Write errors (the server may close while
+ * the client is still uploading) end the exchange with whatever was received.
+ */
+function rawExchange(
+  port: number,
+  payload: Buffer,
+  done: (data: string) => boolean,
+): Promise<{ data: string; closed: boolean }> {
+  return withTimeout(
+    new Promise((resolve) => {
+      const socket = connect(port, '127.0.0.1', () => socket.write(payload));
+      let data = '';
+      let settled = false;
+      const finish = (closed: boolean) => {
+        if (settled) return;
+        settled = true;
+        socket.destroy();
+        resolve({ data, closed });
+      };
+      socket.setEncoding('utf8');
+      socket.on('data', (chunk: string) => {
+        data += chunk;
+        if (done(data)) finish(false);
+      });
+      socket.on('end', () => finish(true));
+      socket.on('close', () => finish(true));
+      socket.on('error', () => finish(true));
+    }),
+    'raw exchange',
+  );
+}
+
+function post(path: string, size: number): Buffer {
+  const head =
+    `POST ${path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n` +
+    `Content-Length: ${size}\r\n\r\n`;
+  return Buffer.concat([Buffer.from(head), Buffer.alloc(size, 120)]);
+}
+
+const pipelinedGet = Buffer.from('GET /second HTTP/1.1\r\nHost: localhost\r\n\r\n');
+
+function countResponses(data: string): number {
+  return data.split('HTTP/1.1 ').length - 1;
 }
 
 describe('Feature: app.listen() on Node', () => {
@@ -263,6 +325,239 @@ describe('Feature: app.listen() on Node', () => {
       } finally {
         errorSpy.mockRestore();
       }
+    });
+  });
+
+  describe('Given a response stream that fails before its first chunk', () => {
+    it('then the 500 carries none of the failed response headers', async () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const handle = await listen(async () => {
+        const body = new ReadableStream<Uint8Array>({
+          pull() {
+            throw new TypeError('stream broke');
+          },
+        });
+        return new Response(body, {
+          headers: { 'content-length': '1000', 'set-cookie': 'session=secret', 'x-app': '1' },
+        });
+      });
+
+      try {
+        const raw = await rawRequest(
+          handle.port,
+          'GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n',
+        );
+        const [head = '', body] = raw.split('\r\n\r\n');
+
+        expect(head.startsWith('HTTP/1.1 500')).toBe(true);
+        expect(head.toLowerCase()).not.toContain('set-cookie');
+        expect(head.toLowerCase()).not.toContain('x-app');
+        expect(head.toLowerCase()).not.toContain('content-length: 1000');
+        expect(body).toBe('Internal Server Error');
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+  });
+
+  describe('Given a handler that responds without reading a 600 KB body', () => {
+    it('then a request pipelined after it on the same connection is served', async () => {
+      const handle = await listen(async (request) => new Response(new URL(request.url).pathname));
+
+      const { data } = await rawExchange(
+        handle.port,
+        Buffer.concat([post('/first', 600 * 1024), pipelinedGet]),
+        (received) => received.includes('/second'),
+      );
+
+      expect(countResponses(data)).toBe(2);
+      expect(data).toContain('/second');
+    });
+
+    it('then twelve such requests on one connection are all served without leaking listeners', async () => {
+      const warnings: Error[] = [];
+      const onWarning = (warning: Error) => warnings.push(warning);
+      process.on('warning', onWarning);
+      const handle = await listen(async (request) => new Response(new URL(request.url).pathname));
+
+      try {
+        const requests = Array.from({ length: 12 }, (_, i) => post(`/r${i}`, 600 * 1024));
+        const { data } = await rawExchange(
+          handle.port,
+          Buffer.concat([...requests, pipelinedGet]),
+          (received) => received.includes('/second'),
+        );
+
+        expect(countResponses(data)).toBe(13);
+        expect(warnings.map((w) => w.name)).not.toContain('MaxListenersExceededWarning');
+      } finally {
+        process.off('warning', onWarning);
+      }
+    });
+  });
+
+  describe('Given parseBody rejecting a body above the 10 MB limit without reading it', () => {
+    it('then the 400 closes the connection instead of leaving it stalled', async () => {
+      const handle = await listen(async (request) => {
+        try {
+          await parseBody(request);
+          return new Response('parsed');
+        } catch {
+          return new Response('too large', { status: 400 });
+        }
+      });
+
+      const { data, closed } = await rawExchange(
+        handle.port,
+        Buffer.concat([post('/upload', 11 * 1024 * 1024), pipelinedGet]),
+        (received) => received.includes('/second'),
+      );
+
+      expect(data.startsWith('HTTP/1.1 400')).toBe(true);
+      expect(data.toLowerCase()).toContain('connection: close');
+      expect(closed).toBe(true);
+    });
+
+    it('then a client that stops uploading but keeps the connection open is cut after a grace period', async () => {
+      const handle = await listen(async () => new Response('too large', { status: 413 }));
+      const head = 'POST /upload HTTP/1.1\r\nHost: localhost\r\nContent-Length: 11534336\r\n\r\n';
+
+      const { data, closed } = await rawExchange(
+        handle.port,
+        Buffer.concat([Buffer.from(head), Buffer.alloc(64 * 1024, 120)]),
+        () => false,
+      );
+
+      expect(data.startsWith('HTTP/1.1 413')).toBe(true);
+      expect(closed).toBe(true);
+    });
+  });
+
+  describe('Given a DELETE request without a body', () => {
+    it('then request.body is null', async () => {
+      const handle = await listen(async (request) => new Response(String(request.body)));
+
+      const raw = await rawRequest(handle.port, 'DELETE /item HTTP/1.0\r\nHost: localhost\r\n\r\n');
+
+      expect(raw.split('\r\n\r\n')[1]).toBe('null');
+    });
+  });
+
+  describe('Given a client that disconnects before the handler responds', () => {
+    it('then request.signal aborts', async () => {
+      let markAborted = () => {};
+      const aborted = new Promise<void>((resolve) => {
+        markAborted = resolve;
+      });
+      let markReceived = () => {};
+      const received = new Promise<void>((resolve) => {
+        markReceived = resolve;
+      });
+      const handle = await listen(async (request) => {
+        request.signal.addEventListener('abort', () => markAborted());
+        markReceived();
+        await aborted;
+        return new Response('too late');
+      });
+
+      const socket = connect(handle.port, '127.0.0.1', () => {
+        socket.write('GET /slow HTTP/1.1\r\nHost: localhost\r\n\r\n');
+      });
+      socket.on('error', () => {});
+      await withTimeout(received, 'request received');
+      socket.destroy();
+
+      await withTimeout(aborted, 'request.signal abort');
+    });
+  });
+
+  describe('Given a server-level error after listen()', () => {
+    it('then it is logged and the server keeps serving', async () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const handle = await listen(async () => new Response('still up'));
+      const server = servers.at(-1) as Server;
+
+      try {
+        expect(() => server.emit('error', new Error('late failure'))).not.toThrow();
+        expect(errorSpy).toHaveBeenCalled();
+        const res = await withTimeout(fetch(`http://127.0.0.1:${handle.port}/`), 'fetch');
+        expect(await res.text()).toBe('still up');
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+  });
+
+  describe('Given close() while a response is still streaming', () => {
+    it('then new connections are refused and the in-flight response finishes', async () => {
+      const encoder = new TextEncoder();
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const handle = await createNodeAdapter().listen(
+        0,
+        async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              async start(controller) {
+                controller.enqueue(encoder.encode('first'));
+                await released;
+                controller.enqueue(encoder.encode('-second'));
+                controller.close();
+              },
+            }),
+          ),
+        { hostname: '127.0.0.1' },
+      );
+      const res = await withTimeout(fetch(`http://127.0.0.1:${handle.port}/`), 'fetch');
+      const reader = res.body!.getReader();
+      await withTimeout(reader.read(), 'first chunk');
+
+      const closing = handle.close();
+      await expect(
+        withTimeout(fetch(`http://127.0.0.1:${handle.port}/`), 'fetch while closing'),
+      ).rejects.toThrow();
+      release();
+
+      let rest = '';
+      for (;;) {
+        const { done, value } = await withTimeout(reader.read(), 'remaining chunks');
+        if (done) break;
+        rest += new TextDecoder().decode(value);
+      }
+      expect(rest).toBe('-second');
+      await withTimeout(closing, 'close');
+    });
+
+    it('then connections still open after the close timeout are cut', async () => {
+      const handle = await createNodeAdapter({ closeTimeout: 50 }).listen(
+        0,
+        async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode('first'));
+              },
+            }),
+          ),
+        { hostname: '127.0.0.1' },
+      );
+      const res = await withTimeout(fetch(`http://127.0.0.1:${handle.port}/`), 'fetch');
+      const reader = res.body!.getReader();
+      await withTimeout(reader.read(), 'first chunk');
+
+      await withTimeout(handle.close(), 'close', 2000);
+
+      await expect(withTimeout(reader.read(), 'read after forced close')).rejects.toThrow();
+    });
+
+    it('then calling close() twice resolves both calls', async () => {
+      const handle = await createNodeAdapter().listen(0, async () => new Response('ok'), {
+        hostname: '127.0.0.1',
+      });
+
+      await withTimeout(Promise.all([handle.close(), handle.close()]), 'double close');
     });
   });
 
