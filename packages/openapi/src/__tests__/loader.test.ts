@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it } from '@vertz/test';
+import { afterEach, describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { loadSpec } from '../loader';
 
-const tmpDir = join(import.meta.dir, '__tmp_loader_test__');
+const tmpDir = join(import.meta.dirname, '__tmp_loader_test__');
 
 afterEach(() => {
   rmSync(tmpDir, { recursive: true, force: true });
