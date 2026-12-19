@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { coerceFormDataToSchema, coerceLeaf, isVertzSchema, s } from '..';
 
 describe('Feature: coerceLeaf — Boolean inner schema', () => {

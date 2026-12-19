@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from '@vertz/test';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { SchemaRegistry } from '../registry';
 import type { SchemaAny } from '../schema';
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { ParseError } from '../../core/errors';
 import { s } from '../../index';
 import { NumberSchema } from '../number';

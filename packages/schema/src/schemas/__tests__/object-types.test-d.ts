@@ -1,4 +1,4 @@
-import { describe, it } from '@vertz/test';
+import { describe, it } from 'vitest';
 import type { Equal, Expect, Extends, Unwrap } from '../../__tests__/_type-helpers';
 import { s } from '../../index';
 
