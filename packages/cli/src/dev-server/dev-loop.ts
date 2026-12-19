@@ -51,8 +51,9 @@ export interface DevServerDeps {
   spawn(port: number): ServerProcess;
   /**
    * Brings the database schema up to date. Runs after each successful build, before the
-   * old server stops and the new one starts, so the app never sees a half-synced schema
-   * and its own migrations (`autoApply`) find nothing left to do.
+   * old server stops, so the new server starts on the synced schema and its own migrations
+   * (`autoApply`) find nothing left to do. The old server still serves while the sync runs;
+   * the sync only adds tables, columns, indexes and enum values.
    */
   syncDatabase?(): Promise<void>;
 }
