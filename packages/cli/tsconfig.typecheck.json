@@ -2,8 +2,6 @@
   "compilerOptions": {
     "exactOptionalPropertyTypes": false,
     "isolatedDeclarations": true,
-    "jsx": "react-jsx",
-    "jsxImportSource": "react",
     "noEmit": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": false,
@@ -12,14 +10,7 @@
     "skipLibCheck": true,
     "types": ["bun-types"]
   },
-  "exclude": [
-    "node_modules",
-    "dist",
-    "**/*.test.ts",
-    "**/*.test-d.ts",
-    "**/*.test.tsx",
-    "**/*.local.ts"
-  ],
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.test-d.ts", "**/*.local.ts"],
   "extends": "../../tsconfig.json",
   "include": ["src"]
 }

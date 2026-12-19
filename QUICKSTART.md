@@ -1,55 +1,42 @@
-# Vertz Quickstart — 5 Minutes to Your First App
+# Vertz Quickstart — 5 Minutes to Your First API
 
-Get a working Vertz full-stack app running in under 5 minutes. Copy-paste friendly.
+Get a working Vertz API running in under 5 minutes. Copy-paste friendly.
 
 ## Prerequisites
 
-- [vtz](https://vertz.dev) installed
+- Node.js 22+ (to scaffold and install)
 - That's it!
 
 ## Step 1: Create Your App
 
 ```bash
-vtzx @vertz/create-vertz-app@latest my-app
+npx @vertz/create-vertz-app@latest my-app
 cd my-app
 ```
 
 This creates a new Vertz project with:
-- A full-stack app (API + UI)
+- An API server (`src/server.ts`)
 - SQLite database with auto-migrations
-- A tasks CRUD entity
-- Themed UI with `@vertz/theme-shadcn`
+- A tasks CRUD entity with access rules
+- A typed SDK generated from your entities
 - TypeScript configured
 
 ## Step 2: Install Dependencies
 
 ```bash
-vtz install
+npm install
 ```
 
-## Step 3: Generate Types
+## Step 3: Start the Dev Server
 
 ```bash
-vtz run codegen
+npm run dev
 ```
 
-This generates the typed client at `.vertz/generated/` — used by the UI to call the API with full type safety.
+The API is served at `http://localhost:3000/api`. The dev server runs codegen and migrations
+automatically when files change.
 
-## Step 4: Start the Dev Server
-
-```bash
-vtz run dev
-```
-
-You should see:
-
-```
-Server running at http://localhost:3000/api
-```
-
-Open [http://localhost:3000](http://localhost:3000) in your browser to see the task list UI.
-
-## Step 5: Test the API
+## Step 4: Test the API
 
 Open another terminal and try:
 
@@ -68,49 +55,31 @@ curl http://localhost:3000/api/tasks
 
 ## What You Got
 
-Your app includes:
-
 ```
 my-app/
 ├── src/
-│   ├── api/
-│   │   ├── server.ts              # createServer with entities + db
-│   │   ├── schema.ts              # Database schema (tasks table)
-│   │   ├── db.ts                  # SQLite adapter
-│   │   └── entities/
-│   │       └── tasks.entity.ts    # Tasks entity with CRUD access
-│   ├── pages/
-│   │   └── home.tsx               # Task list UI page
-│   ├── styles/
-│   │   └── theme.ts               # Theme configuration
-│   ├── app.tsx                    # App shell (SSR + theme)
-│   ├── client.ts                  # Typed API client
-│   └── entry-client.ts            # Client-side mount
+│   ├── server.ts                  # Default-exports createServer({ entities, db })
+│   ├── main.ts                    # Custom host: imports the app and calls listen()
+│   ├── schema.ts                  # Tables (d.table()) and models (d.model())
+│   ├── db.ts                      # Database client (SQLite, auto-migrations)
+│   ├── env.ts                     # Validated environment variables (createEnv())
+│   └── entities/
+│       └── tasks.entity.ts        # Tasks entity with CRUD access rules
 ├── vertz.config.ts
 ├── package.json
 └── tsconfig.json
 ```
 
-## Step 6: Add a New Entity
+The typed SDK is generated into `.vertz/generated/` (`npm run codegen` regenerates it).
 
-Create a new entity by adding a table to the schema. Open `src/api/schema.ts` and add:
+## Step 5: Add a New Entity
+
+Add a table to the schema. Open `src/schema.ts` and add:
 
 ```typescript
-import { d } from '@vertz/db';
-
-export const tasksTable = d.table('tasks', {
-  id: d.uuid().primary({ generate: 'uuid' }),
-  title: d.text(),
-  completed: d.boolean().default(false),
-  createdAt: d.timestamp().default('now').readOnly(),
-  updatedAt: d.timestamp().autoUpdate().readOnly(),
-});
-
-export const tasksModel = d.model(tasksTable);
-
 // Add a new table ↓
 export const notesTable = d.table('notes', {
-  id: d.uuid().primary({ generate: 'uuid' }),
+  id: d.uuid().primary(),
   content: d.text(),
   createdAt: d.timestamp().default('now').readOnly(),
 });
@@ -118,48 +87,48 @@ export const notesTable = d.table('notes', {
 export const notesModel = d.model(notesTable);
 ```
 
-Create the entity at `src/api/entities/notes.entity.ts`:
+Add the model to `src/db.ts`:
 
 ```typescript
-import { entity } from '@vertz/server';
+export const db = createDb({
+  models: { tasks: tasksModel, notes: notesModel },
+  // ...
+});
+```
+
+Create the entity at `src/entities/notes.entity.ts`:
+
+```typescript
+import { entity, rules } from 'vertz/server';
 import { notesModel } from '../schema';
 
 export const notes = entity('notes', {
   model: notesModel,
   access: {
-    list: () => true,
-    get: () => true,
-    create: () => true,
-    update: () => true,
-    delete: () => true,
+    list: rules.public,
+    get: rules.public,
+    create: rules.public,
+    update: rules.public,
+    delete: rules.public,
   },
 });
 ```
 
-Register it in `src/api/server.ts`:
+Register it in `src/server.ts`:
 
 ```typescript
-import { createServer } from '@vertz/server';
+import { createServer } from 'vertz/server';
 import { db } from './db';
+import { notes } from './entities/notes.entity'; // ← Add this
 import { tasks } from './entities/tasks.entity';
-import { notes } from './entities/notes.entity';  // ← Add this
 
-const app = createServer({
-  entities: [tasks, notes],  // ← Add notes here
+export default createServer({
+  entities: [tasks, notes], // ← Add notes here
   db,
 });
-
-export default app;
 ```
 
-Re-run codegen to update the typed client, then restart the dev server:
-
-```bash
-vtz run codegen
-vtz run dev
-```
-
-Test it:
+The dev server picks up the change, migrates the database and regenerates the SDK. Test it:
 
 ```bash
 curl -X POST http://localhost:3000/api/notes \
@@ -172,10 +141,9 @@ curl http://localhost:3000/api/notes
 ## Next Steps
 
 You now have:
-- A working full-stack app
-- Type-safe API with auto-generated client
+- A type-safe API with an auto-generated SDK and OpenAPI spec
 - SQLite database with auto-migrations
-- Themed UI with reactive components
+- Declarative access rules on every entity
 
 **Learn more:**
 

@@ -12,7 +12,6 @@ import {
   type StringSchema,
   s,
 } from '@vertz/schema';
-import type { AccessSet } from './access-set';
 
 // ============================================================================
 // Session Types
@@ -627,18 +626,6 @@ export interface AuthInstance {
   initialize: () => Promise<void>;
   /** Dispose stores and cleanup intervals */
   dispose: () => void;
-  /**
-   * JWT-only session resolver for SSR injection.
-   * Reads the session cookie, verifies JWT (no DB lookup), and returns
-   * minimal session data + optional access set for client hydration.
-   */
-  resolveSessionForSSR: (request: Request) => Promise<{
-    session: {
-      user: { id: string; email: string; role: string; [key: string]: unknown };
-      expiresAt: number;
-    };
-    accessSet?: AccessSet | null;
-  } | null>;
 }
 
 // ============================================================================

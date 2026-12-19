@@ -667,19 +667,15 @@ mod tests {
 
     // ─── extract_woff2_metrics (integration) ─────────────────────
 
-    /// Path to test font fixtures (packages/landing/public/fonts/).
+    /// Path to test font fixtures (native/vtz/tests/fixtures/font-app/public/fonts/).
     fn fixtures_dir() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packages/landing/public/fonts")
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/font-app/public/fonts")
     }
 
     #[test]
     fn extract_dm_sans_metrics_match_typescript() {
         let path = fixtures_dir().join("dm-sans-latin.woff2");
-        assert!(
-            path.exists(),
-            "Font fixture not found at {:?} — run from repo root",
-            path
-        );
+        assert!(path.exists(), "Font fixture not found at {:?}", path);
         let metrics = extract_woff2_metrics(&path).unwrap();
         let overrides = compute_fallback_overrides(&metrics, "Arial");
 
@@ -693,11 +689,7 @@ mod tests {
     #[test]
     fn extract_dm_serif_metrics_match_typescript() {
         let path = fixtures_dir().join("dm-serif-display-latin.woff2");
-        assert!(
-            path.exists(),
-            "Font fixture not found at {:?} — run from repo root",
-            path
-        );
+        assert!(path.exists(), "Font fixture not found at {:?}", path);
         let metrics = extract_woff2_metrics(&path).unwrap();
         let overrides = compute_fallback_overrides(&metrics, "Times New Roman");
 
@@ -711,11 +703,7 @@ mod tests {
     #[test]
     fn extract_jetbrains_mono_metrics_match_typescript() {
         let path = fixtures_dir().join("jetbrains-mono-latin.woff2");
-        assert!(
-            path.exists(),
-            "Font fixture not found at {:?} — run from repo root",
-            path
-        );
+        assert!(path.exists(), "Font fixture not found at {:?}", path);
         let metrics = extract_woff2_metrics(&path).unwrap();
         let overrides = compute_fallback_overrides(&metrics, "Courier New");
 
@@ -856,11 +844,12 @@ mod tests {
     #[test]
     fn extract_all_with_real_fonts() {
         let fixtures = fixtures_dir();
-        if !fixtures.exists() {
-            eprintln!("Skipping: fixtures dir not found");
-            return;
-        }
-        let root = fixtures.parent().unwrap().parent().unwrap(); // packages/landing
+        assert!(
+            fixtures.exists(),
+            "Font fixtures dir not found at {:?}",
+            fixtures
+        );
+        let root = fixtures.parent().unwrap().parent().unwrap(); // tests/fixtures/font-app
 
         let descriptors = vec![
             FontDescriptorInfo {
@@ -896,10 +885,11 @@ mod tests {
     #[test]
     fn extract_all_with_explicit_fallback_override() {
         let fixtures = fixtures_dir();
-        if !fixtures.exists() {
-            eprintln!("Skipping: fixtures dir not found");
-            return;
-        }
+        assert!(
+            fixtures.exists(),
+            "Font fixtures dir not found at {:?}",
+            fixtures
+        );
         let root = fixtures.parent().unwrap().parent().unwrap();
 
         let descriptors = vec![FontDescriptorInfo {

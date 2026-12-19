@@ -9,14 +9,13 @@ Vertz is a full-stack TypeScript framework. It includes:
 
 - **Database ORM** (`@vertz/db`) — typed queries, migrations, PostgreSQL + SQLite + D1
 - **API server** (`@vertz/server`) — entities, services, REST endpoints, auto-generated OpenAPI
-- **Compiled UI** (`@vertz/ui`) — signals, JSX, router, SSR, forms, scoped CSS
 - **AI agents** (`@vertz/agents`) — agents, typed tools, workflows on Cloudflare Workers
 - **Schema validation** (`@vertz/schema`) — shared across all layers, JSON Schema output
 - **Custom runtime & CLI** (`vtz`) — Rust-powered dev server, build, test runner
 - **Authentication & authorization** (`@vertz/server`) — JWT, access control, role-based rules
 - **Testing** (`@vertz/testing`) — `createTestClient()` with typed entity/service proxies
 
-Everything is schema-first and type-safe. One schema definition drives database, API, client SDK, and UI. Entities ARE tool definitions — LLMs can understand and interact with your entire app through the same typed API surface. If it builds, it works.
+Everything is schema-first and type-safe. One schema definition drives database, API, and client SDK. Entities ARE tool definitions — LLMs can understand and interact with your entire app through the same typed API surface. If it builds, it works.
 
 ## Core Import
 

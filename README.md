@@ -7,8 +7,8 @@
 <h1 align="center">Vertz</h1>
 
 <p align="center">
-  <strong>A full-stack TypeScript framework.</strong><br />
-  Database ORM, API server, compiled UI, AI agents, and a custom runtime — one schema drives every layer. If it builds, it works.
+  <strong>A TypeScript backend framework.</strong><br />
+  Database ORM, API server, typed SDK, AI agents, and a custom runtime — one schema drives every layer. If it builds, it works.
 </p>
 
 <p align="center">
@@ -20,11 +20,11 @@
 
 ---
 
-Define your schema. Get a typed API, a typed SDK, and a typed UI — no glue code, no type duplication, no runtime surprises.
+Define your schema. Get a typed API and a typed SDK — no glue code, no type duplication, no runtime surprises.
 
 ```
-d.table()  →  entity()  →  createServer()  →  query() / form()
- schema        CRUD API       serve it          use it in UI
+d.table()  →  entity()  →  createServer()  →  api.todos.list()
+ schema        CRUD API       serve it          call it from the SDK
 ```
 
 ## See It in Action
@@ -78,28 +78,20 @@ createServer({ entities: [todos], db }).listen(3000);
 // OpenAPI spec auto-generated at /api/openapi.json — your API is discoverable by LLMs out of the box.
 ```
 
-**4. Use it in the UI — fully typed, zero glue code**
+**4. Call it from the generated SDK — fully typed, zero glue code**
 
-```tsx
-import { query } from '@vertz/ui';
-import { api } from './generated/client';
+```typescript
+import { createClient } from '#generated';
 
-export function TodoApp() {
-  const todos = query(api.todos.list());
+const api = createClient({ baseURL: 'http://localhost:3000/api' });
 
-  return (
-    <div>
-      <ul>
-        {todos.data?.items.map((todo) => (
-          <li key={todo.id}>{todo.title}</li>
-        ))}
-      </ul>
-    </div>
-  );
+const result = await api.todos.list({ where: { completed: false } });
+if (result.ok) {
+  for (const todo of result.data.items) console.log(todo.title);
 }
 ```
 
-Change `d.text()` to `d.integer()` on a column — `tsc` lights up red in your entity, your server, your SDK, and your UI. Across packages, in a single typecheck. That's the point.
+Change `d.text()` to `d.integer()` on a column — `tsc` lights up red in your entity, your server, your SDK, and the code that calls it. Across packages, in a single typecheck. That's the point.
 
 ## Try It
 
@@ -119,14 +111,11 @@ Or browse the [contacts-api example](./examples/contacts-api) for a minimal API.
 | **Schema** | 40+ column types, runtime validation, JSON Schema output | `@vertz/schema` |
 | **Database** | Typed queries, migrations, PostgreSQL + SQLite + D1 | `@vertz/db` |
 | **Server** | Entity CRUD, actions, access control, CORS, env validation | `@vertz/server` |
-| **UI** | Signals, JSX, router, `query()`, `form()`, scoped CSS, SSR | `@vertz/ui` |
-| **Primitives** | Headless a11y components — Dialog, Select, Tabs, Menu, etc. | `@vertz/ui-primitives` |
 | **Tooling** | Dev server, build, codegen, static analysis | `@vertz/cli` |
 | **Deploy** | Cloudflare Workers adapter | `@vertz/cloudflare` |
 | **Testing** | `createTestApp()` with service mocking | `@vertz/testing` |
 | **HTTP** | Type-safe client with retries, streaming, auth strategies | `@vertz/fetch` |
 | **Agents** | AI agents, typed tools, workflows, Cloudflare Workers | `@vertz/agents` |
-| **Terminal UI** | JSX components, prompts, wizards, spinners for CLI apps | `@vertz/tui` |
 
 Install everything with one dependency:
 
@@ -134,7 +123,7 @@ Install everything with one dependency:
 vtz add vertz
 ```
 
-Then import what you need: `vertz/server`, `vertz/db`, `vertz/ui`, `vertz/schema`, `vertz/testing`. For AI agents, install `@vertz/agents` separately.
+Then import what you need: `vertz/server`, `vertz/db`, `vertz/schema`, `vertz/testing`. For AI agents, install `@vertz/agents` separately.
 
 ## Custom Endpoints
 

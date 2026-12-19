@@ -3,34 +3,22 @@ import * as jose from 'jose';
 import { createServer } from '../create-server';
 
 let privateKey: CryptoKey;
-let publicJwk: jose.JWK;
 let kid: string;
 let mockCloudServer: ReturnType<typeof Bun.serve>;
 let cloudBaseUrl: string;
 const originalEnv = process.env.VERTZ_CLOUD_TOKEN;
 
 beforeAll(async () => {
-  // Generate RS256 key pair
+  // Generate an RS256 key to sign the mock cloud's session JWTs
   const kp = await jose.generateKeyPair('RS256');
   privateKey = kp.privateKey as CryptoKey;
-  publicJwk = await jose.exportJWK(kp.publicKey);
   kid = 'cloud-key-1';
-  publicJwk.kid = kid;
-  publicJwk.use = 'sig';
-  publicJwk.alg = 'RS256';
 
-  // Mock cloud server — serves JWKS and handles auth routes
+  // Mock cloud server — handles auth routes
   mockCloudServer = Bun.serve({
     port: 0,
     async fetch(req) {
       const url = new URL(req.url);
-
-      // JWKS endpoint
-      if (url.pathname.endsWith('/.well-known/jwks.json')) {
-        return new Response(JSON.stringify({ keys: [publicJwk] }), {
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
 
       // Signup endpoint
       if (url.pathname.endsWith('/signup')) {
@@ -88,7 +76,6 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('createServer — cloud mode bra
       expect(server).toBeDefined();
       expect(server.auth).toBeDefined();
       expect(typeof server.auth.handler).toBe('function');
-      expect(typeof server.auth.resolveSessionForSSR).toBe('function');
       expect(typeof server.requestHandler).toBe('function');
     });
 
@@ -130,52 +117,6 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('createServer — cloud mode bra
       const cookies = res.headers.getSetCookie();
       const sidCookie = cookies.find((c) => c.startsWith('vertz.sid='));
       expect(sidCookie).toBeTruthy();
-    });
-
-    it('then resolveSessionForSSR verifies JWT via cloud JWKS', async () => {
-      process.env.VERTZ_CLOUD_TOKEN = 'vtk_ci_token';
-
-      const server = createServer({
-        cloud: { projectId: 'proj_cstest', cloudBaseUrl },
-      });
-
-      // Sign a JWT as if the cloud issued it
-      const jwt = await new jose.SignJWT({
-        sub: 'user_ssr',
-        email: 'ssr@example.com',
-        role: 'admin',
-        jti: 'jwt_ssr',
-        sid: 'sess_ssr',
-      })
-        .setProtectedHeader({ alg: 'RS256', kid })
-        .setIssuedAt()
-        .setExpirationTime('1h')
-        .setIssuer(cloudBaseUrl)
-        .setAudience('proj_cstest')
-        .sign(privateKey);
-
-      const req = new Request('http://localhost/page', {
-        headers: { Cookie: `vertz.sid=${jwt}` },
-      });
-
-      const result = await server.auth.resolveSessionForSSR(req);
-      expect(result).not.toBeNull();
-      expect(result!.session.user.id).toBe('user_ssr');
-      expect(result!.session.user.email).toBe('ssr@example.com');
-      expect(result!.session.user.role).toBe('admin');
-      expect(result!.session.expiresAt).toBeGreaterThan(Date.now());
-    });
-
-    it('then resolveSessionForSSR returns null for missing cookie', async () => {
-      process.env.VERTZ_CLOUD_TOKEN = 'vtk_ci_token';
-
-      const server = createServer({
-        cloud: { projectId: 'proj_cstest', cloudBaseUrl },
-      });
-
-      const req = new Request('http://localhost/page');
-      const result = await server.auth.resolveSessionForSSR(req);
-      expect(result).toBeNull();
     });
 
     it('then does NOT require clientId/clientSecret on providers', () => {
@@ -267,11 +208,6 @@ describe.skipIf(!process.env.VERTZ_CLOUD_TOKEN)('createServer — cloud mode bra
         port: 0,
         async fetch(req) {
           const url = new URL(req.url);
-          if (url.pathname.endsWith('/.well-known/jwks.json')) {
-            return new Response(JSON.stringify({ keys: [publicJwk] }), {
-              headers: { 'Content-Type': 'application/json' },
-            });
-          }
           if (url.pathname.endsWith('/signup')) {
             const jwt = await new jose.SignJWT({
               sub: 'user_new',

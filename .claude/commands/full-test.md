@@ -2,11 +2,15 @@ Run the full end-to-end validation suite to ensure nothing is broken across the 
 
 Execute the following steps in order, reporting results as you go:
 
-## 1. Turbo Quality Gates (all packages)
+## 1. Quality Gates (all packages)
 
 Run from the repository root:
 ```
-npx turbo run lint typecheck test build
+vtz install --frozen
+node_modules/.bin/vtzx oxlint packages/ && node_modules/.bin/vtzx oxfmt --check packages/
+node_modules/.bin/vtz ci build-typecheck --concurrency 2
+node_modules/.bin/vtz ci test --concurrency 2
+vtz test scripts/__tests__
 ```
 
 Report: total tasks passed/total, any failures (note if pre-existing on main).
@@ -20,22 +24,14 @@ vtz test
 
 Report: tests passed/total.
 
-## 3. Benchmarks E2E (Playwright)
+## 3. Rust Gates (if `native/` changed)
 
-The benchmarks app lives in the separate repo at `~/vertz-dev/vertz-benchmarks/`.
-
-**Important:** If the change touches `@vertz/ui`, `@vertz/ui-server`, or `@vertz/cli`, copy the updated dist first:
+Run from `native/`:
 ```
-rm -rf ~/vertz-dev/vertz-benchmarks/packages/<pkg>/dist
-cp -r packages/<pkg>/dist/ ~/vertz-dev/vertz-benchmarks/packages/<pkg>/dist/
+cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo test --all
 ```
 
-Then run from `~/vertz-dev/vertz-benchmarks/benchmarks/vertz`:
-```
-vtzx playwright test
-```
-
-Report: passed/total.
+Report: passed/failed.
 
 ## 4. Summary Table
 
@@ -43,8 +39,8 @@ After all steps, produce a summary table:
 
 | Suite | Result | Notes |
 |-------|--------|-------|
-| Turbo quality gates | X/Y passed | ... |
+| Quality gates | X/Y passed | ... |
 | Integration tests | X/Y passed | ... |
-| Benchmarks e2e | X/Y passed | ... |
+| Rust gates | pass/fail/skipped | ... |
 
 Flag any failure that is NOT pre-existing on main as a blocker that must be fixed before merging.

@@ -8,7 +8,7 @@
     "nursery": "off",
     "restriction": "off"
   },
-  "plugins": ["typescript", "react", "jsx-a11y", "import", "unicorn"],
+  "plugins": ["typescript", "import", "unicorn"],
   "jsPlugins": ["./oxlint-plugins/vertz-rules.js"],
   "rules": {
     "typescript/no-explicit-any": "error",
@@ -20,10 +20,6 @@
         "ts-nocheck": false
       }
     ],
-    "react/react-in-jsx-scope": "off",
-    "react/jsx-key": "off",
-    "react/no-children-prop": "off",
-    "react/style-prop-object": "off",
     "eslint/no-unused-vars": "off",
     "eslint/no-unused-expressions": "off",
     "eslint/no-shadow": "off",
@@ -50,28 +46,13 @@
     "unicorn/require-module-specifiers": "off",
     "vertz-rules/no-double-cast": "warn",
     "vertz-rules/no-internals-import": "warn",
-    "vertz-rules/no-throw-plain-error": "warn",
-    "vertz-rules/no-wrong-effect": "warn",
-    "vertz-rules/no-body-jsx": "warn",
-    "vertz-rules/no-try-catch-result": "warn",
-    "vertz-rules/no-narrowing-let": "warn"
+    "vertz-rules/no-throw-plain-error": "warn"
   },
   "overrides": [
     {
-      "files": ["**/__tests__/**/*.{ts,tsx}", "**/*.test.{ts,tsx}", "**/*.test-d.{ts,tsx}"],
+      "files": ["**/__tests__/**/*.ts", "**/*.test.ts", "**/*.test-d.ts"],
       "rules": {
         "typescript/no-explicit-any": "off"
-      }
-    },
-    {
-      "files": ["packages/ui-primitives/src/**/*.tsx"],
-      "rules": {
-        "jsx-a11y/no-redundant-roles": "off",
-        "jsx-a11y/no-static-element-interactions": "off",
-        "jsx-a11y/role-has-required-aria-props": "off",
-        "jsx-a11y/role-supports-aria-props": "off",
-        "jsx-a11y/click-events-have-key-events": "off",
-        "jsx-a11y/prefer-tag-over-role": "off"
       }
     }
   ]

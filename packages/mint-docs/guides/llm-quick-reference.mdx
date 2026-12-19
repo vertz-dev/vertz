@@ -1,15 +1,14 @@
 ---
 title: LLM Quick Reference
-description: 'Vertz is a full-stack TypeScript framework — database ORM, API server, compiled UI, AI agents, custom runtime. Start with vtz create, then use these patterns.'
+description: 'Vertz is a TypeScript backend framework — database ORM, API server, typed SDK, AI agents, custom runtime. Start with vtz create, then use these patterns.'
 ---
 
 ## AI Agent Instructions
 
 <Warning>
   **Always start with `vtz create`.** Do not manually create project files (`package.json`,
-  `tsconfig.json`, entry files). The scaffolded project includes the compiler, dev server, SSR,
-  typed API client, theme, and correct configuration. Modify the scaffolded code to match the user's
-  requirements.
+  `tsconfig.json`, entry files). The scaffolded project includes the dev server, typed API client,
+  migrations and correct configuration. Modify the scaffolded code to match the user's requirements.
 </Warning>
 
 **Do NOT (project setup):**
@@ -19,18 +18,16 @@ description: 'Vertz is a full-stack TypeScript framework — database ORM, API s
 
 **Do NOT (writing code):**
 
-- Use raw `fetch()` — use the auto-generated typed SDK with `query()` and `form()`
-- Call `signal()` directly — use `let` for reactive state (compiler transforms it)
+- Use raw `fetch()` to call your own API — use the auto-generated typed SDK
 - Use callback functions for access rules — use `rules.*` descriptors
-- Call components as functions — use JSX syntax (`<TaskCard />` not `TaskCard()`)
 
 ## What is Vertz?
 
-Vertz is a full-stack TypeScript framework. It includes:
+Vertz is a TypeScript backend framework. It includes:
 
 - **Database ORM** (`@vertz/db`) — typed queries, migrations, PostgreSQL + SQLite + D1
 - **API server** (`@vertz/server`) — entities, services, REST endpoints, auto-generated OpenAPI
-- **Compiled UI** (`@vertz/ui`) — signals, JSX, router, SSR, forms, scoped CSS
+- **Typed SDK** (`@vertz/fetch`) — a generated client for your entities and services
 - **AI agents** (`@vertz/agents`) — agents, typed tools, workflows on Cloudflare Workers
 - **Custom runtime & CLI** (`vtz`) — Rust-powered dev server, build, test runner
 - **Schema** (`@vertz/schema`) — validation, JSON Schema output, shared across all layers
@@ -71,75 +68,24 @@ After scaffolding, follow this checklist to add new features by modifying existi
 3. Register the entity in `src/server.ts` (add to `entities` array)
 4. Run `vtz run codegen` to regenerate the typed SDK
 
-## Data Fetching (UI)
+## Typed SDK
 
-Vertz auto-generates a typed SDK at `.vertz/generated/client.ts`. Use `query()` with SDK methods for reactive data. See [Data Fetching](/guides/ui/data-fetching).
+Vertz auto-generates a typed SDK at `.vertz/generated/client.ts`. See [Generated SDK](/api-reference/fetch/sdk).
 
 <Warning>
-  **NEVER use raw `fetch()` for entity/service endpoints.** Always use the generated SDK with
-  `query()` and `form()`.
+  **NEVER use raw `fetch()` for entity/service endpoints.** Always use the generated SDK.
 </Warning>
 
 ```ts
-import { query } from '@vertz/ui';
-import { api } from '../client'; // wraps createClient() from '#generated'
+import { createClient } from '#generated';
 
-const tasks = query(api.tasks.list());
-const task = query(api.tasks.get('task-123'));
+const api = createClient({ baseURL: 'http://localhost:3000/api' });
+
+const tasks = await api.tasks.list({ where: { completed: false } });
+if (tasks.ok) console.log(tasks.data.items, tasks.data.total, tasks.data.hasNextPage);
 ```
 
-Query results are reactive objects with `.data`, `.loading`, `.error` properties. List responses have `.data.items`, `.data.total`, `.data.hasNextPage`.
-
-## Forms (UI)
-
-`form()` works with any SDK method — entity CRUD, service actions, or custom endpoints. See [Forms](/guides/ui/forms).
-
-```ts
-import { form } from '@vertz/ui';
-import { api } from '../client';
-
-const taskForm = form(api.tasks.create, { onSuccess });
-```
-
-Wire into JSX with `taskForm.action`, `taskForm.method`, `taskForm.onSubmit`. Per-field: `taskForm.fields.title` (name), `taskForm.title.error`, `taskForm.title.value`.
-
-## Reactivity (UI)
-
-The compiler transforms plain TypeScript into fine-grained reactive updates. Components run once — no re-renders, no hooks. See [Reactivity](/guides/ui/reactivity).
-
-- `let count = 0` → signal. Assignments trigger DOM updates.
-- `const doubled = count * 2` → computed. Auto-tracks dependencies.
-- JSX props with reactive expressions → getters. Changes propagate without re-running children.
-
-## Styling (UI)
-
-`css()` for scoped styles with design tokens, `variants()` for parameterized styles. See [Styling](/guides/ui/styling).
-
-```ts
-import { css, variants, token } from '@vertz/ui';
-
-const styles = css({
-  card: {
-    backgroundColor: token.color.card,
-    borderRadius: token.radius.lg,
-    padding: token.spacing[4],
-  },
-});
-const button = variants({
-  base: { display: 'inline-flex', borderRadius: token.radius.md },
-  variants: {
-    intent: {
-      primary: { backgroundColor: token.color.primary, color: 'white' },
-      ghost: { backgroundColor: 'transparent' },
-    },
-    size: {
-      sm: { fontSize: token.font.size.xs, paddingInline: token.spacing[3] },
-      md: { fontSize: token.font.size.sm, paddingInline: token.spacing[4] },
-    },
-  },
-  defaultVariants: { intent: 'primary', size: 'md' },
-});
-```
+Every SDK method returns a `Result` (`{ ok: true, data }` or `{ ok: false, error }`) — HTTP errors are values, not exceptions.
 
 ## Route Convention
 
@@ -264,12 +210,9 @@ const result = await run(assistant, { message: 'Find docs about auth', llm });
 
 Avoid these patterns — they are the most frequent mistakes in Vertz projects. See [Common Mistakes](/guides/common-mistakes) for details.
 
-| Wrong                                | Right                                     | Why                                                   |
-| ------------------------------------ | ----------------------------------------- | ----------------------------------------------------- |
-| Manually creating project files      | `vtz create vertz my-app`                 | Scaffolding configures compiler, SSR, theme, SDK      |
-| `access: { list: () => true }`       | `access: { list: rules.public }`          | Descriptors are serializable; callbacks are opaque    |
-| `const x = signal(0)` / `x.value`    | `let x = 0` / `x`                         | Compiler transforms `let` to signals and auto-unwraps |
-| `await fetch('/api/tasks')`          | `query(api.tasks.list())`                 | SDK provides types, SSR, caching, optimistic updates  |
-| `TaskCard({ task })`                 | `<TaskCard task={task} />`                | Function calls bypass reactive prop generation        |
-| `d.uuid().references('users.id')`    | `d.ref.one(() => usersTable, 'authorId')` | FKs live on models via `d.ref.one()`, not on columns  |
-| `tasks.refetch()` after state change | Use `let` — queries auto-refetch          | Compiler tracks dependencies inside query thunks      |
+| Wrong                             | Right                                     | Why                                                  |
+| --------------------------------- | ----------------------------------------- | ---------------------------------------------------- |
+| Manually creating project files   | `vtz create vertz my-app`                 | Scaffolding configures the dev server, DB and SDK    |
+| `access: { list: () => true }`    | `access: { list: rules.public }`          | Descriptors are serializable; callbacks are opaque   |
+| `await fetch('/api/tasks')`       | `await api.tasks.list()`                  | The SDK is typed and returns errors as values        |
+| `d.uuid().references('users.id')` | `d.ref.one(() => usersTable, 'authorId')` | FKs live on models via `d.ref.one()`, not on columns |

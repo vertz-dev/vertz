@@ -20,7 +20,7 @@ jobs:
   # Native (Rust) jobs only run if files under native/ actually changed.
   # For pull requests we compare the PR diff against source patterns.
   # If only non-source files changed (docs, plans, .claude rules, etc.) or
-  # only docs-only packages changed (mint-docs, og, landing), the
+  # only the docs-only package changed (mint-docs), the
   # heavy jobs below are skipped.
   #
   # IMPORTANT: When a job is skipped via `if:`, GitHub reports its status as
@@ -122,8 +122,6 @@ jobs:
           # do NOT trigger the heavy build-test pipeline.
           DOCS_ONLY_PKGS=(
             "packages/mint-docs/"
-            "packages/og/"
-            "packages/landing/"
           )
 
           HAS_CONFIG=false
@@ -348,50 +346,6 @@ jobs:
       - name: Run tests
         working-directory: native
         run: cargo test --all
-
-  # ---------------------------------------------------------------------------
-  # NAPI compiler build & test — validates the Rust→JS compiler bridge.
-  # ---------------------------------------------------------------------------
-  napi-build:
-    name: NAPI Compiler Build & Test
-    runs-on: macos-15
-    timeout-minutes: 15
-    needs: changes
-    if: needs.changes.outputs.native == 'true'
-
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: native
-
-      # NAPI tests use bun test because the vtz runtime doesn't support
-      # require()/createRequire() for loading .node (NAPI) binaries.
-      # TODO: Switch to vtz test once the runtime supports NAPI loading.
-      - uses: vertz-dev/setup-vtz@v1
-        with:
-          version: latest
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.9
-
-      - name: Install dependencies
-        run: vtz install --frozen
-
-      - name: Build native compiler
-        working-directory: native
-        run: cargo build --release -p vertz-compiler
-
-      - name: Copy dylib to .node
-        run: cp native/target/release/libvertz_compiler.dylib native/vertz-compiler/vertz-compiler.darwin-arm64.node
-
-      - name: Run NAPI binding tests
-        working-directory: native/vertz-compiler
-        run: bun test __tests__/*.test.ts
 
   # ---------------------------------------------------------------------------
   # Screenshot E2E — real Chromium captures.

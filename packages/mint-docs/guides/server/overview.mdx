@@ -16,8 +16,8 @@ description: '@vertz/server — entity-driven backend with auto-generated CRUD, 
     in.
   </Step>
   <Step title="SDK is generated">
-    A fully typed client SDK is produced from your entity definitions — used by the UI layer with
-    `query()` and `form()`.
+    A fully typed client SDK is produced from your entity definitions — for scripts, other services,
+    tests and any frontend that calls your API.
   </Step>
 </Steps>
 
@@ -156,7 +156,7 @@ No access rule = no route generated. You explicitly declare who can perform each
 
 ### Type-safe end-to-end
 
-Types flow from your schema definition through the server, into the generated SDK, and down to the UI layer. If it compiles, the types are correct across the entire stack.
+Types flow from your schema definition through the server and into the generated client SDK. If it compiles, the types are correct across the entire stack.
 
 ## Guides
 

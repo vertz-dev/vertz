@@ -595,7 +595,6 @@ interface CorsConfig {
 - **[@vertz/compiler](../compiler)** — Static analysis and code generation
 - **[@vertz/db](../db)** — Type-safe database ORM with migrations
 - **[@vertz/fetch](../fetch)** — Type-safe HTTP client with retry and streaming support
-- **[@vertz/ui](../ui)** — Reactive UI framework for vertz apps
 
 ## Examples
 
