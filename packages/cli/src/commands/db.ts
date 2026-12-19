@@ -111,6 +111,7 @@ export async function dbMigrateAction(
       writeFile: options.ctx.writeFile,
       readFile: options.ctx.readFile,
       dryRun: options.dryRun,
+      dialect: options.ctx.dialect,
     });
     return ok(data);
   } catch (error) {
@@ -134,6 +135,7 @@ export async function dbDeployAction(
     queryFn: options.ctx.queryFn,
     migrationFiles: options.ctx.migrationFiles,
     dryRun: options.dryRun,
+    dialect: options.ctx.dialect,
   });
   if (!result.ok) {
     return err(new Error(result.error.message));

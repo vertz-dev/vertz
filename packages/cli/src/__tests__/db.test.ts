@@ -39,6 +39,7 @@ function createMockContext(overrides?: Partial<DbCommandContext>): DbCommandCont
     migrationsDir: '/tmp/migrations',
     existingFiles: [],
     writeFile: vi.fn(),
+    dialect: { name: 'sqlite' } as DbCommandContext['dialect'],
     ...overrides,
   };
 }
@@ -78,6 +79,7 @@ describe('db command actions', () => {
         writeFile: ctx.writeFile,
         readFile: undefined,
         dryRun: true,
+        dialect: ctx.dialect,
       });
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -120,6 +122,7 @@ describe('db command actions', () => {
         queryFn: ctx.queryFn,
         migrationFiles: ctx.migrationFiles,
         dryRun: false,
+        dialect: ctx.dialect,
       });
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -177,7 +180,7 @@ describe('db command actions', () => {
         migrationFiles: ctx.migrationFiles,
         currentSnapshot: ctx.currentSnapshot,
         savedSnapshot: ctx.savedSnapshot,
-        dialect: undefined,
+        dialect: ctx.dialect,
       });
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -214,7 +217,7 @@ describe('db command actions', () => {
       expect(resetMock).toHaveBeenCalledWith({
         queryFn: ctx.queryFn,
         migrationFiles: ctx.migrationFiles,
-        dialect: undefined,
+        dialect: ctx.dialect,
       });
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -252,7 +255,7 @@ describe('db command actions', () => {
       expect(baselineMock).toHaveBeenCalledWith({
         queryFn: ctx.queryFn,
         migrationFiles: ctx.migrationFiles,
-        dialect: undefined,
+        dialect: ctx.dialect,
       });
       expect(result.ok).toBe(true);
       if (result.ok) {
