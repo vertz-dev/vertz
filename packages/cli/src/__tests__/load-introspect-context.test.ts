@@ -23,7 +23,7 @@ import { loadIntrospectContext } from '../commands/load-db-context';
 
 // ---------------------------------------------------------------------------
 // Tests — use real temp files instead of spying on _importConfig
-// (vtz runtime's ESM modules have read-only exports, so spyOn doesn't work)
+// (ESM namespace exports are read-only, so spyOn can't replace it)
 // ---------------------------------------------------------------------------
 
 describe('loadIntrospectContext', () => {

@@ -16,11 +16,11 @@ Comprehensive examples demonstrating `@vertz/schema` validation capabilities.
 
 ```bash
 # From workspace root
-bun install
+pnpm install
 
 # Run the examples
 cd packages/schema/examples/validation
-bun run dev
+pnpm run dev
 ```
 
 ## What You'll See

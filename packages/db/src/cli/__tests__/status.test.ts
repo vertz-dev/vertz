@@ -36,8 +36,8 @@ function makeSnapshot(
 
 describe('migrateStatus', () => {
   // One PGlite instance is shared across every test in this file. WASM init
-  // is slow (hundreds of ms) and doing it per-test pushed the file past the
-  // vtz test-runner's 60s per-file cap on resource-starved CI runners.
+  // is slow (hundreds of ms) and doing it per-test made the file too slow on
+  // resource-starved CI runners.
   // Tests reset state by dropping any tables they create in `afterEach`.
   let db: PGlite;
   let queryFn: MigrationQueryFn;

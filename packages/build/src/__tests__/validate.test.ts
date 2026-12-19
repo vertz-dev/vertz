@@ -72,7 +72,7 @@ describe('assertOutputsUnderOutDir', () => {
     // pnpm `node_modules/.pnpm`, /tmp ↔ /private/tmp on macOS). outDir and
     // file.path point at the same on-disk directory through different
     // symbolic routes — this must NOT trip the validator.
-    const tmpRoot = mkdtempSync(join(tmpdir(), 'vtz-validate-'));
+    const tmpRoot = mkdtempSync(join(tmpdir(), 'vertz-build-validate-'));
     cleanups.push(() => rmSync(tmpRoot, { recursive: true, force: true }));
 
     const realDir = join(tmpRoot, 'real-dist');

@@ -15,7 +15,7 @@ Unified error taxonomy for Vertz — Result types, domain errors, and exhaustive
 ## Installation
 
 ```bash
-vtz add @vertz/errors
+npm install @vertz/errors
 ```
 
 ## Quick Start

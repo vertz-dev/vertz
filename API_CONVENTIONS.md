@@ -11,7 +11,7 @@ Vertz is a full-stack TypeScript framework. It includes:
 - **API server** (`@vertz/server`) — entities, services, REST endpoints, auto-generated OpenAPI
 - **AI agents** (`@vertz/agents`) — agents, typed tools, workflows on Cloudflare Workers
 - **Schema validation** (`@vertz/schema`) — shared across all layers, JSON Schema output
-- **Custom runtime & CLI** (`vtz`) — Rust-powered dev server, build, test runner
+- **CLI** (`vertz`, from `@vertz/cli`) — dev server, build, codegen and database commands on Node
 - **Authentication & authorization** (`@vertz/server`) — JWT, access control, role-based rules
 - **Testing** (`@vertz/testing`) — `createTestClient()` with typed entity/service proxies
 

@@ -142,7 +142,7 @@ export async function createEsbuildBuilder(
 
 // --- Environment ---------------------------------------------------------------
 
-/** Files read in order; later files override earlier ones (same order as the vtz runtime). */
+/** Files read in order; later files override earlier ones. */
 const ENV_FILES = ['.env', '.env.local', '.env.development', '.env.development.local'];
 
 /** Read the project's .env files for the dev server. Missing files are skipped. */

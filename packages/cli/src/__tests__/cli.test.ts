@@ -41,7 +41,7 @@ describe('createCLI', () => {
     expect(cmd).toBeDefined();
   });
 
-  it('dev command has no vtz-only --open or --no-typecheck options', () => {
+  it('dev command has no --open or --no-typecheck options', () => {
     const program = createCLI();
     const cmd = program.commands.find((c) => c.name() === 'dev');
     const longs = cmd?.options.map((o) => o.long);

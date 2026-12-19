@@ -14,11 +14,11 @@ A simple REST API built with `@vertz/core` demonstrating CRUD operations with de
 
 ```bash
 # Install dependencies (from workspace root)
-bun install
+pnpm install
 
 # Run the server
 cd packages/core/examples/basic-api
-bun run dev
+pnpm run dev
 ```
 
 The server will start on http://localhost:3000

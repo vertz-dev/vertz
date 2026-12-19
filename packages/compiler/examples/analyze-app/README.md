@@ -14,11 +14,11 @@ Demonstrates programmatic usage of `@vertz/compiler` to analyze a vertz applicat
 
 ```bash
 # From workspace root
-bun install
+pnpm install
 
 # Run the analysis
 cd packages/compiler/examples/analyze-app
-bun run dev
+pnpm run dev
 ```
 
 ## What You'll See

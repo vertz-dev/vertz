@@ -222,7 +222,7 @@ describe('previewAction', () => {
       );
       const deps = createMockDeps({ serve });
 
-      // Pass port explicitly since process.env may not work in vtz runner
+      // Pass the port explicitly so the test doesn't depend on process.env.PORT
       await previewAction({ port: 5000 }, deps);
 
       const callArgs = serve.mock.calls[0];

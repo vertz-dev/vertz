@@ -797,7 +797,7 @@ describe('Unknown 3: File Generation', () => {
       ].join('\n');
       files['/lib.d.ts'] = libStub;
 
-      // In-memory CompilerHost — avoids ts.sys (unavailable in vtz runtime)
+      // In-memory CompilerHost — avoids reading lib files through ts.sys
       const host: ts.CompilerHost = {
         getSourceFile(fileName, languageVersion) {
           const content = files[fileName];
