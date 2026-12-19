@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { AppIR, EntityAccessIR, EntityIR } from '@vertz/compiler';
 import { createEmptyAppIR } from '@vertz/compiler';
 import { adaptIR } from '../ir-adapter';

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { formatGeneratedFiles } from '../format';
 import type { GeneratedFile } from '../types';
 
