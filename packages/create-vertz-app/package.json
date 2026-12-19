@@ -31,7 +31,8 @@
   "scripts": {
     "build": "rm -rf dist && tsc",
     "typecheck": "tsgo --noEmit",
-    "test": "vtz test"
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "commander": "^14.0.0"
