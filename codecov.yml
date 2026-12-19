@@ -32,7 +32,6 @@ ignore:
   - "**/*.test.tsx"
   - "**/*.test-d.ts"
   - "**/index.ts"
-  - "ci/**"
   - "oxlint-plugins/**"
 
 # Flag-based coverage for per-package tracking

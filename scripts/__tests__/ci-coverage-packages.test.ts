@@ -33,11 +33,7 @@ const CI_TEST_EXCLUSIONS: Record<string, string> = {};
  * Package directories with a `test` script that pnpm-workspace.yaml leaves out of the
  * workspace, so nothing installs, builds or tests them. Every entry needs a reason.
  */
-const OUTSIDE_WORKSPACE: Record<string, string> = {
-  'packages/ci': 'removed in the AX pivot (Phase 4, Task 12)',
-  'packages/sqlite': 'removed in the AX pivot (Phase 4, Task 12)',
-  'packages/test': 'removed in the AX pivot (Phase 4, Task 12)',
-};
+const OUTSIDE_WORKSPACE: Record<string, string> = {};
 
 /**
  * Packages without a build script. Turbo skips a task a package has no script for, so a

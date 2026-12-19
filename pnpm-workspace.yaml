@@ -2,11 +2,6 @@ packages:
   - packages/*
   - examples/*
   - sites/*
-  # Removed in the AX pivot (plans/ax-pivot/phase-04-off-vtz.md, Task 12). Kept out of
-  # the workspace so nothing installs, builds or publishes them until they are deleted.
-  - '!packages/ci'
-  - '!packages/sqlite'
-  - '!packages/test'
 
 # pnpm 10 skips dependency install scripts unless listed here.
 onlyBuiltDependencies:

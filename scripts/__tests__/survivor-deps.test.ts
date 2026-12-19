@@ -28,8 +28,8 @@ const SURVIVORS = [
 ];
 
 /**
- * Packages deleted in Phase 3, and the ones Phase 4 took out of the pnpm workspace (their
- * directories go in Phase 4 Task 12). Survivors must not depend on them.
+ * Packages deleted in the AX pivot: the UI framework (Phase 3) and the vtz runtime with its
+ * SQLite driver, test runner and CI SDK (Phase 4). Survivors must not depend on them.
  */
 const REMOVED_PACKAGES = [
   '@vertz/ui',
