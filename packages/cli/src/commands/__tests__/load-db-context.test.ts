@@ -370,6 +370,27 @@ describe('loadDbContext (happy path)', () => {
     await rm(tempDir, { recursive: true, force: true });
   });
 
+  it('reads the database URL from the project .env files, like vertz dev', async () => {
+    await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+    await writeFile(
+      join(tempDir, 'vertz.config.ts'),
+      `export default {};
+export const db = { dialect: 'sqlite', url: process.env.VERTZ_TEST_DB_URL, schema: './schema.ts' };`,
+    );
+    await writeFile(
+      join(tempDir, '.env.development'),
+      `VERTZ_TEST_DB_URL=${join(tempDir, 'dev.db')}\n`,
+    );
+    const { loadDbContext } = await import('../load-db-context');
+
+    const ctx = await loadDbContext();
+    await ctx.queryFn('SELECT 1', []);
+    await ctx.close();
+
+    expect(existsSync(join(tempDir, 'dev.db'))).toBe(true);
+    expect(process.env.VERTZ_TEST_DB_URL).toBeUndefined();
+  });
+
   it('returns a fully populated DbCommandContext with sqlite dialect', async () => {
     await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
     await writeFile(
@@ -570,6 +591,66 @@ export const db = { dialect: 'postgres', url: 'postgres://localhost:1/none', sch
     await ctx?.close().catch(() => {});
   });
 
+  describe('Given the database URL comes from .env files', () => {
+    const config = `export default {};
+export const db = { dialect: 'sqlite', url: process.env.VERTZ_TEST_DB_URL, schema: './schema.ts' };`;
+
+    afterEach(() => {
+      delete process.env.VERTZ_TEST_DB_URL;
+    });
+
+    it('then the config sees the values vertz dev gives the server, .env.local winning', async () => {
+      await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+      await writeFile(join(tempDir, 'vertz.config.ts'), config);
+      await writeFile(join(tempDir, '.env'), 'VERTZ_TEST_DB_URL=from-env.db\n');
+      await writeFile(join(tempDir, '.env.local'), 'VERTZ_TEST_DB_URL=from-env-local.db\n');
+
+      const ctx = await loadDbSyncContext(tempDir);
+      await ctx?.queryFn('SELECT 1', []);
+      await ctx?.close();
+
+      expect(existsSync(join(tempDir, 'from-env-local.db'))).toBe(true);
+      expect(existsSync(join(tempDir, 'from-env.db'))).toBe(false);
+      // The values are applied only while the config loads.
+      expect(process.env.VERTZ_TEST_DB_URL).toBeUndefined();
+    });
+
+    it('then the shell environment wins over the files', async () => {
+      await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+      await writeFile(join(tempDir, 'vertz.config.ts'), config);
+      await writeFile(join(tempDir, '.env'), 'VERTZ_TEST_DB_URL=from-env.db\n');
+      process.env.VERTZ_TEST_DB_URL = join(tempDir, 'from-shell.db');
+
+      const ctx = await loadDbSyncContext(tempDir);
+      await ctx?.queryFn('SELECT 1', []);
+      await ctx?.close();
+
+      expect(existsSync(join(tempDir, 'from-shell.db'))).toBe(true);
+      expect(process.env.VERTZ_TEST_DB_URL).toBe(join(tempDir, 'from-shell.db'));
+    });
+
+    it('then a url that is set but empty is an error, not the default database', async () => {
+      await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+      await writeFile(join(tempDir, 'vertz.config.ts'), config);
+
+      await expect(loadDbSyncContext(tempDir)).rejects.toThrow(
+        /`url` in the vertz\.config\.ts db export is empty/,
+      );
+      expect(existsSync(join(tempDir, 'app.db'))).toBe(false);
+    });
+  });
+
+  it('throws instead of connecting to the default database when a postgres url is missing', async () => {
+    await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+    await writeFile(
+      join(tempDir, 'vertz.config.ts'),
+      `export default {};
+export const db = { dialect: 'postgres', schema: './schema.ts' };`,
+    );
+
+    await expect(loadDbSyncContext(tempDir)).rejects.toThrow(/no database `url` for postgres/);
+  });
+
   it('throws when vertz.config.ts does not parse', async () => {
     await writeFile(join(tempDir, 'vertz.config.ts'), 'export const db = {;');
 
@@ -768,6 +849,14 @@ describe('createConnection (postgres)', () => {
 // ---------------------------------------------------------------------------
 // createConnection — postgres error path
 // ---------------------------------------------------------------------------
+
+describe('createConnection without a postgres url', () => {
+  it('throws instead of letting the driver fall back to the default database', async () => {
+    await expect(createConnection({ dialect: 'postgres', url: '', schema: '' })).rejects.toThrow(
+      /no database `url` for postgres/,
+    );
+  });
+});
 
 describe('createConnection (postgres — real import)', () => {
   it('creates postgres connection and exercises queryFn and close', async () => {

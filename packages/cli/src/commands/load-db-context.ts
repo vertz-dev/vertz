@@ -25,6 +25,7 @@ import {
   NodeSnapshotStorage,
   sqliteMigrationQueryFn,
 } from '@vertz/db/internals';
+import { withDevEnv } from '../dev-server/dev-env';
 import type { DbCommandContext } from './db';
 
 /** @internal — exported for test spying (avoids global vi.mock on 'jiti') */
@@ -62,7 +63,40 @@ export interface IntrospectContext {
   close: () => Promise<void>;
 }
 
+/**
+ * Reject a `url` that would make the driver pick some other database: `url` set to an
+ * unset environment variable, or a Postgres config without one (postgres.js would fall
+ * back to libpq defaults, i.e. the `postgres` database on localhost).
+ */
+function assertDbUrl(dbConfig: DbConfig): void {
+  if ('url' in dbConfig && !dbConfig.url) throw emptyUrl(dbConfig.dialect);
+  if (dbConfig.dialect === 'postgres' && !dbConfig.url) throw missingPostgresUrl();
+}
+
+function emptyUrl(dialect: DbConfig['dialect']): Error {
+  return new Error(
+    '`url` in the vertz.config.ts db export is empty. It usually reads an environment ' +
+      'variable (url: process.env.DATABASE_URL): set it in .env or in the shell' +
+      (dialect === 'sqlite' ? ', or remove `url` to use ./app.db.' : '.'),
+  );
+}
+
+function missingPostgresUrl(): Error {
+  return new Error(
+    'The vertz.config.ts db export has no database `url` for postgres. Set it, e.g. ' +
+      'url: process.env.DATABASE_URL with DATABASE_URL in .env or in the shell.',
+  );
+}
+
+/**
+ * The context for the `vertz db` commands, from `vertz.config.ts` in the current directory.
+ * The config is evaluated with the project's .env files applied, like `vertz dev` does.
+ */
 export async function loadDbContext(): Promise<DbCommandContext> {
+  return withDevEnv(process.cwd(), loadDbContextInEnv);
+}
+
+async function loadDbContextInEnv(): Promise<DbCommandContext> {
   const configPath = resolve(process.cwd(), 'vertz.config.ts');
 
   // Load vertz.config.ts — catch missing file separately for a clear message
@@ -105,6 +139,7 @@ export async function loadDbContext(): Promise<DbCommandContext> {
   if (!dbConfig.schema) {
     throw new Error('Missing `schema` in db config (path to schema file)');
   }
+  assertDbUrl(dbConfig);
 
   const cwd = process.cwd();
   const migrationsDir = resolve(cwd, dbConfig.migrationsDir ?? './migrations');
@@ -243,6 +278,9 @@ export async function createConnection(config: DbConfig): Promise<DbConnection> 
     return { queryFn: sqliteMigrationQueryFn(driver), close: () => driver.close() };
   }
 
+  if (!config.url) throw missingPostgresUrl();
+  const url = config.url;
+
   // Postgres — dynamic import because `postgres` is an optional peer dependency.
   // The type assertion avoids TS2307 when the package is not installed.
   let client: PostgresClient;
@@ -252,7 +290,7 @@ export async function createConnection(config: DbConfig): Promise<DbConnection> 
         default: (url: string) => PostgresClient;
       }
     ).default;
-    client = pg(config.url ?? '');
+    client = pg(url);
   } catch (err) {
     throw new Error(
       'Failed to load the `postgres` package. Install it in your project:\n' +
@@ -338,6 +376,11 @@ function describeError(error: unknown): string {
  * resolved from the project root.
  */
 export async function loadDbSyncContext(projectRoot: string): Promise<DbSyncContext | null> {
+  // The server process gets the project's .env files; the config must see the same values.
+  return withDevEnv(projectRoot, () => loadDbSyncContextInEnv(projectRoot));
+}
+
+async function loadDbSyncContextInEnv(projectRoot: string): Promise<DbSyncContext | null> {
   const configPath = join(projectRoot, 'vertz.config.ts');
   try {
     await access(configPath);
@@ -360,6 +403,7 @@ export async function loadDbSyncContext(projectRoot: string): Promise<DbSyncCont
   if (!dbConfig.schema) {
     throw new Error('Missing `schema` in the vertz.config.ts db export (path to schema file).');
   }
+  assertDbUrl(dbConfig);
 
   const schemaPath = resolve(projectRoot, dbConfig.schema);
   let schemaModule: Record<string, unknown>;
@@ -396,6 +440,13 @@ export async function loadDbSyncContext(projectRoot: string): Promise<DbSyncCont
  * Supports CLI overrides for zero-config usage (--url/--dialect flags).
  */
 export async function loadIntrospectContext(overrides?: {
+  url?: string;
+  dialect?: 'sqlite' | 'postgres';
+}): Promise<IntrospectContext> {
+  return withDevEnv(process.cwd(), () => loadIntrospectContextInEnv(overrides));
+}
+
+async function loadIntrospectContextInEnv(overrides?: {
   url?: string;
   dialect?: 'sqlite' | 'postgres';
 }): Promise<IntrospectContext> {

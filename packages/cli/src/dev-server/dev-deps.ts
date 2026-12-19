@@ -7,9 +7,8 @@
  */
 
 import { type ForkOptions, fork } from 'node:child_process';
-import { readFileSync, watch } from 'node:fs';
+import { watch } from 'node:fs';
 import { basename, join } from 'node:path';
-import { parseEnv } from 'node:util';
 import * as esbuild from 'esbuild';
 import { type DbSyncContext, loadDbSyncContext } from '../commands/load-db-context';
 import {
@@ -28,6 +27,7 @@ import {
   type ServerProcess,
 } from './dev-loop';
 import { createDbSyncer } from './db-sync';
+import { loadDevEnv } from './dev-env';
 
 // --- Watcher -------------------------------------------------------------------
 
@@ -144,28 +144,7 @@ export async function createEsbuildBuilder(
 
 // --- Environment ---------------------------------------------------------------
 
-/**
- * Files read in order; later files override earlier ones, and the shell environment
- * overrides them all. Local (uncommitted) files override the shared ones.
- */
-const ENV_FILES = ['.env', '.env.development', '.env.local', '.env.development.local'];
-
-/** Read the project's .env files for the dev server. Missing files are skipped. */
-export function loadDevEnv(projectRoot: string): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const file of ENV_FILES) {
-    let content: string;
-    try {
-      content = readFileSync(join(projectRoot, file), 'utf-8');
-    } catch {
-      continue;
-    }
-    for (const [key, value] of Object.entries(parseEnv(content))) {
-      if (value !== undefined) env[key] = value;
-    }
-  }
-  return env;
-}
+export { loadDevEnv } from './dev-env';
 
 // --- Server process ------------------------------------------------------------
 
