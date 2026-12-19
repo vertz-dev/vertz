@@ -1,6 +1,6 @@
 {
   "name": "@vertz-examples/task-manager",
-  "version": "0.2.80",
+  "version": "0.2.81",
   "private": true,
   "type": "module",
   "scripts": {

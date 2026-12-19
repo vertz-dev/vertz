@@ -1,5 +1,20 @@
 # @vertz/cli
 
+## 0.2.81
+
+### Patch Changes
+
+- Updated dependencies [[`94659ee`](https://github.com/vertz-dev/vertz/commit/94659ee307c42180eb605bf14ef44ac6d6ebadb9)]:
+  - @vertz/db@0.2.81
+  - @vertz/codegen@0.2.81
+  - @vertz/compiler@0.2.81
+  - @vertz/create-vertz-app@0.2.81
+  - @vertz/docs@0.2.81
+  - @vertz/errors@0.2.81
+  - @vertz/sqlite@0.2.81
+  - @vertz/tui@0.2.81
+  - @vertz/ui-server@0.2.81
+
 ## 0.2.80
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@vertz/ui-auth",
-  "version": "0.2.80",
+  "version": "0.2.81",
   "description": "Auth UI components for Vertz — Avatar, OAuthButton, AuthGate, ProtectedRoute",
   "license": "MIT",
   "repository": {

@@ -1,5 +1,13 @@
 # @vertz/cloudflare
 
+## 0.2.81
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @vertz/core@0.2.81
+  - @vertz/ui-server@0.2.81
+
 ## 0.2.80
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @vertz/ui
 
+## 0.2.81
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @vertz/fetch@0.2.81
+  - @vertz/schema@0.2.81
+
 ## 0.2.80
 
 ### Patch Changes

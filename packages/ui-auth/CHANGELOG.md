@@ -1,5 +1,13 @@
 # @vertz/ui-auth
 
+## 0.2.81
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @vertz/icons@0.2.81
+  - @vertz/ui@0.2.81
+
 ## 0.2.80
 
 ### Patch Changes

@@ -1,5 +1,34 @@
 # @vertz/server
 
+## 0.2.81
+
+### Patch Changes
+
+- [#3026](https://github.com/vertz-dev/vertz/pull/3026) [`94659ee`](https://github.com/vertz-dev/vertz/commit/94659ee307c42180eb605bf14ef44ac6d6ebadb9) Thanks [@viniciusdacal](https://github.com/viniciusdacal)! - Custom entity actions now load their row with the same tenant filter as `get`, so a record-level action on a row outside the caller's tenant returns 404.
+
+  `rules.entitlement()` is now evaluated in custom entity actions, service actions and agent invoke routes, including on servers that define no entities; previously it always denied there. On servers without entities, auth now also receives the auto-wired role and closure stores (access set in the JWT, `/api/auth/access-set`, automatic tenant endpoints), matching servers with entities. Tenant listing and tenant-level resolution no longer fail when the tenant table isn't registered as an entity.
+
+  Client `where` filters on list endpoints now narrow the result set instead of replacing a `rules.where()` condition on the same column. The same applies when the indirect tenant filter and an access rule constrain the same column, and to `rules.all()` with several `rules.where()` on one column. Hidden and non-filterable columns are now also rejected inside `AND`, `OR` and `NOT` filters and through JSONB path keys (`col->key` is checked as `col`), and malformed filters return 400.
+
+  When an entity's composite primary key includes a column that is also filtered by the access scope (for example `tenantId`), the id from the URL no longer replaces the filter value: both conditions must match. Custom action paths on composite-key entities must name every key column or none of them, and `:id` is only treated as the record id when it is a whole path segment.
+
+- [#3027](https://github.com/vertz-dev/vertz/pull/3027) [`9daf496`](https://github.com/vertz-dev/vertz/commit/9daf49692dea97817739103346943dfcd4989e3d) Thanks [@viniciusdacal](https://github.com/viniciusdacal)! - `ctx.entity` and `ctx.entities.*` inside entity actions, hooks and service handlers now apply the caller's tenant scope, the same as the entity's routes: reads only return rows of the caller's tenant, `update`/`delete` on another tenant's row throw `EntityNotFoundError`, and `create` takes the tenant from the caller. Access rules are still not evaluated for these operations.
+
+  Behaviour changes:
+
+  - `ctx.entities.<name>.create()` rejects a tenant column that differs from the caller's tenant (it used to write whatever was passed). Seeding another tenant, e.g. from `after.create` of a new workspace, or writing from webhooks and scheduled jobs, should use the `db` client directly.
+  - Callers without a tenant create tenantless rows in directly scoped entities (any entity with a `tenantId` column, including `@vertz/agents` sessions) when the tenant column is nullable, keep its default when it has one, and get a clean `403` otherwise (previously a database error). They can't create rows in entities scoped through a parent.
+  - An update can no longer move a row to another tenant: the tenant column is ignored, and for entities scoped through a parent, a new parent must belong to the caller's tenant and can't be cleared (`403`). This applies to `PATCH` routes too.
+  - `EntityOperations.get()` is typed as possibly `null`.
+  - `EntityRegistry.createScopedProxy()` is replaced by `createRequestProxy(inject, caller)`, and request-scoped access to an entity without registered scoped operations throws instead of falling back to unscoped operations.
+  - Service handler contexts now carry `tenantLevel`.
+
+- Updated dependencies [[`94659ee`](https://github.com/vertz-dev/vertz/commit/94659ee307c42180eb605bf14ef44ac6d6ebadb9)]:
+  - @vertz/db@0.2.81
+  - @vertz/core@0.2.81
+  - @vertz/errors@0.2.81
+  - @vertz/schema@0.2.81
+
 ## 0.2.80
 
 ### Patch Changes

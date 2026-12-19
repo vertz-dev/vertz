@@ -1,5 +1,12 @@
 # @vertz/fetch
 
+## 0.2.81
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @vertz/errors@0.2.81
+
 ## 0.2.80
 
 ### Patch Changes
