@@ -67,6 +67,13 @@ describe('Feature: API-only starter templates', () => {
       expect(pkg.dependencies['better-sqlite3']).toBe('^12.6.2');
     });
 
+    it('lets pnpm 10 run the better-sqlite3 and esbuild install scripts', () => {
+      const pkg = JSON.parse(packageJsonTemplate('my-app'));
+      // pnpm 10 skips dependency build scripts unless allowed; without its native binding
+      // better-sqlite3 fails every query with "Could not locate the bindings file".
+      expect(pkg.pnpm).toEqual({ onlyBuiltDependencies: ['better-sqlite3', 'esbuild'] });
+    });
+
     it('depends on no UI package', () => {
       const pkg = JSON.parse(packageJsonTemplate('my-app'));
       const allDeps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });

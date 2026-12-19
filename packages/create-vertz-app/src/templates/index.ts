@@ -278,6 +278,12 @@ export function packageJsonTemplate(projectName: string): string {
       typescript: '^5.8.0',
       vitest: '^4.1.4',
     },
+    // pnpm 10 skips dependency install scripts unless they are allowed here. better-sqlite3
+    // builds its native binding in one (no binding = every query fails); esbuild's checks
+    // its platform binary. npm and yarn ignore this field.
+    pnpm: {
+      onlyBuiltDependencies: ['better-sqlite3', 'esbuild'],
+    },
   };
 
   return JSON.stringify(pkg, null, 2);
