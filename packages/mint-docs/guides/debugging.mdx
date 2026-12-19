@@ -7,15 +7,34 @@ Vertz apps run on Node.js, so you debug them with the standard Node inspector �
 
 `console.log` output from your server code prints in the terminal running `vertz dev`, which is often enough for a quick look at a value.
 
-## VS Code: debug the dev server
+## Debug the dev server
 
-`vertz dev` runs your app in a separate Node process and replaces it with a fresh one after every change. VS Code's **JavaScript Debug Terminal** attaches to every Node process started from it, including each new server process:
+Start the dev server with `--inspect`:
 
-1. Open the Command Palette and run **Debug: JavaScript Debug Terminal**
-2. In that terminal, run `npm run dev`
-3. Set breakpoints in your `.ts` files — they hit when a request reaches that code
+```bash
+npx vertz dev --inspect
+```
 
-The dev server bundles `src/server.ts` with source maps, so breakpoints and stack traces point at your TypeScript source. After a file change, the debugger attaches to the new server process automatically.
+The server process listens for a debugger on `127.0.0.1:9229` (Node prints `Debugger listening on ws://127.0.0.1:9229/…`). Pass an address to use another port or host, for example `npx vertz dev --inspect=9230` or `--inspect=127.0.0.1:9230`; use another port if 9229 is already taken.
+
+To attach Chrome DevTools, open `chrome://inspect`, click **Open dedicated DevTools for Node**, and set breakpoints in your `.ts` files. `vertz dev` bundles `src/server.ts` with source maps, so breakpoints and stack traces point at your TypeScript source.
+
+`vertz dev` replaces the server process after every change. The new process opens the inspector on the same address, so a client that reconnects on its own (the dedicated DevTools window, or a VS Code `attach` configuration with `"restart": true`) picks it up after each restart:
+
+```json .vscode/launch.json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "node",
+      "request": "attach",
+      "name": "Attach to vertz dev",
+      "port": 9229,
+      "restart": true
+    }
+  ]
+}
+```
 
 ## Chrome DevTools: debug a production build
 
@@ -42,7 +61,7 @@ Attach Chrome DevTools (`chrome://inspect`) or run the command from a VS Code Ja
 
 ## Cloudflare Workers
 
-In a Cloudflare project, `vertz dev` runs `wrangler dev`. Press `d` in the wrangler output to open DevTools for the Worker. See the [Cloudflare deployment guide](/guides/deploy/cloudflare).
+In a Cloudflare project, `vertz dev` runs `wrangler dev`, and `--inspect` does not apply: press `d` in the wrangler output to open DevTools for the Worker. See the [Cloudflare deployment guide](/guides/deploy/cloudflare).
 
 ## What you can break in
 

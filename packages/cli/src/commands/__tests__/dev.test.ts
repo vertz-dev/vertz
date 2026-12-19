@@ -160,6 +160,72 @@ describe('Feature: vertz dev', () => {
     });
   });
 
+  describe('Given --inspect', () => {
+    it('then the server process gets --inspect', async () => {
+      const { deps } = createDeps();
+
+      await devAction({ inspect: true }, deps);
+
+      expect(deps.createNodeDevLoop).toHaveBeenCalledWith(
+        expect.objectContaining({ inspectFlag: '--inspect' }),
+      );
+    });
+
+    it.each(['9230', '127.0.0.1:9230', '0.0.0.0:9230', '[::1]:9230'])(
+      'then --inspect=%s is passed on as is',
+      async (address) => {
+        const { deps } = createDeps();
+
+        await devAction({ inspect: address }, deps);
+
+        expect(deps.createNodeDevLoop).toHaveBeenCalledWith(
+          expect.objectContaining({ inspectFlag: `--inspect=${address}` }),
+        );
+      },
+    );
+
+    it('then without --inspect the server process gets no inspector', async () => {
+      const { deps } = createDeps();
+
+      await devAction({}, deps);
+
+      expect(deps.createNodeDevLoop.mock.calls[0]?.[0].inspectFlag).toBeUndefined();
+    });
+
+    it.each(['abc', '127.0.0.1:', 'localhost:99999', ':9229'])(
+      'then an invalid address (%s) is an error and starts nothing',
+      async (address) => {
+        const { deps } = createDeps();
+
+        const result = await devAction({ inspect: address }, deps);
+
+        expect(result.ok).toBe(false);
+        if (result.ok) return;
+        expect(result.error.message).toBe(
+          `Invalid --inspect address "${address}". Use a port (9230) or host:port (127.0.0.1:9230).`,
+        );
+        expect(deps.createNodeDevLoop).not.toHaveBeenCalled();
+      },
+    );
+
+    it('then in a Cloudflare project it says wrangler has its own inspector and starts wrangler', async () => {
+      writeFileSync(join(projectRoot, 'wrangler.toml'), '');
+      const { deps } = createDeps();
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+      try {
+        await devAction({ inspect: true }, deps);
+
+        expect(logSpy).toHaveBeenCalledWith(
+          '[vertz] --inspect only applies to Node. wrangler dev has its own inspector: press d in its output to open DevTools.',
+        );
+        expect(deps.startWranglerDev).toHaveBeenCalledTimes(1);
+      } finally {
+        logSpy.mockRestore();
+      }
+    });
+  });
+
   describe('Given a wrangler config at the project root', () => {
     it.each(['wrangler.toml', 'wrangler.json', 'wrangler.jsonc'])(
       'then %s starts wrangler dev with the port and host, not the Node loop',

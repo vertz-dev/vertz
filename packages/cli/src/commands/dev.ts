@@ -32,6 +32,11 @@ export interface DevCommandOptions {
   host?: string;
   /** `node` or `cloudflare`. Default: cloudflare when a wrangler config exists, else node. */
   target?: string;
+  /**
+   * Run the Node server process under the inspector: `true` for Node's default address
+   * (127.0.0.1:9229), or a `[host:]port` string.
+   */
+  inspect?: boolean | string;
   verbose?: boolean;
 }
 
@@ -48,6 +53,26 @@ export function resolveDevTarget(
   }
   const hasWranglerConfig = WRANGLER_CONFIGS.some((file) => existsSync(join(projectRoot, file)));
   return ok(hasWranglerConfig ? 'cloudflare' : 'node');
+}
+
+/** A port, or host:port with a hostname, an IPv4 address or a bracketed IPv6 address. */
+const INSPECT_ADDRESS = /^(?:(?:[\w.-]+|\[[\da-f:.]+\]):)?(\d{1,5})$/i;
+
+/** The Node flag for `--inspect[=address]`, or an error for an address Node would reject. */
+export function resolveInspectFlag(
+  inspect: boolean | string | undefined,
+): Result<string | undefined, Error> {
+  if (inspect === undefined || inspect === false) return ok(undefined);
+  if (inspect === true) return ok('--inspect');
+  const port = INSPECT_ADDRESS.exec(inspect)?.[1];
+  if (port === undefined || Number(port) > 65535) {
+    return err(
+      new Error(
+        `Invalid --inspect address "${inspect}". Use a port (9230) or host:port (127.0.0.1:9230).`,
+      ),
+    );
+  }
+  return ok(`--inspect=${inspect}`);
 }
 
 export interface DevActionDeps {
@@ -125,7 +150,15 @@ export async function devAction(
   const target = resolveDevTarget(projectRoot, options.target);
   if (!target.ok) return target;
 
+  const inspectFlag = resolveInspectFlag(options.inspect);
+  if (!inspectFlag.ok) return inspectFlag;
+
   if (target.data === 'cloudflare') {
+    if (inspectFlag.data) {
+      console.log(
+        '[vertz] --inspect only applies to Node. wrangler dev has its own inspector: press d in its output to open DevTools.',
+      );
+    }
     const session = await deps.startWranglerDev({ projectRoot, port, host, verbose });
     if (!session.ok) return session;
     deps.onShutdown(() => session.data.stop());
@@ -149,6 +182,7 @@ export async function devAction(
       host,
       verbose,
       childScript: devChildScript(),
+      inspectFlag: inspectFlag.data,
     });
   } catch (error) {
     return err(error instanceof Error ? error : new Error(String(error)));

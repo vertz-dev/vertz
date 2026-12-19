@@ -45,7 +45,7 @@ describe('createCLI', () => {
     const program = createCLI();
     const cmd = program.commands.find((c) => c.name() === 'dev');
     const longs = cmd?.options.map((o) => o.long);
-    expect(longs).toEqual(['--port', '--host', '--target', '--verbose']);
+    expect(longs).toEqual(['--port', '--host', '--target', '--inspect', '--verbose']);
   });
 
   it('registers generate command', () => {
@@ -280,7 +280,7 @@ describe('createCLI', () => {
       expect(exitSpy).toHaveBeenCalledWith(1);
     });
 
-    it('passes --port as a number, --host and --target, and leaves them unset when omitted', async () => {
+    it('passes --port as a number, --host, --target and --inspect, and leaves them unset when omitted', async () => {
       const devMod = await import('../commands/dev');
       devSpy = vi.spyOn(devMod, 'devAction').mockResolvedValue({
         ok: true,
@@ -297,13 +297,76 @@ describe('createCLI', () => {
         '0.0.0.0',
         '--target',
         'cloudflare',
+        '--inspect=127.0.0.1:9230',
       ]);
+      await createCLI().parseAsync(['node', 'vertz', 'dev', '--inspect']);
       await createCLI().parseAsync(['node', 'vertz', 'dev']);
 
       expect(devSpy.mock.calls).toEqual([
-        [{ port: 0, host: '0.0.0.0', target: 'cloudflare', verbose: undefined }],
-        [{ port: undefined, host: 'localhost', target: undefined, verbose: undefined }],
+        [
+          {
+            port: 0,
+            host: '0.0.0.0',
+            target: 'cloudflare',
+            inspect: '127.0.0.1:9230',
+            verbose: undefined,
+          },
+        ],
+        [
+          {
+            port: undefined,
+            host: 'localhost',
+            target: undefined,
+            inspect: true,
+            verbose: undefined,
+          },
+        ],
+        [
+          {
+            port: undefined,
+            host: 'localhost',
+            target: undefined,
+            inspect: undefined,
+            verbose: undefined,
+          },
+        ],
       ]);
+    });
+
+    it('wires vertz preview to previewAction with the parsed options and real deps', async () => {
+      const previewMod = await import('../commands/preview');
+      const previewSpy = vi.spyOn(previewMod, 'previewAction').mockResolvedValue({
+        ok: false,
+        error: new Error('preview failed'),
+      });
+
+      try {
+        await createCLI().parseAsync([
+          'node',
+          'vertz',
+          'preview',
+          '--port',
+          '4100',
+          '--host',
+          '0.0.0.0',
+          '--no-build',
+        ]);
+
+        const [options, deps] = previewSpy.mock.calls[0] ?? [];
+        expect(options).toEqual({
+          port: 4100,
+          host: '0.0.0.0',
+          build: false,
+          open: undefined,
+          verbose: undefined,
+        });
+        expect(deps?.cwd).toBe(process.cwd());
+        expect(typeof deps?.openBrowser).toBe('function');
+        expect(errorSpy).toHaveBeenCalledWith('preview failed');
+        expect(exitSpy).toHaveBeenCalledWith(1);
+      } finally {
+        previewSpy.mockRestore();
+      }
     });
 
     it('does not call process.exit when dev action returns ok', async () => {
@@ -857,6 +920,34 @@ describe('createCLI', () => {
       expect(logSpy).toHaveBeenCalledWith('Dropped: 2 table(s)');
       expect(logSpy).toHaveBeenCalledWith('Applied: 1 migration(s)');
       expect(mockCtx.close).toHaveBeenCalled();
+    });
+
+    it.each([
+      ['n', 'Aborted.'],
+      ['y', 'Dropped: 0 table(s)'],
+    ])('db reset — answering %s at the confirmation prompt', async (answer, expected) => {
+      const dbMod = await import('../commands/db');
+      resetSpy = vi.spyOn(dbMod, 'dbResetAction').mockResolvedValue({
+        ok: true,
+        data: { tablesDropped: [], migrationsApplied: [] },
+      } as never) as Mock<(...args: unknown[]) => unknown>;
+      const { PassThrough } = await import('node:stream');
+      const stdin = new PassThrough();
+      const stdinDescriptor = Object.getOwnPropertyDescriptor(process, 'stdin');
+      Object.defineProperty(process, 'stdin', { value: stdin, configurable: true });
+      const writeSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+      try {
+        const parsing = createCLI().parseAsync(['node', 'vertz', 'db', 'reset']);
+        stdin.write(`${answer}\n`);
+        await parsing;
+      } finally {
+        writeSpy.mockRestore();
+        if (stdinDescriptor) Object.defineProperty(process, 'stdin', stdinDescriptor);
+      }
+
+      expect(logSpy).toHaveBeenCalledWith(expected);
+      expect(resetSpy).toHaveBeenCalledTimes(answer === 'y' ? 1 : 0);
     });
 
     it('db baseline — success with recorded migrations', async () => {

@@ -96,12 +96,17 @@ export function createCLI(): Command {
       '-t, --target <target>',
       'node or cloudflare (default: cloudflare when a wrangler config exists, else node)',
     )
+    .option(
+      '--inspect [address]',
+      'Run the server process under the Node inspector ([host:]port, default 127.0.0.1:9229)',
+    )
     .option('-v, --verbose', 'Verbose output')
     .action(async (opts) => {
       const result = await devAction({
         port: opts.port !== undefined ? Number(opts.port) : undefined,
         host: opts.host,
         target: opts.target,
+        inspect: opts.inspect,
         verbose: opts.verbose,
       });
       if (!result.ok) {

@@ -226,6 +226,8 @@ export interface ForkDevServerOptions {
   baseEnv?: Record<string, string | undefined>;
   /** How long to wait after SIGTERM before SIGKILL. Default: 2000ms. */
   stopTimeoutMs?: number;
+  /** `--inspect[=address]` for the child, from `vertz dev --inspect`. */
+  inspectFlag?: string;
 }
 
 function isReadyMessage(message: unknown): message is { type: 'ready'; port: number } {
@@ -248,12 +250,14 @@ export function forkDevServer(
   port: number,
   forkFn: ForkFn = nodeFork,
 ): ServerProcess {
-  const { childScript, projectRoot, entry, host, stopTimeoutMs = 2000 } = options;
+  const { childScript, projectRoot, entry, host, stopTimeoutMs = 2000, inspectFlag } = options;
   const baseEnv = options.baseEnv ?? process.env;
 
   const child = forkFn(childScript, [], {
     cwd: projectRoot,
-    execArgv: ['--enable-source-maps'],
+    // Each restart forks a new child, which opens the inspector on the same address once
+    // the previous child has exited (the loop stops it before it forks the next one).
+    execArgv: inspectFlag ? ['--enable-source-maps', inspectFlag] : ['--enable-source-maps'],
     env: {
       NODE_ENV: 'development',
       ...loadDevEnv(projectRoot),
@@ -342,6 +346,8 @@ export interface NodeDevLoopOptions {
   host: string;
   /** Path to `dist/dev-child.js`. */
   childScript: string;
+  /** `--inspect[=address]` for each server process. */
+  inspectFlag?: string;
   verbose?: boolean;
 }
 
@@ -371,7 +377,7 @@ export async function createNodeDevLoop(
   options: NodeDevLoopOptions,
   system: DevSystem = nodeSystem,
 ): Promise<DevLoop> {
-  const { projectRoot, entry, port, host, childScript, verbose } = options;
+  const { projectRoot, entry, port, host, childScript, inspectFlag, verbose } = options;
   const outfile = join(projectRoot, '.vertz', 'dev', 'server.js');
   const builder = await createEsbuildBuilder({ projectRoot, entry, outfile }, system.esbuild);
 
@@ -384,7 +390,7 @@ export async function createNodeDevLoop(
         builder,
         spawn: (serverPort) =>
           forkDevServer(
-            { childScript, projectRoot, entry: outfile, host },
+            { childScript, projectRoot, entry: outfile, host, inspectFlag },
             serverPort,
             system.fork,
           ),

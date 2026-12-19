@@ -299,7 +299,13 @@ describe('Feature: loadDevEnv reads the project .env files', () => {
 // --- forkDevServer -----------------------------------------------------------
 
 describe('Feature: forkDevServer runs the server process', () => {
-  function start(options: { baseEnv?: Record<string, string | undefined>; port?: number } = {}) {
+  function start(
+    options: {
+      baseEnv?: Record<string, string | undefined>;
+      port?: number;
+      inspectFlag?: string;
+    } = {},
+  ) {
     const child = new FakeChild();
     const fork = vi.fn(() => child);
     const server = forkDevServer(
@@ -310,6 +316,7 @@ describe('Feature: forkDevServer runs the server process', () => {
         host: '127.0.0.1',
         baseEnv: options.baseEnv ?? {},
         stopTimeoutMs: 20,
+        inspectFlag: options.inspectFlag,
       },
       options.port ?? 3000,
       fork,
@@ -330,6 +337,18 @@ describe('Feature: forkDevServer runs the server process', () => {
           VERTZ_DEV_HOST: '127.0.0.1',
         }),
       });
+    });
+
+    it('then an inspector flag is added to the child execArgv', () => {
+      const { fork } = start({ inspectFlag: '--inspect=127.0.0.1:9230' });
+
+      expect(fork).toHaveBeenCalledWith(
+        '/cli/dist/dev-child.js',
+        [],
+        expect.objectContaining({
+          execArgv: ['--enable-source-maps', '--inspect=127.0.0.1:9230'],
+        }),
+      );
     });
 
     it('then the child gets NODE_ENV=development, the .env values and the parent env (which wins)', () => {
@@ -510,6 +529,7 @@ describe('Feature: createNodeDevLoop wires the real dependencies', () => {
           port: 3100,
           host: 'localhost',
           childScript: '/cli/dist/dev-child.js',
+          inspectFlag: '--inspect',
         },
         system,
       );
@@ -527,7 +547,7 @@ describe('Feature: createNodeDevLoop wires the real dependencies', () => {
         expect(fork).toHaveBeenCalledWith(
           '/cli/dist/dev-child.js',
           [],
-          expect.objectContaining({ cwd: tmp }),
+          expect.objectContaining({ cwd: tmp, execArgv: ['--enable-source-maps', '--inspect'] }),
         );
         expect(watchers).toHaveLength(2);
         expect(logSpy).toHaveBeenCalledWith(
