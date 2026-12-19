@@ -60,8 +60,9 @@ describe('db command actions', () => {
   });
 
   describe('dbPushAction', () => {
-    it('calls push with queryFn and snapshots', async () => {
-      const ctx = createMockContext();
+    it('calls push with queryFn, snapshots and the database dialect', async () => {
+      const dialect = { name: 'sqlite' } as DbCommandContext['dialect'];
+      const ctx = createMockContext({ dialect });
       pushMock.mockResolvedValue({ sql: 'CREATE TABLE ...', tablesAffected: ['users'] });
 
       const result = await dbPushAction({ ctx });
@@ -70,6 +71,7 @@ describe('db command actions', () => {
         queryFn: ctx.queryFn,
         currentSnapshot: ctx.currentSnapshot,
         previousSnapshot: ctx.previousSnapshot,
+        dialect,
       });
       expect(result.ok).toBe(true);
       if (result.ok) {

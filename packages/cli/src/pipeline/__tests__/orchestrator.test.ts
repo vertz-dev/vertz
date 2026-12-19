@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type PipelineConfig, PipelineOrchestrator } from '../orchestrator';
+import { generate } from '@vertz/codegen';
+import { createCompiler } from '@vertz/compiler';
+import {
+  createPipelineOrchestrator,
+  type PipelineConfig,
+  PipelineOrchestrator,
+} from '../orchestrator';
 
 // Mock the compiler and codegen modules
 vi.mock('@vertz/compiler', () => {
@@ -64,9 +70,6 @@ vi.mock('@vertz/codegen', () => ({
   }),
 }));
 
-const mockRun = vi.fn().mockResolvedValue(undefined);
-const mockClose = vi.fn().mockResolvedValue(undefined);
-
 describe('PipelineOrchestrator', () => {
   let orchestrator: PipelineOrchestrator;
 
@@ -75,7 +78,6 @@ describe('PipelineOrchestrator', () => {
       sourceDir: 'src',
       outputDir: '.vertz/generated',
       typecheck: false,
-      autoSyncDb: false,
       port: 3000,
       host: 'localhost',
     });
@@ -103,14 +105,12 @@ describe('PipelineOrchestrator', () => {
   });
 
   describe('runFull', () => {
-    it('should run analyze, db-sync, codegen and openapi (no UI stage)', async () => {
+    it('should run analyze, codegen and openapi (no UI or DB stage)', async () => {
       const result = await orchestrator.runFull();
 
       expect(result.success).toBe(true);
       const stageNames = result.stages.map((s) => s.stage);
-      expect(stageNames).toEqual(['analyze', 'db-sync', 'codegen', 'openapi']);
-      // db-sync must run before codegen
-      expect(stageNames.indexOf('db-sync')).toBeLessThan(stageNames.indexOf('codegen'));
+      expect(stageNames).toEqual(['analyze', 'codegen', 'openapi']);
     });
 
     it('should return AppIR after successful analysis', async () => {
@@ -165,84 +165,93 @@ describe('PipelineOrchestrator', () => {
     });
   });
 
-  describe('db-sync stage', () => {
-    beforeEach(() => {
-      mockRun.mockReset().mockResolvedValue(undefined);
-      mockClose.mockReset().mockResolvedValue(undefined);
-    });
+  describe('failures', () => {
+    function compilerWith(overrides: Record<string, unknown>) {
+      const base = vi.mocked(createCompiler).getMockImplementation()?.({} as never);
+      vi.mocked(createCompiler).mockReturnValueOnce({ ...base, ...overrides } as never);
+    }
 
-    it('should skip db-sync when autoSyncDb is false', async () => {
-      const result = await orchestrator.runStages(['db-sync']);
-
-      expect(result.success).toBe(true);
-      expect(result.stages[0]?.stage).toBe('db-sync');
-      expect(result.stages[0]?.output).toContain('skipped');
-      expect(mockRun).not.toHaveBeenCalled();
-    });
-
-    it('should skip gracefully when runner factory throws', async () => {
-      const dbOrchestrator = new PipelineOrchestrator({
-        sourceDir: 'src',
-        outputDir: '.vertz/generated',
-        typecheck: false,
-        autoSyncDb: true,
-        port: 3000,
-        host: 'localhost',
-        _dbSyncRunner: async () => {
-          throw new Error('No valid `db` config');
-        },
+    it('stops after analyze when validation reports errors', async () => {
+      compilerWith({
+        validate: vi.fn().mockResolvedValue([{ severity: 'error', message: 'bad' }]),
       });
 
-      const result = await dbOrchestrator.runStages(['db-sync']);
-
-      expect(result.success).toBe(true);
-      expect(result.stages[0]?.output).toContain('skipped');
-      expect(mockRun).not.toHaveBeenCalled();
-
-      await dbOrchestrator.dispose();
-    });
-
-    it('should run db-sync when config exists and autoSyncDb is true', async () => {
-      const dbOrchestrator = new PipelineOrchestrator({
-        sourceDir: 'src',
-        outputDir: '.vertz/generated',
-        typecheck: false,
-        autoSyncDb: true,
-        port: 3000,
-        host: 'localhost',
-        _dbSyncRunner: async () => ({ run: mockRun, close: mockClose }),
-      });
-
-      const result = await dbOrchestrator.runStages(['db-sync']);
-
-      expect(result.success).toBe(true);
-      expect(result.stages[0]?.output).toBe('DB sync complete');
-      expect(mockRun).toHaveBeenCalled();
-      expect(mockClose).toHaveBeenCalled();
-
-      await dbOrchestrator.dispose();
-    });
-
-    it('should close connection even when run throws', async () => {
-      mockRun.mockRejectedValue(new Error('Migration failed'));
-
-      const dbOrchestrator = new PipelineOrchestrator({
-        sourceDir: 'src',
-        outputDir: '.vertz/generated',
-        typecheck: false,
-        autoSyncDb: true,
-        port: 3000,
-        host: 'localhost',
-        _dbSyncRunner: async () => ({ run: mockRun, close: mockClose }),
-      });
-
-      const result = await dbOrchestrator.runStages(['db-sync']);
+      const result = await orchestrator.runFull();
 
       expect(result.success).toBe(false);
-      expect(result.stages[0]?.error?.message).toBe('Migration failed');
-      expect(mockClose).toHaveBeenCalled();
+      expect(result.stages.map((s) => s.stage)).toEqual(['analyze']);
+      expect(result.stages[0]?.output).toBe('1 errors');
+    });
 
-      await dbOrchestrator.dispose();
+    it('reports an analyze stage that throws', async () => {
+      compilerWith({ analyze: vi.fn().mockRejectedValue('not an Error') });
+
+      const result = await orchestrator.runStages(['analyze']);
+
+      expect(result.success).toBe(false);
+      expect(result.stages[0]?.error?.message).toBe('not an Error');
+    });
+
+    it('skips openapi when codegen throws', async () => {
+      vi.mocked(generate).mockRejectedValueOnce(new Error('codegen broke'));
+
+      const result = await orchestrator.runFull();
+
+      expect(result.success).toBe(false);
+      expect(result.stages.map((s) => s.stage)).toEqual(['analyze', 'codegen']);
+      expect(result.stages[1]?.error?.message).toBe('codegen broke');
+    });
+
+    it('reports an openapi stage that throws', async () => {
+      compilerWith({
+        getConfig: vi.fn(() => {
+          throw new Error('no config');
+        }),
+      });
+
+      const result = await orchestrator.runFull();
+
+      expect(result.success).toBe(false);
+      expect(result.stages.at(-1)).toMatchObject({ stage: 'openapi', success: false });
+    });
+
+    it('reports a pipeline that throws outside a stage as a failed analyze', async () => {
+      const spy = vi.spyOn(orchestrator, 'initialize').mockRejectedValueOnce(new Error('boom'));
+
+      const result = await orchestrator.runFull();
+
+      expect(result.success).toBe(false);
+      expect(result.stages).toEqual([
+        expect.objectContaining({ stage: 'analyze', success: false }),
+      ]);
+      spy.mockRestore();
+    });
+
+    it('fails codegen and openapi without an AppIR', async () => {
+      const result = await orchestrator.runStages(['codegen', 'openapi']);
+
+      expect(result.success).toBe(false);
+      expect(result.stages.map((s) => s.error?.message)).toEqual([
+        'No AppIR available. Run analyze first.',
+        'No AppIR available. Run analyze first.',
+      ]);
+    });
+
+    it('ignores unknown stages', async () => {
+      const result = await orchestrator.runStages(['db-sync' as 'analyze']);
+
+      expect(result.stages).toEqual([]);
+    });
+  });
+
+  describe('accessors', () => {
+    it('exposes the AppIR, the running flag and a factory', async () => {
+      expect(orchestrator.getAppIR()).toBeNull();
+      await orchestrator.runStages(['analyze']);
+
+      expect(orchestrator.getAppIR()).not.toBeNull();
+      expect(orchestrator.isPipelineRunning()).toBe(false);
+      expect(createPipelineOrchestrator()).toBeInstanceOf(PipelineOrchestrator);
     });
   });
 

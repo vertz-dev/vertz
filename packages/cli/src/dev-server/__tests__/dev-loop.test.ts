@@ -217,6 +217,81 @@ describe('Feature: vertz dev loop', () => {
     });
   });
 
+  describe('Given a database sync step', () => {
+    function withSync(f: ReturnType<typeof createFakes>, sync: () => Promise<void>) {
+      const server = f.deps.server;
+      if (!server) throw new TypeError('expected server deps');
+      f.deps.server = { ...server, syncDatabase: sync };
+    }
+
+    it('then it syncs after a successful build and before the old server stops', async () => {
+      const f = createFakes();
+      withSync(f, async () => {
+        f.events.push('db-sync');
+      });
+      loop = createDevLoop({ port: 3000, host: 'localhost', debounceMs: DEBOUNCE_MS }, f.deps);
+      await loop.start();
+      expect(f.events.slice(0, 3)).toEqual(['build', 'db-sync', 'spawn:1']);
+      f.events.length = 0;
+
+      f.change('src/schema.ts');
+      await loop.idle();
+
+      expect(f.events).toEqual(['build', 'db-sync', 'stop:1', 'spawn:2', 'codegen:changed']);
+    });
+
+    it('then it does not sync when the build fails', async () => {
+      const f = createFakes();
+      const sync = vi.fn(async () => {});
+      withSync(f, sync);
+      f.builder.rebuild.mockResolvedValueOnce({ ok: false, message: 'boom' });
+      loop = createDevLoop({ port: 3000, host: 'localhost', debounceMs: DEBOUNCE_MS }, f.deps);
+
+      await loop.start();
+
+      expect(sync).not.toHaveBeenCalled();
+    });
+
+    it('then stop() during the sync starts no server', async () => {
+      const f = createFakes();
+      let releaseSync!: () => void;
+      let syncStarted!: () => void;
+      const started = new Promise<void>((resolve) => {
+        syncStarted = resolve;
+      });
+      withSync(
+        f,
+        () =>
+          new Promise<void>((resolve) => {
+            releaseSync = resolve;
+            syncStarted();
+          }),
+      );
+      loop = createDevLoop({ port: 3000, host: 'localhost', debounceMs: DEBOUNCE_MS }, f.deps);
+      const starting = loop.start();
+      await started;
+
+      const stopping = loop.stop();
+      releaseSync();
+      await Promise.all([starting, stopping]);
+
+      expect(f.spawn).not.toHaveBeenCalled();
+    });
+
+    it('then a throwing sync is printed and the server still starts', async () => {
+      const f = createFakes();
+      withSync(f, async () => {
+        throw new Error('database is locked');
+      });
+      loop = createDevLoop({ port: 3000, host: 'localhost', debounceMs: DEBOUNCE_MS }, f.deps);
+
+      await loop.start();
+
+      expect(f.errors).toContain('Database schema sync failed: database is locked');
+      expect(f.spawn).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('Given src/schema.ts changes', () => {
     it('then codegen runs again (not only for *.entity.ts files)', async () => {
       const f = createFakes();

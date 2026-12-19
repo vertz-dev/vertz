@@ -128,6 +128,16 @@ describe('Feature: API-only starter templates', () => {
       expect(result).toContain('export const codegen');
       expect(result).toContain("generators: ['typescript']");
     });
+
+    it('exports a db config for src/schema.ts and the same SQLite file as src/db.ts', () => {
+      const result = vertzConfigTemplate();
+      expect(result).toContain('export const db = {');
+      expect(result).toContain("dialect: 'sqlite'");
+      expect(result).toContain("schema: './src/schema.ts'");
+      const path = dbTemplate().match(/path: '([^']+)'/)?.[1];
+      expect(path).toBe('.vertz/data/app.db');
+      expect(result).toContain(`url: '${path}'`);
+    });
   });
 
   describe('envTemplate / envExampleTemplate', () => {

@@ -299,72 +299,92 @@ export async function loadMigrationFiles(dir: string): Promise<MigrationFile[]> 
 }
 
 /**
- * Lightweight context for autoMigrate() — avoids loading migration files,
- * previous snapshots, or creating storage. Schema is loaded with cache-busting
- * so changes are always picked up on repeat calls.
+ * What the schema sync `vertz dev` runs before each server (re)start needs (see
+ * `dev-server/db-sync.ts`): the schema as declared now and a connection to the database.
  */
-export interface AutoMigrateContext {
-  currentSchema: SchemaSnapshot;
-  snapshotPath: string;
-  dialect: 'sqlite';
-  db: MigrationQueryFn;
+export interface DbSyncContext {
+  dialectName: 'sqlite' | 'postgres';
+  dialect: Dialect;
+  currentSnapshot: SchemaSnapshot;
+  queryFn: MigrationQueryFn;
   close: () => Promise<void>;
 }
 
-export async function loadAutoMigrateContext(): Promise<AutoMigrateContext> {
-  const configPath = resolve(process.cwd(), 'vertz.config.ts');
+/**
+ * Import a TypeScript module without jiti's module cache: `vertz dev` is a long-running
+ * process and must see every edit to the config and the schema (and the files they import).
+ * @internal — exported for tests
+ */
+export async function _importFresh(path: string): Promise<Record<string, unknown>> {
+  const { createJiti } = await import('jiti');
+  const jiti = createJiti(import.meta.url, {
+    interopDefault: true,
+    moduleCache: false,
+    fsCache: false,
+  });
+  return jiti.import(path) as Promise<Record<string, unknown>>;
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Load the `db` config from `<projectRoot>/vertz.config.ts` (the same config `vertz db push`
+ * reads) for the dev schema sync. Returns `null` when there is no config file or it has no
+ * `db` export: the project does not ask the CLI to manage its database. A SQLite path is
+ * resolved from the project root.
+ */
+export async function loadDbSyncContext(projectRoot: string): Promise<DbSyncContext | null> {
+  const configPath = join(projectRoot, 'vertz.config.ts');
+  try {
+    await access(configPath);
+  } catch {
+    return null;
+  }
 
   let configModule: Record<string, unknown>;
   try {
-    configModule = await _importConfig(configPath);
-  } catch {
-    try {
-      await access(configPath);
-    } catch {
-      throw new Error(`Could not find vertz.config.ts in ${process.cwd()}.`);
-    }
-    throw new Error('Failed to load vertz.config.ts.');
+    configModule = await _importFresh(configPath);
+  } catch (error) {
+    throw new Error(`Failed to load vertz.config.ts: ${describeError(error)}`);
   }
 
   const dbConfig = configModule.db as DbConfig | undefined;
-  if (!dbConfig || !dbConfig.dialect || !dbConfig.schema) {
-    throw new Error('No valid `db` config found in vertz.config.ts.');
+  if (!dbConfig) return null;
+  if (dbConfig.dialect !== 'sqlite' && dbConfig.dialect !== 'postgres') {
+    throw new Error('Missing or unknown `dialect` in the vertz.config.ts db export.');
+  }
+  if (!dbConfig.schema) {
+    throw new Error('Missing `schema` in the vertz.config.ts db export (path to schema file).');
   }
 
-  if (dbConfig.dialect !== 'sqlite') {
-    throw new Error('Auto-migrate in dev currently only supports sqlite.');
-  }
-
-  const cwd = process.cwd();
-  const migrationsDir = resolve(cwd, dbConfig.migrationsDir ?? './migrations');
-  const snapshotPath = dbConfig.snapshotPath
-    ? resolve(cwd, dbConfig.snapshotPath)
-    : join(migrationsDir, '_snapshot.json');
-
-  // Load schema with cache-busting to pick up changes on repeat calls
-  const schemaPath = resolve(cwd, dbConfig.schema);
+  const schemaPath = resolve(projectRoot, dbConfig.schema);
+  let schemaModule: Record<string, unknown>;
   try {
-    await access(schemaPath);
-  } catch {
-    throw new Error(`Schema file not found: ${schemaPath}.`);
+    schemaModule = await _importFresh(schemaPath);
+  } catch (error) {
+    throw new Error(`Failed to load the schema file ${schemaPath}: ${describeError(error)}`);
   }
 
-  const schemaModule = (await import(`${schemaPath}?t=${Date.now()}`)) as Record<string, unknown>;
   const entries = extractSchemaEntries(schemaModule);
   if (entries.length === 0) {
     throw new Error(`No table definitions found in ${schemaPath}.`);
   }
+  const currentSnapshot = createSnapshot(entries);
 
-  const currentSchema = createSnapshot(entries);
-
-  // Open connection only after schema loads successfully (no leak on schema errors)
-  const connection = await createConnection(dbConfig);
+  // Open the connection only once the schema loaded (no leak on schema errors).
+  const url =
+    dbConfig.dialect === 'sqlite' && parseSqliteUrl(dbConfig.url) !== ':memory:'
+      ? resolve(projectRoot, parseSqliteUrl(dbConfig.url))
+      : dbConfig.url;
+  const connection = await createConnection({ ...dbConfig, url });
 
   return {
-    currentSchema,
-    snapshotPath,
-    dialect: 'sqlite',
-    db: connection.queryFn,
+    dialectName: dbConfig.dialect,
+    dialect: dbConfig.dialect === 'sqlite' ? defaultSqliteDialect : defaultPostgresDialect,
+    currentSnapshot,
+    queryFn: connection.queryFn,
     close: connection.close,
   };
 }

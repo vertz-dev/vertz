@@ -19,6 +19,7 @@ import { createNodeDevLoop, type NodeDevLoopOptions } from '../dev-server/dev-de
 import type { DevLoop } from '../dev-server/dev-loop';
 import {
   startWranglerDev,
+  WRANGLER_CONFIGS,
   type WranglerDevOptions,
   type WranglerSession,
 } from '../dev-server/wrangler-dev';
@@ -35,8 +36,6 @@ export interface DevCommandOptions {
 }
 
 export type DevTarget = 'node' | 'cloudflare';
-
-const WRANGLER_CONFIGS = ['wrangler.toml', 'wrangler.json', 'wrangler.jsonc'];
 
 /** The `--target` flag if given, else cloudflare when the root has a wrangler config. */
 export function resolveDevTarget(

@@ -5,7 +5,7 @@
 /**
  * Pipeline stages that can be executed
  */
-export type PipelineStage = 'analyze' | 'openapi' | 'codegen' | 'db-sync';
+export type PipelineStage = 'analyze' | 'openapi' | 'codegen';
 
 /**
  * File categories for smart dispatch
@@ -58,7 +58,7 @@ export interface WatcherConfig {
 export interface PipelineWatcherHandlers {
   analyze: (changes: FileChange[]) => void;
   codegen: (changes: FileChange[]) => void;
-  'db-sync': (changes: FileChange[]) => void;
+  openapi: (changes: FileChange[]) => void;
   error: (error: Error) => void;
 }
 

@@ -1,6 +1,8 @@
 /**
  * `vertz dev` for Cloudflare projects: runs the project's own `wrangler dev` (which bundles
- * and reloads the Worker itself) and only the codegen watcher beside it.
+ * and reloads the Worker itself) and only the codegen watcher beside it. The local D1
+ * database schema is not synced (the Node loop's schema sync has no hook into wrangler's
+ * reloads); a hint says how to apply schema changes.
  *
  * When wrangler exits on its own (a config error, or workerd dying on a reload, e.g. with
  * SQLITE_BUSY on the local D1 state), `vertz dev` reports it and exits with wrangler's
@@ -44,6 +46,20 @@ export function resolveWranglerBin(projectRoot: string): string | null {
   }
 }
 
+export const WRANGLER_CONFIGS: readonly string[] = [
+  'wrangler.toml',
+  'wrangler.json',
+  'wrangler.jsonc',
+];
+
+/** Whether the project's wrangler config declares a D1 database (`d1_databases`). */
+export function hasD1Binding(projectRoot: string): boolean {
+  return WRANGLER_CONFIGS.some((file) => {
+    const path = join(projectRoot, file);
+    return existsSync(path) && readFileSync(path, 'utf-8').includes('d1_databases');
+  });
+}
+
 export interface WranglerDevOptions {
   projectRoot: string;
   port: number;
@@ -59,6 +75,7 @@ export interface WranglerDevDeps {
     options: { cwd: string; stdio?: 'inherit' },
   ): SupervisedChild;
   createCodegenLoop(options: { projectRoot: string; verbose?: boolean }): DevLoop;
+  hasD1Binding(projectRoot: string): boolean;
   log: DevLogger;
 }
 
@@ -66,6 +83,7 @@ export const wranglerDevDeps: WranglerDevDeps = {
   resolveWrangler: resolveWranglerBin,
   spawn: (command, args, options) => spawn(command, args, options),
   createCodegenLoop: createCodegenOnlyLoop,
+  hasD1Binding,
   log: consoleLogger,
 };
 
@@ -100,6 +118,13 @@ export async function startWranglerDev(
     stdio: 'inherit',
   });
   const wrangler = superviseChild(child, WRANGLER_STOP_TIMEOUT_MS);
+  if (deps.hasD1Binding(projectRoot)) {
+    // wrangler owns the local D1 state (.wrangler/state) and reloads the Worker itself, so
+    // there is no restart for the CLI to sync the schema before.
+    deps.log.info(
+      'vertz dev does not sync the local D1 database schema. Apply schema changes with `wrangler d1 migrations apply <DATABASE> --local` (or `wrangler d1 execute <DATABASE> --local --file <file.sql>`).',
+    );
+  }
   const codegen = deps.createCodegenLoop({ projectRoot, verbose });
 
   let stopping = false;

@@ -3,7 +3,7 @@ title: Configuration
 description: 'vertz.config.ts reference'
 ---
 
-The `vertz.config.ts` file at your project root configures the Vertz compiler, codegen, and cloud settings.
+The `vertz.config.ts` file at your project root configures the Vertz compiler, codegen, the database the CLI manages, and cloud settings.
 
 ## Basic structure
 
@@ -79,6 +79,19 @@ export const codegen = {
 
 The `typescript` generator creates a fully typed SDK at `.vertz/generated/client.ts` from your entity and service definitions. This runs automatically during `vertz dev` and `vertz build`.
 
+## Database options
+
+```ts
+export const db = {
+  dialect: 'sqlite', // 'sqlite' or 'postgres'
+  url: '.vertz/data/app.db', // SQLite file path (relative to the project root) or Postgres URL
+  schema: './src/schema.ts', // File that exports your d.table() / d.model() definitions
+  migrationsDir: './migrations', // Optional. Where `vertz db migrate` writes migration files
+};
+```
+
+The `db` export is the database the `vertz db` commands work on. `vertz dev` also uses it to add new tables and columns before each server restart (see [Migrations](/guides/db/migrations#development-workflow)). Point `url` at the same database your `createDb()` call opens.
+
 ## Cloud options
 
 ```ts
@@ -118,6 +131,12 @@ export default {};
 export const codegen = {
   generators: ['typescript'],
 };
+
+export const db = {
+  dialect: 'sqlite',
+  url: '.vertz/data/app.db',
+  schema: './src/schema.ts',
+};
 ```
 
-This uses all defaults — which is the right starting point for most projects.
+The compiler uses all defaults — which is the right starting point for most projects. `db.url` matches the `path` passed to `createDb()` in `src/db.ts`.

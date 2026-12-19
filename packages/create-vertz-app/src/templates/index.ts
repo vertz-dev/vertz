@@ -26,7 +26,8 @@ npm run codegen      # Regenerate the typed SDK in .vertz/generated/
 npm test             # Run tests (Vitest)
 \`\`\`
 
-The dev server automatically runs codegen and migrations when files change.
+The dev server reruns codegen on every change and, before each restart, adds new tables and
+columns to the dev database (it never drops or alters existing ones).
 
 ## Project Layout
 
@@ -61,6 +62,7 @@ API consumers should use the generated SDK instead of hand-written \`fetch()\` w
 
 Valid compiler fields: \`sourceDir\`, \`outputDir\`, \`schemas\`, \`openapi\`, \`validation\`.
 Do NOT add \`entryFile\` — it is not a valid config option.
+The \`db\` export (\`dialect\`, \`url\`, \`schema\`) is the database the \`vertz db\` commands and the dev server manage.
 `;
 }
 
@@ -302,7 +304,7 @@ export function tsconfigTemplate(): string {
 }
 
 /**
- * vertz.config.ts template — codegen config
+ * vertz.config.ts template — codegen config and the database the CLI manages
  */
 export function vertzConfigTemplate(): string {
   return `/** @type {import('@vertz/compiler').VertzConfig} */
@@ -311,6 +313,16 @@ export default {};
 /** @type {import('@vertz/codegen').CodegenConfig} */
 export const codegen = {
   generators: ['typescript'],
+};
+
+/**
+ * The database for the \`vertz db\` commands. \`vertz dev\` also uses it to add new tables
+ * and columns before each restart. Keep \`url\` in sync with \`path\` in src/db.ts.
+ */
+export const db = {
+  dialect: 'sqlite',
+  url: '.vertz/data/app.db',
+  schema: './src/schema.ts',
 };
 `;
 }

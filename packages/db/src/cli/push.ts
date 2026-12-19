@@ -1,3 +1,4 @@
+import type { Dialect } from '../dialect';
 import type { MigrationQueryFn, SchemaSnapshot } from '../migration';
 import { computeDiff, generateMigrationSql } from '../migration';
 
@@ -5,6 +6,8 @@ export interface PushOptions {
   queryFn: MigrationQueryFn;
   currentSnapshot: SchemaSnapshot;
   previousSnapshot: SchemaSnapshot;
+  /** The database's SQL dialect. Default: Postgres. */
+  dialect?: Dialect;
 }
 
 export interface PushResult {
@@ -18,10 +21,14 @@ export interface PushResult {
 export async function push(options: PushOptions): Promise<PushResult> {
   const diff = computeDiff(options.previousSnapshot, options.currentSnapshot);
 
-  const sql = generateMigrationSql(diff.changes, {
-    tables: options.currentSnapshot.tables,
-    enums: options.currentSnapshot.enums,
-  });
+  const sql = generateMigrationSql(
+    diff.changes,
+    {
+      tables: options.currentSnapshot.tables,
+      enums: options.currentSnapshot.enums,
+    },
+    options.dialect,
+  );
 
   // Apply SQL directly
   if (sql.length > 0) {

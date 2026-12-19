@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MigrationQueryFn, SchemaSnapshot } from '../../migration';
+import { defaultSqliteDialect } from '../../dialect';
 import { push } from '../push';
 
 describe('push', () => {
@@ -116,5 +117,34 @@ describe('push', () => {
 
     expect(result.sql).toContain('ADD COLUMN');
     expect(result.tablesAffected).toContain('users');
+  });
+  it('generates SQL for the given dialect (SQLite column types, not Postgres)', async () => {
+    const previous: SchemaSnapshot = { version: 1, tables: {}, enums: {} };
+    const current: SchemaSnapshot = {
+      version: 1,
+      tables: {
+        users: {
+          columns: {
+            id: { type: 'uuid', nullable: false, primary: true, unique: false },
+            active: { type: 'boolean', nullable: false, primary: false, unique: false },
+          },
+          indexes: [],
+          foreignKeys: [],
+          _metadata: {},
+        },
+      },
+      enums: {},
+    };
+    const queryFn: MigrationQueryFn = vi.fn().mockResolvedValue({ rows: [], rowCount: 0 });
+
+    const result = await push({
+      queryFn,
+      currentSnapshot: current,
+      previousSnapshot: previous,
+      dialect: defaultSqliteDialect,
+    });
+
+    expect(result.sql).toContain('"id" TEXT');
+    expect(result.sql).not.toContain('UUID');
   });
 });

@@ -2,8 +2,8 @@
  * `vertz dev` end to end (local only: real processes, a real port and a real file watcher).
  *
  * Scaffolds the create-vertz-app starter into a temp dir, runs the built CLI
- * (`dist/vertz.js dev`), edits files and watches the server and codegen react, then
- * stops it with SIGINT and checks the port is free.
+ * (`dist/vertz.js dev`), edits files and watches the server, the database schema sync and
+ * codegen react, then stops it with SIGINT and checks the port is free.
  *
  * Needs the built CLI: `pnpm --filter @vertz/cli build`, then `pnpm --filter @vertz/cli test:integration`.
  */
@@ -102,7 +102,7 @@ describe('Feature: vertz dev on Node (end to end)', () => {
   });
 
   describe('Given the create-vertz-app starter', () => {
-    it('then it serves the API, restarts on edits, regenerates code and frees the port on SIGINT', async () => {
+    it('then it serves the API, restarts on edits, syncs new columns, regenerates code and frees the port on SIGINT', async () => {
       tmp = mkdtempSync(join(tmpdir(), 'vertz-dev-e2e-'));
       await scaffold(tmp, { projectName: 'app', template: 'api' });
       const app = join(tmp, 'app');
@@ -170,7 +170,30 @@ describe('Feature: vertz dev on Node (end to end)', () => {
         15_000,
       );
 
-      // 5. A syntax error keeps the previous server running and prints the build error.
+      // 5. The restart added the column to the existing tasks table (no `vertz db push`):
+      //    creating a task with notes works and returns them.
+      const created = await poll(
+        'POST /api/tasks with notes returns 201',
+        async () => {
+          try {
+            const response = await fetch(`${baseUrl}/api/tasks`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ title: 'With notes', notes: 'synced' }),
+              signal: AbortSignal.timeout(2000),
+            });
+            const body: unknown = await response.json();
+            return response.status === 201 ? body : undefined;
+          } catch {
+            return undefined;
+          }
+        },
+        15_000,
+      );
+      expect(created).toMatchObject({ title: 'With notes', notes: 'synced' });
+      expect(output).toContain('Database schema synced: added tasks.notes');
+
+      // 6. A syntax error keeps the previous server running and prints the build error.
       writeFileSync(entityPath, `${readFileSync(entityPath, 'utf-8')}\nexport const broken = ;\n`);
       await poll(
         'build error in output',
@@ -181,7 +204,7 @@ describe('Feature: vertz dev on Node (end to end)', () => {
       expect(output).toContain('tasks.entity.ts');
       expect(await getStatus(`${baseUrl}/api/tasks`)).toBe(deniedStatus);
 
-      // 6. SIGINT stops the CLI and its server process, and frees the port.
+      // 7. SIGINT stops the CLI and its server process, and frees the port.
       dev.kill('SIGINT');
       expect(await waitForExit(dev, 10_000)).toBe(0);
       expect(await canListen(port)).toBe(true);

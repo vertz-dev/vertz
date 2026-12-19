@@ -62,6 +62,7 @@ export async function dbPushAction(options: DbPushOptions): Promise<Result<PushR
       queryFn: options.ctx.queryFn,
       currentSnapshot: options.ctx.currentSnapshot,
       previousSnapshot: options.ctx.previousSnapshot,
+      dialect: options.ctx.dialect,
     });
     return ok(data);
   } catch (error) {

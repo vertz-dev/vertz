@@ -2,7 +2,7 @@
  * The `vertz dev` loop.
  *
  * Watches the project, reruns codegen on every change and (in Node mode) rebuilds the
- * server entry and swaps in a fresh server process. Codegen and the server restart run at
+ * server entry, syncs the database schema and swaps in a fresh server process. Codegen and the server restart run at
  * the same time. Errors are printed and never end the loop: a failed build keeps the
  * previous server running, a crashed server waits for the next change.
  *
@@ -47,6 +47,12 @@ export interface ServerProcess {
 export interface DevServerDeps {
   builder: ServerBuilder;
   spawn(port: number): ServerProcess;
+  /**
+   * Brings the database schema up to date. Runs after each successful build, before the
+   * old server stops and the new one starts, so the app never sees a half-synced schema
+   * and its own migrations (`autoApply`) find nothing left to do.
+   */
+  syncDatabase?(): Promise<void>;
 }
 
 export interface DevLoopDeps {
@@ -153,6 +159,15 @@ export function createDevLoop(options: DevLoopOptions, deps: DevLoopDeps): DevLo
       return;
     }
     if (stopping) return;
+
+    if (serverDeps.syncDatabase) {
+      try {
+        await serverDeps.syncDatabase();
+      } catch (error) {
+        log.error(`Database schema sync failed: ${errorMessage(error)}`);
+      }
+      if (stopping) return;
+    }
 
     if (current) {
       const previous = current;

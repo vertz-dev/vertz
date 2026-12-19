@@ -41,7 +41,6 @@ export class BuildOrchestrator {
       sourceDir: this.config.sourceDir,
       outputDir: '.vertz/generated',
       typecheck: this.config.typecheck,
-      autoSyncDb: false, // Don't auto-sync in build
       port: 3000,
       host: 'localhost',
     };

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DevLoop } from '../dev-loop';
 import {
+  hasD1Binding,
   resolveWranglerBin,
   startWranglerDev,
   type WranglerDevDeps,
@@ -18,9 +19,10 @@ class FakeChild extends EventEmitter {
   });
 }
 
-function createDeps(options: { bin?: string | null } = {}) {
+function createDeps(options: { bin?: string | null; d1?: boolean } = {}) {
   const events: string[] = [];
   const errors: string[] = [];
+  const info: string[] = [];
   const child = new FakeChild();
   const loop = {
     start: vi.fn(async () => {
@@ -41,9 +43,13 @@ function createDeps(options: { bin?: string | null } = {}) {
       return child;
     }),
     createCodegenLoop: vi.fn((_options: { projectRoot: string; verbose?: boolean }) => loop),
-    log: { info: vi.fn(), error: (message: string) => errors.push(message) },
+    hasD1Binding: vi.fn((_root: string) => options.d1 ?? false),
+    log: {
+      info: (message: string) => info.push(message),
+      error: (message: string) => errors.push(message),
+    },
   } satisfies WranglerDevDeps;
-  return { deps, child, loop, events, errors };
+  return { deps, child, loop, events, errors, info };
 }
 
 const OPTIONS = { projectRoot: '/project', port: 3000, host: 'localhost', verbose: false };
@@ -80,6 +86,27 @@ describe('Feature: vertz dev for Cloudflare projects (wrangler dev)', () => {
         verbose: true,
       });
       expect(events).toEqual(['wrangler:spawn', 'codegen:start']);
+    });
+  });
+
+  describe('Given a D1 binding in the wrangler config', () => {
+    it('then it says the local D1 schema is not synced and how to apply changes', async () => {
+      const { deps, info } = createDeps({ d1: true });
+
+      await startWranglerDev(OPTIONS, deps);
+
+      expect(deps.hasD1Binding).toHaveBeenCalledWith('/project');
+      expect(info).toEqual([
+        'vertz dev does not sync the local D1 database schema. Apply schema changes with `wrangler d1 migrations apply <DATABASE> --local` (or `wrangler d1 execute <DATABASE> --local --file <file.sql>`).',
+      ]);
+    });
+
+    it('then without a D1 binding it prints nothing about D1', async () => {
+      const { deps, info } = createDeps({ d1: false });
+
+      await startWranglerDev(OPTIONS, deps);
+
+      expect(info).toEqual([]);
     });
   });
 
@@ -156,6 +183,37 @@ describe('Feature: vertz dev for Cloudflare projects (wrangler dev)', () => {
 
       expect(settled).toBe('pending');
     });
+  });
+});
+
+describe('Feature: hasD1Binding', () => {
+  let projectRoot: string;
+
+  beforeEach(() => {
+    projectRoot = mkdtempSync(join(tmpdir(), 'vertz-wrangler-d1-'));
+  });
+
+  afterEach(() => {
+    rmSync(projectRoot, { recursive: true, force: true });
+  });
+
+  it('then a wrangler.toml with [[d1_databases]] has a D1 binding', () => {
+    writeFileSync(
+      join(projectRoot, 'wrangler.toml'),
+      'name = "app"\n[[d1_databases]]\nbinding = "DB"\n',
+    );
+    expect(hasD1Binding(projectRoot)).toBe(true);
+  });
+
+  it('then a wrangler.jsonc with "d1_databases" has a D1 binding', () => {
+    writeFileSync(join(projectRoot, 'wrangler.jsonc'), '{ "d1_databases": [{ "binding": "DB" }] }');
+    expect(hasD1Binding(projectRoot)).toBe(true);
+  });
+
+  it('then a config without D1, or no config, has none', () => {
+    expect(hasD1Binding(projectRoot)).toBe(false);
+    writeFileSync(join(projectRoot, 'wrangler.json'), '{ "name": "app" }');
+    expect(hasD1Binding(projectRoot)).toBe(false);
   });
 });
 

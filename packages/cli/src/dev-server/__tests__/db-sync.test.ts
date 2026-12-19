@@ -1,0 +1,438 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { PGlite } from '@electric-sql/pglite';
+import {
+  createDb,
+  createSnapshot,
+  d,
+  defaultPostgresDialect,
+  defaultSqliteDialect,
+  type MigrationQueryFn,
+  type SchemaSnapshot,
+} from '@vertz/db';
+import {
+  createConnection,
+  type DbConnection,
+  type DbSyncContext,
+} from '../../commands/load-db-context';
+import { createDbSyncer, planSchemaSync, syncSchema } from '../db-sync';
+
+function tasksSchema(extra: 'none' | 'notes' = 'none'): SchemaSnapshot {
+  const columns = {
+    id: d.uuid().primary(),
+    title: d.text(),
+    ...(extra === 'notes' ? { notes: d.text().nullable() } : {}),
+  };
+  return createSnapshot([d.table('tasks', columns)]);
+}
+
+describe('Feature: vertz dev database schema sync', () => {
+  let dir: string;
+  let connection: DbConnection;
+
+  function sqliteContext(currentSnapshot: SchemaSnapshot): DbSyncContext {
+    return {
+      dialectName: 'sqlite',
+      dialect: defaultSqliteDialect,
+      currentSnapshot,
+      queryFn: connection.queryFn,
+      close: async () => {},
+    };
+  }
+
+  async function columnsOf(table: string): Promise<string[]> {
+    const { rows } = await connection.queryFn(`PRAGMA table_info("${table}")`, []);
+    return rows.map((row) => String(row.name));
+  }
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'vertz-db-sync-'));
+    connection = await createConnection({
+      dialect: 'sqlite',
+      url: join(dir, 'app.db'),
+      schema: '',
+    });
+  });
+
+  afterEach(async () => {
+    await connection.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  describe('Given an empty SQLite database', () => {
+    it('then it creates every table of the schema', async () => {
+      const result = await syncSchema(sqliteContext(tasksSchema()));
+
+      expect(result.additions).toEqual(['table tasks']);
+      expect(await columnsOf('tasks')).toEqual(['id', 'title']);
+    });
+  });
+
+  describe('Given the tasks table exists and the schema adds a nullable column', () => {
+    it('then it adds the column and keeps the existing rows', async () => {
+      await syncSchema(sqliteContext(tasksSchema()));
+      await connection.queryFn(`INSERT INTO "tasks" ("id", "title") VALUES ('1', 'keep me')`, []);
+
+      const result = await syncSchema(sqliteContext(tasksSchema('notes')));
+
+      expect(result.additions).toEqual(['tasks.notes']);
+      expect(await columnsOf('tasks')).toEqual(['id', 'title', 'notes']);
+      const { rows } = await connection.queryFn('SELECT "title" FROM "tasks"', []);
+      expect(rows).toEqual([{ title: 'keep me' }]);
+    });
+  });
+
+  describe('Given the database already matches the schema', () => {
+    it('then it runs no SQL', async () => {
+      await syncSchema(sqliteContext(tasksSchema('notes')));
+
+      const result = await syncSchema(sqliteContext(tasksSchema('notes')));
+
+      expect(result).toEqual({ additions: [], leftovers: [], sql: '' });
+    });
+  });
+
+  describe('Given the tables were created by createDb({ migrations: { autoApply: true } })', () => {
+    it('then the sync finds nothing to change', async () => {
+      const tasks = d.table('tasks', {
+        id: d.uuid().primary(),
+        title: d.text().min(1),
+        completed: d.boolean().default(false),
+        createdAt: d.timestamp().default('now').readOnly(),
+        updatedAt: d.timestamp().autoUpdate().readOnly(),
+      });
+      const db = createDb({
+        models: { tasks: d.model(tasks) },
+        dialect: 'sqlite',
+        path: join(dir, 'app.db'),
+        migrations: { autoApply: true },
+      });
+      await db.tasks.list();
+      await db.close();
+
+      const result = await syncSchema(sqliteContext(createSnapshot([tasks])));
+
+      expect(result.sql).toBe('');
+    });
+  });
+
+  describe('Given the schema no longer declares a column the database has', () => {
+    it('then the column and its data stay and it is reported as a leftover', async () => {
+      await syncSchema(sqliteContext(tasksSchema('notes')));
+      await connection.queryFn(
+        `INSERT INTO "tasks" ("id", "title", "notes") VALUES ('1', 't', 'precious')`,
+        [],
+      );
+
+      const result = await syncSchema(sqliteContext(tasksSchema()));
+
+      expect(result.sql).toBe('');
+      expect(result.leftovers).toEqual([{ table: 'tasks', column: 'notes', blocksInserts: false }]);
+      const { rows } = await connection.queryFn('SELECT "notes" FROM "tasks"', []);
+      expect(rows).toEqual([{ notes: 'precious' }]);
+    });
+
+    it('then a NOT NULL leftover without a default is flagged as blocking inserts', async () => {
+      await syncSchema(sqliteContext(tasksSchema()));
+
+      const result = await syncSchema(
+        sqliteContext(createSnapshot([d.table('tasks', { id: d.uuid().primary() })])),
+      );
+
+      expect(result.leftovers).toEqual([{ table: 'tasks', column: 'title', blocksInserts: true }]);
+    });
+  });
+
+  describe('Given a table the schema does not declare', () => {
+    it('then it is left alone and not reported', async () => {
+      await connection.queryFn('CREATE TABLE "other_app_table" ("id" TEXT)', []);
+
+      const result = await syncSchema(sqliteContext(tasksSchema()));
+
+      expect(result.leftovers).toEqual([]);
+      expect(await columnsOf('other_app_table')).toEqual(['id']);
+    });
+  });
+});
+
+describe('Feature: vertz dev database schema sync on Postgres', () => {
+  let pg: PGlite;
+  let queryFn: MigrationQueryFn;
+
+  beforeEach(async () => {
+    const { PGlite } = await import('@electric-sql/pglite');
+    pg = new PGlite();
+    queryFn = async (sql, params) => {
+      if (params.length === 0) {
+        const results = await pg.exec(sql);
+        const rows = (results.at(-1)?.rows ?? []) as Record<string, unknown>[];
+        return { rows, rowCount: rows.length };
+      }
+      const result = await pg.query(sql, [...params]);
+      const rows = result.rows as Record<string, unknown>[];
+      return { rows, rowCount: rows.length };
+    };
+  });
+
+  afterEach(async () => {
+    await pg.close();
+  });
+
+  describe('Given the tasks table exists and the schema adds a column', () => {
+    it('then it adds the column', async () => {
+      const context = (currentSnapshot: SchemaSnapshot): DbSyncContext => ({
+        dialectName: 'postgres',
+        dialect: defaultPostgresDialect,
+        currentSnapshot,
+        queryFn,
+        close: async () => {},
+      });
+      await syncSchema(context(tasksSchema()));
+
+      const result = await syncSchema(context(tasksSchema('notes')));
+
+      expect(result.additions).toEqual(['tasks.notes']);
+      const { rows } = await queryFn(
+        `SELECT column_name FROM information_schema.columns WHERE table_name = 'tasks' ORDER BY ordinal_position`,
+        [],
+      );
+      expect(rows.map((row) => row.column_name)).toEqual(['id', 'title', 'notes']);
+    });
+  });
+});
+
+describe('planSchemaSync', () => {
+  describe('Given a camelCase table and column', () => {
+    it('then it matches them to the snake_case names in the database', () => {
+      const current = createSnapshot([
+        d.table('taskComments', { id: d.uuid().primary(), createdBy: d.text() }),
+      ]);
+      const live: SchemaSnapshot = {
+        version: 1,
+        tables: {
+          task_comments: {
+            columns: {
+              id: { type: 'text', nullable: false, primary: true, unique: false },
+              created_by: { type: 'text', nullable: false, primary: false, unique: false },
+            },
+            indexes: [],
+            foreignKeys: [],
+            _metadata: {},
+          },
+        },
+        enums: {},
+      };
+
+      const plan = planSchemaSync(current, live, 'postgres');
+
+      expect(plan.additions).toEqual([]);
+      expect(plan.leftovers).toEqual([]);
+      expect(plan.baseline.tables.taskComments?.columns).toEqual(
+        current.tables.taskComments?.columns,
+      );
+    });
+  });
+
+  describe('Given indexes and foreign keys on existing and new columns', () => {
+    it('then the baseline keeps only those whose columns the database has', () => {
+      const column = { type: 'text', nullable: true, primary: false, unique: false };
+      const current: SchemaSnapshot = {
+        version: 1,
+        tables: {
+          comments: {
+            columns: { id: column, taskId: column, authorId: column },
+            indexes: [{ columns: ['taskId'] }, { columns: ['authorId'] }],
+            foreignKeys: [
+              { column: 'taskId', targetTable: 'tasks', targetColumn: 'id' },
+              { column: 'authorId', targetTable: 'users', targetColumn: 'id' },
+            ],
+            _metadata: {},
+          },
+        },
+        enums: {},
+      };
+      const live: SchemaSnapshot = {
+        version: 1,
+        tables: {
+          comments: {
+            columns: { id: column, task_id: column },
+            indexes: [],
+            foreignKeys: [],
+            _metadata: {},
+          },
+        },
+        enums: {},
+      };
+
+      const { baseline, additions } = planSchemaSync(current, live, 'sqlite');
+
+      expect(additions).toEqual(['comments.authorId']);
+      expect(baseline.tables.comments?.indexes).toEqual([{ columns: ['taskId'] }]);
+      expect(baseline.tables.comments?.foreignKeys).toEqual([
+        { column: 'taskId', targetTable: 'tasks', targetColumn: 'id' },
+      ]);
+    });
+  });
+
+  describe('Given a Postgres enum the database does not have yet', () => {
+    it('then the baseline leaves it out so the sync creates it', () => {
+      const current: SchemaSnapshot = {
+        version: 1,
+        tables: {},
+        enums: { status: ['open', 'done'], priority: ['low', 'high'] },
+      };
+      const live: SchemaSnapshot = { version: 1, tables: {}, enums: { status: ['open', 'done'] } };
+
+      expect(planSchemaSync(current, live, 'postgres').baseline.enums).toEqual({
+        status: ['open', 'done'],
+      });
+      expect(planSchemaSync(current, live, 'sqlite').baseline.enums).toEqual(current.enums);
+    });
+  });
+});
+
+describe('createDbSyncer', () => {
+  function fakeLog() {
+    const info: string[] = [];
+    const errors: string[] = [];
+    return {
+      info,
+      errors,
+      log: {
+        info: (message: string) => info.push(message),
+        error: (message: string) => errors.push(message),
+      },
+    };
+  }
+
+  function fakeContext(overrides: Partial<DbSyncContext> = {}): DbSyncContext {
+    return {
+      dialectName: 'sqlite',
+      dialect: defaultSqliteDialect,
+      currentSnapshot: tasksSchema(),
+      queryFn: vi.fn(),
+      close: vi.fn(async () => {}),
+      ...overrides,
+    };
+  }
+
+  describe('Given vertz.config.ts has no db export', () => {
+    it('then it prints the hint once and syncs nothing', async () => {
+      const { info, errors, log } = fakeLog();
+      const sync = createDbSyncer({ load: async () => null, log, sync: vi.fn() });
+
+      await sync();
+      await sync();
+
+      expect(info).toEqual([
+        'No `db` export in vertz.config.ts, so vertz dev does not sync the database schema.',
+      ]);
+      expect(errors).toEqual([]);
+    });
+  });
+
+  describe('Given the config or schema fails to load', () => {
+    it('then it prints the error and resolves', async () => {
+      const { errors, log } = fakeLog();
+      const sync = createDbSyncer({
+        load: async () => {
+          throw new Error('Failed to load schema file');
+        },
+        log,
+        sync: vi.fn(),
+      });
+
+      await sync();
+
+      expect(errors).toEqual(['Database schema sync skipped: Failed to load schema file']);
+    });
+  });
+
+  describe('Given the sync adds a column', () => {
+    it('then it prints what it added and closes the connection', async () => {
+      const { info, log } = fakeLog();
+      const context = fakeContext();
+      const sync = createDbSyncer({
+        load: async () => context,
+        log,
+        sync: async () => ({ additions: ['tasks.notes'], leftovers: [], sql: 'ALTER …' }),
+      });
+
+      await sync();
+
+      expect(info).toEqual(['Database schema synced: added tasks.notes']);
+      expect(context.close).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('Given a leftover column', () => {
+    it('then it warns once, saying the column was kept', async () => {
+      const { errors, log } = fakeLog();
+      const sync = createDbSyncer({
+        load: async () => fakeContext(),
+        log,
+        sync: async () => ({
+          additions: [],
+          leftovers: [
+            { table: 'tasks', column: 'notes', blocksInserts: false },
+            { table: 'tasks', column: 'title', blocksInserts: true },
+          ],
+          sql: '',
+        }),
+      });
+
+      await sync();
+      await sync();
+
+      expect(errors).toEqual([
+        'Database: tasks.notes is no longer in the schema. vertz dev never drops columns, so it stays with its data.',
+        'Database: tasks.title is no longer in the schema. vertz dev never drops columns, so it stays with its data. It is NOT NULL without a default, so inserts into tasks fail until you drop it.',
+      ]);
+    });
+  });
+
+  describe('Given the sync fails', () => {
+    it('then it prints the error, closes the connection and resolves', async () => {
+      const { errors, log } = fakeLog();
+      const context = fakeContext({
+        close: vi.fn(async () => {
+          throw new Error('close failed');
+        }),
+      });
+      const sync = createDbSyncer({
+        load: async () => context,
+        log,
+        sync: async () => {
+          throw new Error('Cannot add a NOT NULL column with default value NULL');
+        },
+      });
+
+      await sync();
+
+      expect(errors).toEqual([
+        'Database schema sync failed: Cannot add a NOT NULL column with default value NULL. A new NOT NULL column on an existing table needs a .default(...), or make it .nullable().',
+      ]);
+      expect(context.close).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('Given the database does not answer in time', () => {
+    it('then it gives up after the timeout and resolves', async () => {
+      const { errors, log } = fakeLog();
+      const sync = createDbSyncer({
+        load: () => new Promise<DbSyncContext | null>(() => {}),
+        log,
+        sync: vi.fn(),
+        timeoutMs: 5,
+      });
+
+      await sync();
+
+      expect(errors).toEqual([
+        'Database schema sync timed out after 5ms; starting the server without it.',
+      ]);
+    });
+  });
+});

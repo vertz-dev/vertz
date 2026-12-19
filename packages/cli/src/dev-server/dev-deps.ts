@@ -11,6 +11,7 @@ import { readFileSync, watch } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parseEnv } from 'node:util';
 import * as esbuild from 'esbuild';
+import { type DbSyncContext, loadDbSyncContext } from '../commands/load-db-context';
 import {
   type PipelineConfig,
   PipelineOrchestrator,
@@ -26,6 +27,7 @@ import {
   type ServerBuilder,
   type ServerProcess,
 } from './dev-loop';
+import { createDbSyncer } from './db-sync';
 
 // --- Watcher -------------------------------------------------------------------
 
@@ -298,16 +300,11 @@ export function createCodegenRunner(orchestrator: CodegenOrchestrator): CodegenR
   };
 }
 
-/**
- * Dev codegen config. `autoSyncDb` is off: the app migrates its own database
- * (`createDb({ migrations: { autoApply: true } })`), so the CLI must not run a second
- * migrator against the same database.
- */
+/** Dev codegen config. The database schema is synced by the loop, not by the pipeline. */
 export const DEV_PIPELINE_CONFIG: PipelineConfig = {
   sourceDir: 'src',
   outputDir: '.vertz/generated',
   typecheck: false,
-  autoSyncDb: false,
   open: false,
   port: 0,
   host: 'localhost',
@@ -325,6 +322,8 @@ export interface DevSystem {
   fork: ForkFn;
   esbuild: EsbuildApi;
   createOrchestrator(config: PipelineConfig): CodegenOrchestrator;
+  /** The `db` config and schema for the schema sync; `null` without a `db` config. */
+  loadDbSyncContext(projectRoot: string): Promise<DbSyncContext | null>;
 }
 
 export const nodeSystem: DevSystem = {
@@ -332,6 +331,7 @@ export const nodeSystem: DevSystem = {
   fork: nodeFork,
   esbuild,
   createOrchestrator: (config) => new PipelineOrchestrator(config),
+  loadDbSyncContext,
 };
 
 export interface NodeDevLoopOptions {
@@ -363,7 +363,10 @@ export function createCodegenOnlyLoop(
   );
 }
 
-/** The `vertz dev` loop for Node: watch, codegen, bundle and a forked server process. */
+/**
+ * The `vertz dev` loop for Node: watch, codegen, bundle, sync the database schema and a
+ * forked server process.
+ */
 export async function createNodeDevLoop(
   options: NodeDevLoopOptions,
   system: DevSystem = nodeSystem,
@@ -385,6 +388,10 @@ export async function createNodeDevLoop(
             serverPort,
             system.fork,
           ),
+        syncDatabase: createDbSyncer({
+          load: () => system.loadDbSyncContext(projectRoot),
+          log: consoleLogger,
+        }),
       },
       log: consoleLogger,
     },

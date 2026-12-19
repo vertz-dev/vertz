@@ -3,7 +3,7 @@ title: Migrations
 description: 'Automatic schema migrations during development, explicit migrations for production'
 ---
 
-Vertz handles migrations by diffing your TypeScript schema against the database. During development, `vertz db push` syncs the database with your schema in one command, and a SQLite database with `migrations: { autoApply: true }` creates missing tables on its own. For production, you generate migration files and apply them explicitly.
+Vertz handles migrations by diffing your TypeScript schema against the database. During development, `vertz dev` adds new tables and columns to the database before every server restart, so a new field just works. For production, you generate migration files and apply them explicitly.
 
 ## Getting started
 
@@ -12,10 +12,10 @@ Vertz handles migrations by diffing your TypeScript schema against the database.
     Create a `.schema.ts` file with your table definitions using the `d` builder. See the [schema
     guide](/guides/db/schema) for details.
   </Step>
-  <Step title="Sync the development database">
-    Run `vertz db push` after a schema change. It applies the schema diff to the database without
-    writing a migration file. `vertz dev` restarts the app on every save, so a
-    SQLite database with `migrations: { autoApply: true }` also creates new tables on its own.
+  <Step title="Let `vertz dev` sync the development database">
+    With a `db` export in `vertz.config.ts` (projects from `npm create vertz` have one), `vertz dev`
+    adds new tables and columns before it restarts the server after each save. No migration file is
+    written.
   </Step>
   <Step title="Generate migration files before deploying">
     When you're ready to deploy, run `vertz db migrate` to create a migration file, then `vertz db
@@ -27,13 +27,15 @@ Vertz handles migrations by diffing your TypeScript schema against the database.
 
 | Command            | Creates migration file? |   Applies to DB?   | Use when                                                        |
 | ------------------ | :---------------------: | :----------------: | --------------------------------------------------------------- |
+| `vertz dev`        |           No            |  Yes (adds only)   | Local development — runs before every server restart            |
 | `vertz db push`    |           No            |        Yes         | Local development — sync the schema without a migration file    |
 | `vertz db migrate` |           Yes           |        Yes         | Generating a reviewable migration file for production           |
 | `vertz db deploy`  |           No            | Yes (pending only) | Production deployments — applies committed migration files      |
 | `vertz db pull`    |           No            |         No         | Generate a schema file from an existing database                |
 | `autoMigrate()`    |           No            |        Yes         | Programmatic dev setup (test suites, scripts). **SQLite only.** |
 
-- **`vertz db push`** — the default for local development and CI test databases: applies schema changes without generating a migration file.
+- **`vertz dev`** — adds new tables and columns before each restart; never drops or alters anything. See [Development workflow](#development-workflow).
+- **`vertz db push`** — for local and CI test databases outside `vertz dev`: applies schema changes without generating a migration file.
 - **`vertz db migrate`** — generates a numbered `.sql` file in your migrations directory and applies it. Commit this file to version control.
 - **`vertz db deploy`** — reads migration files from disk and applies any that haven't been applied yet. Never generates new files. Safe for production.
 - **`vertz db pull`** — connects to an existing database and generates a TypeScript schema file. See the [introspection guide](/guides/db/introspection).
@@ -65,17 +67,36 @@ The migrations directory defaults to `./migrations/` and can be changed via `mig
 
 ## Development workflow
 
-`vertz dev` restarts the app and regenerates the SDK on every save, but it does not migrate the database itself. Keep the database in sync with one of these:
+On Node, `vertz dev` syncs the database schema before every server (re)start: after a save, it rebuilds the app, brings the database up to date, then swaps in the new server. It reads the database from the `db` export in `vertz.config.ts` (the same config the `vertz db` commands use) and works for SQLite and PostgreSQL:
 
-- **`autoApply` (SQLite)** — `createDb({ dialect: 'sqlite', path, migrations: { autoApply: true } })` creates any missing tables when the app starts. It does not alter existing tables, so a new column on an existing table still needs `vertz db push` (or deleting the local database file).
-- **`vertz db push`** — diffs the schema against the last snapshot and applies the SQL directly. Works for SQLite and PostgreSQL.
-
-```bash
-# Edit src/schema.ts, then:
-vertz db push
+```ts
+// vertz.config.ts
+export const db = {
+  dialect: 'sqlite',
+  url: '.vertz/data/app.db', // the same file createDb() opens in src/db.ts
+  schema: './src/schema.ts',
+};
 ```
 
-No migration files are written during development.
+The sync compares your schema with the live database and only **adds**:
+
+- **New tables** are created.
+- **New columns** are added to existing tables. A `NOT NULL` column needs a `.default(...)` (or `.nullable()`) to be added to a table that already exists; otherwise the error is printed and the server starts without it.
+- **Nothing is ever dropped or altered.** A column you remove or rename stays in the database with its data, and `vertz dev` prints a warning once. Changes to an existing column (type, nullability, default) are not applied. To apply them, delete the local database file (SQLite) or run `vertz db reset`, then save a file so `vertz dev` recreates the tables.
+
+```bash
+# Edit src/schema.ts and save — vertz dev prints:
+[vertz] Database schema synced: added tasks.priority
+```
+
+The sync never writes migration files or `migrations/_snapshot.json`, so `vertz db migrate` still sees every change it needs to put in a migration file. Without a `db` export, `vertz dev` prints a one-line note and leaves the database to the app.
+
+SQLite apps created with `npm create vertz` also pass `migrations: { autoApply: true }` to `createDb()`, which creates missing tables when the app starts outside `vertz dev` (for example in tests). Under `vertz dev` the sync has already created them, so `autoApply` has nothing left to do.
+
+<Note>
+  In a Cloudflare project (`vertz dev` runs `wrangler dev`), the local D1 database is **not**
+  synced. Apply schema changes with `wrangler d1 migrations apply <DATABASE> --local`.
+</Note>
 
 ### Manual commands
 

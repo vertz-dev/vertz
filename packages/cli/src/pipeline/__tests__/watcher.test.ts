@@ -197,12 +197,12 @@ describe('PipelineWatcherImpl', () => {
     vi.useRealTimers();
   });
 
-  it('dispatches schema changes to db-sync and codegen handlers', () => {
-    const dbSyncHandler = vi.fn();
+  it('dispatches schema changes to codegen and openapi handlers', () => {
+    const openapiHandler = vi.fn();
     const codegenHandler = vi.fn();
     const analyzeHandler = vi.fn();
     const pw = createPipelineWatcher({ dir: '/tmp' });
-    pw.on('db-sync', dbSyncHandler);
+    pw.on('openapi', openapiHandler);
     pw.on('codegen', codegenHandler);
 
     // Access internal watcher via the implementation
@@ -219,7 +219,7 @@ describe('PipelineWatcherImpl', () => {
       { type: 'change' as const, path: 'src/users.schema.ts', category: 'schema' as const },
     ]);
 
-    expect(dbSyncHandler).toHaveBeenCalledOnce();
+    expect(openapiHandler).toHaveBeenCalledOnce();
     expect(codegenHandler).toHaveBeenCalledOnce();
     expect(analyzeHandler).not.toHaveBeenCalled();
 
@@ -339,21 +339,12 @@ describe('Pipeline Orchestrator', () => {
       expect(stages).toContain('codegen');
     });
 
-    it('should return db-sync, codegen, and openapi for schema changes', () => {
+    it('should return codegen and openapi for schema changes', () => {
       const category = categorizeFileChange('src/schemas/user.schema.ts');
       const stages = getAffectedStages(category);
-      expect(stages).toContain('db-sync');
       expect(stages).toContain('codegen');
       expect(stages).toContain('openapi');
       expect(stages).not.toContain('analyze');
-    });
-
-    it('should return db-sync before codegen for schema changes', () => {
-      const category = categorizeFileChange('src/schemas/user.schema.ts');
-      const stages = getAffectedStages(category);
-      const dbSyncIdx = stages.indexOf('db-sync');
-      const codegenIdx = stages.indexOf('codegen');
-      expect(dbSyncIdx).toBeLessThan(codegenIdx);
     });
 
     it('should return no stages for other files', () => {
@@ -368,11 +359,11 @@ describe('Pipeline Orchestrator', () => {
   });
 
   describe('dependency graph', () => {
-    it('should identify that schema changes trigger db-sync and codegen but not analyze', () => {
+    it('should identify that schema changes trigger codegen but not analyze', () => {
       const category = categorizeFileChange('src/schemas/user.schema.ts');
       const stages = getAffectedStages(category);
 
-      expect(stages).toEqual(expect.arrayContaining(['db-sync', 'codegen']));
+      expect(stages).toEqual(expect.arrayContaining(['codegen', 'openapi']));
       expect(stages).not.toContain('analyze');
     });
 
@@ -436,8 +427,8 @@ describe('Pipeline Orchestrator', () => {
           // Module changes need analyze + codegen
           expect(stages).toContain('analyze');
           expect(stages).toContain('codegen');
-          // Schema changes need db-sync (and codegen, already added)
-          expect(stages).toContain('db-sync');
+          // Schema changes need openapi too
+          expect(stages).toContain('openapi');
         });
 
         it('should always include analyze before codegen', () => {
@@ -460,8 +451,8 @@ describe('Pipeline Orchestrator', () => {
 
           const stages = getStagesForChanges(changes);
 
-          // Canonical order: analyze, db-sync, codegen, openapi
-          expect(stages).toEqual(['analyze', 'db-sync', 'codegen', 'openapi']);
+          // Canonical order: analyze, codegen, openapi
+          expect(stages).toEqual(['analyze', 'codegen', 'openapi']);
         });
       });
     });

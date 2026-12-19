@@ -479,7 +479,7 @@ describe('Feature: consoleLogger', () => {
 
 describe('Feature: createNodeDevLoop wires the real dependencies', () => {
   describe('Given a project with src/server.ts', () => {
-    it('then start() bundles to .vertz/dev/server.js, runs codegen without DB sync and forks the server', async () => {
+    it('then start() bundles to .vertz/dev/server.js, syncs the database, runs codegen and forks the server', async () => {
       mkdirSync(join(tmp, 'src'));
       writeFileSync(join(tmp, 'src', 'server.ts'), 'export default {};\n');
       const { fsWatch, watchers } = createFakeWatch();
@@ -488,13 +488,19 @@ describe('Feature: createNodeDevLoop wires the real dependencies', () => {
         setImmediate(() => child.emit('exit', 0, 'SIGTERM'));
         return true;
       });
+      const order: string[] = [];
       const fork = vi.fn(() => {
+        order.push('fork');
         setImmediate(() => child.emit('message', { type: 'ready', port: 3100 }));
         return child;
       });
       const { orchestrator, calls } = createFakeOrchestrator();
       const createOrchestrator = vi.fn(() => orchestrator);
-      const system: DevSystem = { fsWatch, fork, esbuild, createOrchestrator };
+      const loadDbSyncContext = vi.fn(async (_root: string) => {
+        order.push('db-sync');
+        return null;
+      });
+      const system: DevSystem = { fsWatch, fork, esbuild, createOrchestrator, loadDbSyncContext };
       const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
       const loop = await createNodeDevLoop(
@@ -513,8 +519,10 @@ describe('Feature: createNodeDevLoop wires the real dependencies', () => {
         expect(started.port).toBe(3100);
         expect(existsSync(join(tmp, '.vertz', 'dev', 'server.js'))).toBe(true);
         expect(createOrchestrator).toHaveBeenCalledWith(
-          expect.objectContaining({ autoSyncDb: false, typecheck: false }),
+          expect.objectContaining({ typecheck: false }),
         );
+        expect(loadDbSyncContext).toHaveBeenCalledWith(tmp);
+        expect(order).toEqual(['db-sync', 'fork']);
         expect(calls).toEqual(['runFull']);
         expect(fork).toHaveBeenCalledWith(
           '/cli/dist/dev-child.js',
@@ -537,6 +545,10 @@ describe('Feature: nodeSystem', () => {
   it('then createOrchestrator creates a PipelineOrchestrator', () => {
     expect(nodeSystem.createOrchestrator(DEV_PIPELINE_CONFIG)).toBeInstanceOf(PipelineOrchestrator);
   });
+
+  it('then loadDbSyncContext returns null for a project without vertz.config.ts', async () => {
+    expect(await nodeSystem.loadDbSyncContext(tmp)).toBeNull();
+  });
 });
 
 describe('Feature: createCodegenOnlyLoop (wrangler mode)', () => {
@@ -545,10 +557,11 @@ describe('Feature: createCodegenOnlyLoop (wrangler mode)', () => {
     const fork = vi.fn(() => new FakeChild());
     const { orchestrator, calls } = createFakeOrchestrator();
     const createOrchestrator = vi.fn(() => orchestrator);
+    const loadDbSyncContext = vi.fn(async () => null);
 
     const loop = createCodegenOnlyLoop(
       { projectRoot: tmp },
-      { fsWatch, fork, esbuild, createOrchestrator },
+      { fsWatch, fork, esbuild, createOrchestrator, loadDbSyncContext },
     );
     try {
       const started = await loop.start();
@@ -558,6 +571,7 @@ describe('Feature: createCodegenOnlyLoop (wrangler mode)', () => {
       expect(createOrchestrator).toHaveBeenCalledWith(DEV_PIPELINE_CONFIG);
       expect(watchers.map((w) => w.path)).toEqual([join(tmp, 'src'), tmp]);
       expect(fork).not.toHaveBeenCalled();
+      expect(loadDbSyncContext).not.toHaveBeenCalled();
     } finally {
       await loop.stop();
     }
