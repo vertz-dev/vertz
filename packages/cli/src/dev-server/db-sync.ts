@@ -3,8 +3,10 @@
  *
  * It diffs the schema against the live database, not against a saved snapshot: tables and
  * columns the database lacks are created with the same SQL generator `vertz db push` uses
- * (`push()` from `@vertz/db`). Nothing is ever dropped or altered. A column the schema no
- * longer declares (removed or renamed) stays with its data and is reported once.
+ * (`push()` from `@vertz/db`). Nothing is ever dropped, altered or rebuilt. A column the
+ * schema no longer declares (removed or renamed) stays with its data and is reported once. A
+ * new column SQLite cannot add in place (`ALTER TABLE ... ADD COLUMN` rejects it) is skipped
+ * and reported once.
  *
  * Diffing against the database makes the sync safe to run on every restart: it works on a
  * database `createDb({ migrations: { autoApply: true } })` created, and it never writes
@@ -14,7 +16,11 @@
  */
 
 import { introspectPostgres, introspectSqlite, push, type SchemaSnapshot } from '@vertz/db';
-import { reconcileWithDatabase, sqliteAddColumnNeedsRebuild } from '@vertz/db/internals';
+import {
+  reconcileWithDatabase,
+  SQLITE_LIMITS_DOCS,
+  sqliteAddColumnLimit,
+} from '@vertz/db/internals';
 import { camelToSnake } from '@vertz/db/sql';
 import type { DbSyncContext } from '../commands/load-db-context';
 import type { DevLogger } from './dev-loop';
@@ -28,15 +34,15 @@ export interface LeftoverColumn {
   blocksInserts: boolean;
 }
 
-/**
- * A new column the sync does not add: SQLite can only add it by rebuilding the table, and
- * the rebuilt table would lose the columns the schema no longer declares.
- */
-export interface BlockedColumn {
+/** A new column the sync does not add. The table and its rows are left as they are. */
+export interface SkippedColumn {
+  /** `sqlite-limit`: SQLite's `ALTER TABLE ... ADD COLUMN` cannot add it. */
+  kind: 'sqlite-limit';
   table: string;
   column: string;
-  /** The table's columns that are no longer in the schema (database names). */
-  leftovers: string[];
+  reason: string;
+  /** What to declare instead. */
+  hint: string;
 }
 
 export interface SchemaSyncPlan {
@@ -45,23 +51,28 @@ export interface SchemaSyncPlan {
    * it against the current schema yields only additions.
    */
   baseline: SchemaSnapshot;
-  /** The schema to sync to: the current schema without the blocked columns. */
+  /** The schema to sync to: the current schema without the skipped columns. */
   target: SchemaSnapshot;
   /** `table <name>` for each new table, `<table>.<column>` for each new column. */
   additions: string[];
   leftovers: LeftoverColumn[];
-  blocked: BlockedColumn[];
+  skipped: SkippedColumn[];
 }
 
 export interface SchemaSyncResult {
   additions: string[];
   leftovers: LeftoverColumn[];
-  blocked: BlockedColumn[];
+  skipped: SkippedColumn[];
   /** The SQL that ran (empty when the database was already in sync). */
   sql: string;
 }
 
 const EMPTY: SchemaSnapshot = { version: 1, tables: {}, enums: {} };
+
+export interface PlanSchemaSyncOptions {
+  /** SQLite: the existing tables that have rows (a NOT NULL column without a default can't be added to them). */
+  tablesWithRows?: ReadonlySet<string>;
+}
 
 /**
  * Compare the declared schema with the live database. Tables and columns are matched by
@@ -72,10 +83,11 @@ export function planSchemaSync(
   current: SchemaSnapshot,
   live: SchemaSnapshot,
   dialectName: DbSyncContext['dialectName'],
+  options: PlanSchemaSyncOptions = {},
 ): SchemaSyncPlan {
   const additions: string[] = [];
   const leftovers: LeftoverColumn[] = [];
-  const blocked: BlockedColumn[] = [];
+  const skipped: SkippedColumn[] = [];
   const targetTables = { ...current.tables };
 
   for (const [name, declared] of Object.entries(current.tables)) {
@@ -86,10 +98,8 @@ export function planSchemaSync(
     }
     const liveColumns = new Set(Object.keys(liveTable.columns));
     const declaredColumns = new Set(Object.keys(declared.columns).map((c) => camelToSnake(c)));
-    const tableLeftovers: string[] = [];
     for (const [column, snapshot] of Object.entries(liveTable.columns)) {
       if (declaredColumns.has(column)) continue;
-      tableLeftovers.push(column);
       leftovers.push({
         table: name,
         column,
@@ -100,12 +110,14 @@ export function planSchemaSync(
     const targetColumns = { ...declared.columns };
     for (const [column, snapshot] of Object.entries(declared.columns)) {
       if (liveColumns.has(camelToSnake(column))) continue;
-      if (
-        dialectName === 'sqlite' &&
-        tableLeftovers.length > 0 &&
-        sqliteAddColumnNeedsRebuild(column, snapshot, declared)
-      ) {
-        blocked.push({ table: name, column, leftovers: tableLeftovers });
+      const limit =
+        dialectName === 'sqlite'
+          ? sqliteAddColumnLimit(column, snapshot, declared, {
+              tableHasRows: options.tablesWithRows?.has(name) ?? false,
+            })
+          : undefined;
+      if (limit) {
+        skipped.push({ kind: 'sqlite-limit', table: name, column, ...limit });
         delete targetColumns[column];
         continue;
       }
@@ -135,21 +147,53 @@ export function planSchemaSync(
     }
   }
 
-  return { baseline: { ...baseline, rls: current.rls }, target, additions, leftovers, blocked };
+  return { baseline: { ...baseline, rls: current.rls }, target, additions, leftovers, skipped };
+}
+
+/**
+ * SQLite: the existing tables that get a new NOT NULL column without a default and already
+ * have rows (SQLite rejects adding such a column to them).
+ */
+async function sqliteTablesWithRows(
+  context: DbSyncContext,
+  live: SchemaSnapshot,
+): Promise<Set<string>> {
+  const tables = new Set<string>();
+  for (const [name, declared] of Object.entries(context.currentSnapshot.tables)) {
+    const liveTable = live.tables[camelToSnake(name)];
+    if (!liveTable) continue;
+    const needsCheck = Object.entries(declared.columns).some(
+      ([column, snapshot]) =>
+        !(camelToSnake(column) in liveTable.columns) &&
+        !snapshot.nullable &&
+        snapshot.default === undefined,
+    );
+    if (!needsCheck) continue;
+    const { rows } = await context.queryFn(
+      `SELECT EXISTS (SELECT 1 FROM "${camelToSnake(name)}") AS "has_rows"`,
+      [],
+    );
+    if (Number(rows[0]?.has_rows) === 1) tables.add(name);
+  }
+  return tables;
 }
 
 /** Create the tables and columns the database lacks. */
 export async function syncSchema(context: DbSyncContext): Promise<SchemaSyncResult> {
   const introspect = context.dialectName === 'sqlite' ? introspectSqlite : introspectPostgres;
   const live = await introspect(context.queryFn);
-  const plan = planSchemaSync(context.currentSnapshot, live, context.dialectName);
+  const tablesWithRows =
+    context.dialectName === 'sqlite' ? await sqliteTablesWithRows(context, live) : undefined;
+  const plan = planSchemaSync(context.currentSnapshot, live, context.dialectName, {
+    tablesWithRows,
+  });
   const { sql } = await push({
     queryFn: context.queryFn,
     currentSnapshot: plan.target,
     previousSnapshot: plan.baseline,
     dialect: context.dialect,
   });
-  return { additions: plan.additions, leftovers: plan.leftovers, blocked: plan.blocked, sql };
+  return { additions: plan.additions, leftovers: plan.leftovers, skipped: plan.skipped, sql };
 }
 
 export interface DbSyncerOptions {
@@ -179,23 +223,21 @@ function describeLeftover(leftover: LeftoverColumn): string {
     : base;
 }
 
-function describeBlocked(blocked: BlockedColumn): string {
-  const leftovers = blocked.leftovers.map((c) => `${blocked.table}.${c}`).join(', ');
-  const them = blocked.leftovers.length === 1 ? 'it' : 'them';
+/** Why a new column was not added and what to do instead (`tool`: which command skipped it). */
+export function describeSkipped(skipped: SkippedColumn, tool = 'vertz dev'): string {
   return (
-    `Database: ${blocked.table}.${blocked.column} was not added. SQLite can only add it by ` +
-    `rebuilding ${blocked.table}, and the rebuild would drop ${leftovers}, which the schema ` +
-    'no longer declares. ' +
-    `Drop ${them} with \`vertz db migrate\` or declare ${them} again, then save.`
+    `${skipped.table}.${skipped.column} was not added: SQLite cannot add it to an existing ` +
+    `table because ${skipped.reason}. ${tool} never rebuilds tables, so ${skipped.table} and ` +
+    `its rows are untouched. Instead, ${skipped.hint}, or write the migration by hand: ` +
+    SQLITE_LIMITS_DOCS
   );
 }
 
 /** The failure message with a hint for the errors a new column commonly hits. */
 function describeFailure(error: unknown): string {
-  // A SQLite table rebuild reports the temporary table's name.
-  const message = errorMessage(error).replace(/__vertz_rebuild_/g, '');
-  // SQLite: "Cannot add a NOT NULL column with default value NULL" or "NOT NULL constraint
-  // failed" (rebuild). Postgres: 'column "x" of relation "t" contains null values'.
+  const message = errorMessage(error);
+  // SQLite: "Cannot add a NOT NULL column with default value NULL". Postgres: 'column "x" of
+  // relation "t" contains null values'.
   if (/NOT NULL|contains null values/i.test(message)) {
     return `${message}. A new NOT NULL column on an existing table needs a .default(...), or make it .nullable().`;
   }
@@ -215,6 +257,9 @@ export function createDbSyncer(options: DbSyncerOptions): () => Promise<void> {
   const { load, log, sync = syncSchema, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
   let hintShown = false;
   const reported = new Set<string>();
+  // The skipped columns of the previous run: one that stays skipped is reported once; one
+  // that comes back after it was resolved is reported again.
+  let skippedBefore = new Set<string>();
   // The last failure, with the schema it happened on: the same failure for the same schema
   // is printed once, not on every save.
   let lastFailure: string | undefined;
@@ -248,12 +293,13 @@ export function createDbSyncer(options: DbSyncerOptions): () => Promise<void> {
         reported.add(key);
         log.error(describeLeftover(leftover));
       }
-      for (const blocked of result.blocked) {
-        const key = `blocked ${blocked.table}.${blocked.column}`;
-        if (reported.has(key)) continue;
-        reported.add(key);
-        log.error(describeBlocked(blocked));
+      const skippedNow = new Set<string>();
+      for (const skipped of result.skipped) {
+        const message = `Database: ${describeSkipped(skipped)}`;
+        skippedNow.add(message);
+        if (!skippedBefore.has(message)) log.error(message);
       }
+      skippedBefore = skippedNow;
       lastFailure = undefined;
     } catch (error) {
       const message = `Database schema sync failed: ${describeFailure(error)}`;

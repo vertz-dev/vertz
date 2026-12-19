@@ -23,7 +23,7 @@ import {
   reset,
 } from '@vertz/db';
 import { err, ok, type Result } from '@vertz/errors';
-import { type BlockedColumn, type LeftoverColumn, syncSchema } from '../dev-server/db-sync';
+import { type LeftoverColumn, type SkippedColumn, syncSchema } from '../dev-server/db-sync';
 import type { IntrospectContext } from './load-db-context';
 
 // ---------------------------------------------------------------------------
@@ -59,20 +59,21 @@ export interface DbPushOptions {
 export interface DbPushResult extends PushResult {
   /** Columns the database has but the schema no longer declares (push never drops them). */
   leftovers: LeftoverColumn[];
-  /** New columns SQLite could only add by rebuilding a table that has leftover columns. */
-  blocked: BlockedColumn[];
+  /** New columns push did not add (SQLite cannot add them in place). */
+  skipped: SkippedColumn[];
 }
 
 /**
  * Diff the schema against the live database, not against `migrations/_snapshot.json`: push
  * writes no snapshot, and the app (`autoApply`) or `vertz dev` may have created tables the
- * snapshot doesn't know. Like the `vertz dev` sync, it only adds tables and columns; drops,
- * renames and type changes go through `vertz db migrate`.
+ * snapshot doesn't know. Like the `vertz dev` sync, it only adds tables and columns (and skips
+ * columns SQLite cannot add in place); drops, renames and type changes go through
+ * `vertz db migrate`.
  */
 export async function dbPushAction(options: DbPushOptions): Promise<Result<DbPushResult, Error>> {
   const { ctx } = options;
   try {
-    const { sql, additions, leftovers, blocked } = await syncSchema({
+    const { sql, additions, leftovers, skipped } = await syncSchema({
       dialectName: ctx.dialect.name,
       dialect: ctx.dialect,
       currentSnapshot: ctx.currentSnapshot,
@@ -83,7 +84,7 @@ export async function dbPushAction(options: DbPushOptions): Promise<Result<DbPus
     const tablesAffected = [
       ...new Set(additions.map((a) => (a.startsWith('table ') ? a.slice(6) : a.split('.')[0]))),
     ].filter((t): t is string => t !== undefined);
-    return ok({ sql, tablesAffected, leftovers, blocked });
+    return ok({ sql, tablesAffected, leftovers, skipped });
   } catch (error) {
     return err(new Error(error instanceof Error ? error.message : String(error)));
   }

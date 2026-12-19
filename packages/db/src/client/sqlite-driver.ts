@@ -485,11 +485,9 @@ export async function createLocalSqliteDriver(
       try {
         db.exec(sql);
       } catch (error) {
-        // A script stops at its first failing statement. Don't leave its transaction open
-        // (later statements would join it) or foreign keys off (a table rebuild turns them
-        // off around its transaction).
+        // A script stops at its first failing statement. Don't leave a transaction it opened
+        // open: later statements on this connection would join it.
         if (db.inTransaction) db.exec('ROLLBACK');
-        db.exec('PRAGMA foreign_keys = ON');
         throw error;
       }
     },

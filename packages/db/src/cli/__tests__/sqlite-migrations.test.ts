@@ -179,6 +179,45 @@ describe('Feature: vertz db migrate, status and deploy on SQLite', () => {
     });
   });
 
+  describe('Given a table with rows and new columns SQLite cannot add in place', () => {
+    beforeEach(async () => {
+      await migrate(empty, tasksV1(), 'init');
+      await queryFn(`INSERT INTO "tasks" ("id", "title") VALUES ('1', 'keep me')`, []);
+    });
+
+    describe.each([
+      ['a default of now', { createdAt: d.timestamp().default('now') }, /tasks\.createdAt/],
+      ['an autoUpdate timestamp', { updatedAt: d.timestamp().autoUpdate() }, /tasks\.updatedAt/],
+      ['a UNIQUE column', { slug: d.text().nullable().unique() }, /tasks\.slug/],
+    ])('When db migrate generates the migration for %s', (_, extra, column) => {
+      function tasksWith(): SchemaSnapshot {
+        return createSnapshot([
+          d.table('tasks', {
+            id: d.uuid().primary(),
+            title: d.text(),
+            completed: d.boolean().default(false),
+            ...extra,
+          }),
+        ]);
+      }
+
+      it('then it fails, names the column and points to the SQLite limits', async () => {
+        await expect(migrate(tasksV1(), tasksWith(), 'add')).rejects.toThrow(column);
+        await expect(migrate(tasksV1(), tasksWith(), 'add')).rejects.toThrow(/#sqlite-limits/);
+      });
+
+      it('then it writes no file and leaves the table and its rows as they were', async () => {
+        await migrate(tasksV1(), tasksWith(), 'add').catch(() => {});
+
+        expect([...files.keys()].filter((f) => f.endsWith('.sql'))).toEqual(['0001_init.sql']);
+        const { rows: columns } = await queryFn('PRAGMA table_info("tasks")', []);
+        expect(columns.map((row) => row.name)).toEqual(['id', 'title', 'completed']);
+        const { rows } = await queryFn('SELECT "id", "title" FROM "tasks"', []);
+        expect(rows).toEqual([{ id: '1', title: 'keep me' }]);
+      });
+    });
+  });
+
   describe('Given a migration whose SQL fails against the database', () => {
     describe('When db migrate runs', () => {
       it('then it rejects with the failure and writes no migration file', async () => {

@@ -43,7 +43,7 @@ function schemaV1(): SchemaSnapshot {
 
 type Variant = 'priority' | 'timestamps';
 
-/** `priority` is a plain ADD COLUMN; the starter's timestamps need a table rebuild on SQLite. */
+/** `priority` is a plain ADD COLUMN; SQLite cannot add the starter's timestamps in place. */
 function schemaV2(variant: Variant = 'priority'): SchemaSnapshot {
   const added =
     variant === 'priority'
@@ -94,7 +94,7 @@ async function sqlite(path: string): Promise<Database> {
 describe.each([
   ['SQLite', (dir: string, name: string) => sqlite(join(dir, name))],
   ['Postgres (PGlite)', () => pglite()],
-] as const)('Feature: dev sync, then vertz db migrate, status and deploy on %s', (_, open) => {
+] as const)('Feature: dev sync, then vertz db migrate, status and deploy on %s', (label, open) => {
   let dir: string;
   let migrationsDir: string;
   let dev: Database;
@@ -150,10 +150,45 @@ describe.each([
     rmSync(dir, { recursive: true, force: true });
   });
 
-  describe.each([
-    ['priority', ['tasks.priority']],
-    ['timestamps', ['tasks.createdAt', 'tasks.updatedAt']],
-  ] as const)(
+  const variants: [Variant, string[]][] =
+    label === 'SQLite'
+      ? [['priority', ['tasks.priority']]]
+      : [
+          ['priority', ['tasks.priority']],
+          ['timestamps', ['tasks.createdAt', 'tasks.updatedAt']],
+        ];
+
+  if (label === 'SQLite') {
+    describe('Given the schema adds the starter timestamps to the table with rows', () => {
+      it('then vertz dev skips them and vertz db migrate fails without writing a file', async () => {
+        const synced = await syncSchema({
+          dialectName: dev.dialect.name,
+          dialect: dev.dialect,
+          currentSnapshot: schemaV2('timestamps'),
+          queryFn: dev.queryFn,
+          close: async () => {},
+        });
+        expect(synced.additions).toEqual([]);
+        expect(synced.skipped.map((s) => s.column)).toEqual(['createdAt', 'updatedAt']);
+
+        const result = await dbMigrateAction({
+          ctx: await context(dev, schemaV2('timestamps')),
+          name: 'timestamps',
+          dryRun: false,
+        });
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) expect(result.error.message).toMatch(/tasks\.createdAt.*tasks\.updatedAt/s);
+        expect((await loadMigrationFiles(migrationsDir)).map((f) => f.name)).toEqual([
+          '0001_init.sql',
+        ]);
+        const { rows } = await dev.queryFn('SELECT "title" FROM "tasks"', []);
+        expect(rows).toEqual([{ title: 'keep me' }]);
+      });
+    });
+  }
+
+  describe.each(variants)(
     'Given vertz dev synced new %s columns into the development database',
     (variant, additions) => {
       beforeEach(async () => {

@@ -250,6 +250,25 @@ describe('createLocalSqliteDriver', () => {
       });
     });
 
+    describe('When a script that opened a transaction fails part-way', () => {
+      it('Then rolls the transaction back and leaves the foreign_keys setting alone', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+        await driver.exec('PRAGMA foreign_keys = OFF');
+
+        await expect(
+          driver.exec(
+            'BEGIN;\nCREATE TABLE a (id INTEGER);\nINSERT INTO missing VALUES (1);\nCOMMIT;',
+          ),
+        ).rejects.toThrow(/no such table: missing/);
+
+        expect(await driver.query("SELECT name FROM sqlite_master WHERE name = 'a'")).toEqual([]);
+        expect(await driver.query('PRAGMA foreign_keys')).toEqual([{ foreign_keys: 0 }]);
+        // No transaction left open, or this fails with "cannot start a transaction within a transaction".
+        await driver.exec('BEGIN; COMMIT;');
+        await driver.close();
+      });
+    });
+
     describe('When the statements come with params', () => {
       it('Then rejects instead of running them unbound', async () => {
         const driver = await createLocalSqliteDriver(':memory:');

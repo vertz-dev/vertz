@@ -90,7 +90,7 @@ describe('Feature: vertz dev database schema sync', () => {
 
       const result = await syncSchema(sqliteContext(tasksSchema('notes')));
 
-      expect(result).toEqual({ additions: [], leftovers: [], blocked: [], sql: '' });
+      expect(result).toEqual({ additions: [], leftovers: [], skipped: [], sql: '' });
     });
   });
 
@@ -146,53 +146,83 @@ describe('Feature: vertz dev database schema sync', () => {
   });
 
   describe('Given a table with rows and the starter createdAt/updatedAt columns are added', () => {
-    it('then SQLite rebuilds the table, keeps the rows and fills both columns', async () => {
-      await syncSchema(sqliteContext(tasksSchema()));
-      await connection.queryFn(`INSERT INTO "tasks" ("id", "title") VALUES ('1', 'keep me')`, []);
-      const withTimestamps = createSnapshot([
+    const withTimestamps = () =>
+      createSnapshot([
         d.table('tasks', {
           id: d.uuid().primary(),
           title: d.text(),
           createdAt: d.timestamp().default('now').readOnly(),
           updatedAt: d.timestamp().autoUpdate().readOnly(),
+          notes: d.text().nullable(),
         }),
       ]);
 
-      const result = await syncSchema(sqliteContext(withTimestamps));
+    beforeEach(async () => {
+      await syncSchema(sqliteContext(tasksSchema()));
+      await connection.queryFn(`INSERT INTO "tasks" ("id", "title") VALUES ('1', 'keep me')`, []);
+    });
 
-      expect(result.additions).toEqual(['tasks.createdAt', 'tasks.updatedAt']);
-      const { rows } = await connection.queryFn(
-        'SELECT "title", "created_at" IS NOT NULL AS "c", "updated_at" IS NOT NULL AS "u" FROM "tasks"',
-        [],
-      );
-      expect(rows).toEqual([{ title: 'keep me', c: 1, u: 1 }]);
-      expect((await syncSchema(sqliteContext(withTimestamps))).sql).toBe('');
+    it('then SQLite skips both columns and reports why, and adds the other new column', async () => {
+      const result = await syncSchema(sqliteContext(withTimestamps()));
+
+      expect(result.additions).toEqual(['tasks.notes']);
+      expect(result.skipped).toEqual([
+        expect.objectContaining({ table: 'tasks', column: 'createdAt' }),
+        expect.objectContaining({ table: 'tasks', column: 'updatedAt' }),
+      ]);
+      expect(result.skipped[0]?.reason).toMatch(/not a constant/);
+    });
+
+    it('then the table keeps its columns and rows (only the plain column is added)', async () => {
+      await syncSchema(sqliteContext(withTimestamps()));
+
+      expect(await columnsOf('tasks')).toEqual(['id', 'title', 'notes']);
+      const { rows } = await connection.queryFn('SELECT "id", "title" FROM "tasks"', []);
+      expect(rows).toEqual([{ id: '1', title: 'keep me' }]);
     });
   });
 
-  describe('Given a column that needs a rebuild and a leftover column on the same table', () => {
-    it('then the column is not added, the leftover keeps its data and the column is reported', async () => {
-      await syncSchema(sqliteContext(tasksSchema('notes')));
-      await connection.queryFn(
-        `INSERT INTO "tasks" ("id", "title", "notes") VALUES ('1', 't', 'precious')`,
-        [],
+  describe('Given SQLite and new UNIQUE and NOT NULL columns on a table with rows', () => {
+    it('then both are skipped, with their reasons', async () => {
+      await syncSchema(sqliteContext(tasksSchema()));
+      await connection.queryFn(`INSERT INTO "tasks" ("id", "title") VALUES ('1', 't')`, []);
+
+      const result = await syncSchema(
+        sqliteContext(
+          createSnapshot([
+            d.table('tasks', {
+              id: d.uuid().primary(),
+              title: d.text(),
+              slug: d.text().nullable().unique(),
+              owner: d.text(),
+            }),
+          ]),
+        ),
       );
-      const withoutNotes = createSnapshot([
-        d.table('tasks', {
-          id: d.uuid().primary(),
-          title: d.text(),
-          slug: d.text().nullable().unique(),
-          summary: d.text().nullable(),
-        }),
+
+      expect(result.additions).toEqual([]);
+      expect(result.skipped.map((s) => [s.column, s.reason])).toEqual([
+        ['slug', 'it is UNIQUE'],
+        ['owner', 'it is NOT NULL without a default and the table has rows'],
       ]);
+      expect(await columnsOf('tasks')).toEqual(['id', 'title']);
+    });
+  });
 
-      const result = await syncSchema(sqliteContext(withoutNotes));
+  describe('Given SQLite and a new NOT NULL column without a default on an empty table', () => {
+    it('then the column is added', async () => {
+      await syncSchema(sqliteContext(tasksSchema()));
 
-      expect(result.blocked).toEqual([{ table: 'tasks', column: 'slug', leftovers: ['notes'] }]);
-      expect(result.additions).toEqual(['tasks.summary']);
-      expect(await columnsOf('tasks')).toEqual(['id', 'title', 'notes', 'summary']);
-      const { rows } = await connection.queryFn('SELECT "notes" FROM "tasks"', []);
-      expect(rows).toEqual([{ notes: 'precious' }]);
+      const result = await syncSchema(
+        sqliteContext(
+          createSnapshot([
+            d.table('tasks', { id: d.uuid().primary(), title: d.text(), owner: d.text() }),
+          ]),
+        ),
+      );
+
+      expect(result.additions).toEqual(['tasks.owner']);
+      expect(result.skipped).toEqual([]);
     });
   });
 
@@ -482,7 +512,7 @@ describe('createDbSyncer', () => {
         sync: async () => ({
           additions: ['tasks.notes'],
           leftovers: [],
-          blocked: [],
+          skipped: [],
           sql: 'ALTER …',
         }),
       });
@@ -506,7 +536,7 @@ describe('createDbSyncer', () => {
             { table: 'tasks', column: 'notes', blocksInserts: false },
             { table: 'tasks', column: 'title', blocksInserts: true },
           ],
-          blocked: [],
+          skipped: [],
           sql: '',
         }),
       });
@@ -521,26 +551,37 @@ describe('createDbSyncer', () => {
     });
   });
 
-  describe('Given a column the sync cannot add without dropping leftover data', () => {
-    it('then it explains why once', async () => {
+  describe('Given a column SQLite cannot add in place', () => {
+    const skipped = {
+      kind: 'sqlite-limit' as const,
+      table: 'tasks',
+      column: 'createdAt',
+      reason: "its default (now()) is not a constant (.default('now') and .autoUpdate() use one)",
+      hint: 'declare it .nullable() without that default',
+    };
+    const message =
+      "Database: tasks.createdAt was not added: SQLite cannot add it to an existing table because its default (now()) is not a constant (.default('now') and .autoUpdate() use one). vertz dev never rebuilds tables, so tasks and its rows are untouched. Instead, declare it .nullable() without that default, or write the migration by hand: https://docs.vertz.dev/guides/db/migrations#sqlite-limits";
+
+    it('then it explains why once while the column stays skipped, and again when it comes back', async () => {
       const { errors, log } = fakeLog();
+      const results = [[skipped], [skipped], [], [skipped]];
       const sync = createDbSyncer({
         load: async () => fakeContext(),
         log,
         sync: async () => ({
           additions: [],
           leftovers: [],
-          blocked: [{ table: 'tasks', column: 'slug', leftovers: ['notes'] }],
+          skipped: results.shift() ?? [],
           sql: '',
         }),
       });
 
       await sync();
       await sync();
+      await sync();
+      await sync();
 
-      expect(errors).toEqual([
-        'Database: tasks.slug was not added. SQLite can only add it by rebuilding tasks, and the rebuild would drop tasks.notes, which the schema no longer declares. Drop it with `vertz db migrate` or declare it again, then save.',
-      ]);
+      expect(errors).toEqual([message, message]);
     });
   });
 
@@ -551,8 +592,7 @@ describe('createDbSyncer', () => {
       const sync = createDbSyncer({
         load: async () => fakeContext({ currentSnapshot: snapshot }),
         log,
-        sync: () =>
-          Promise.reject(new Error('UNIQUE constraint failed: __vertz_rebuild_tasks.slug')),
+        sync: () => Promise.reject(new Error('UNIQUE constraint failed: tasks.slug')),
       });
 
       await sync();

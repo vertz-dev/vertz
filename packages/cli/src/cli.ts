@@ -18,6 +18,7 @@ import {
   dbStatusAction,
 } from './commands/db';
 import { devAction } from './commands/dev';
+import { describeSkipped } from './dev-server/db-sync';
 import { generateAction } from './commands/generate';
 import { loadDbContext, loadIntrospectContext } from './commands/load-db-context';
 import { previewAction } from './commands/preview';
@@ -368,12 +369,8 @@ export function createCLI(): Command {
             'Use `vertz db migrate` to drop or rename it.',
         );
       }
-      for (const { table, column, leftovers } of result.blocked) {
-        console.warn(
-          `${table}.${column} was not added: SQLite can only add it by rebuilding ${table}, ` +
-            `which would drop ${leftovers.map((c) => `${table}.${c}`).join(', ')} (no longer in ` +
-            'the schema). Drop it with `vertz db migrate` first.',
-        );
+      for (const skipped of result.skipped) {
+        console.warn(describeSkipped(skipped, 'db push'));
       }
     });
 

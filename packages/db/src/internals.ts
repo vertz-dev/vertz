@@ -16,7 +16,8 @@ export {
 export { type AutoMigrateOptions, autoMigrate } from './migration/auto-migrate';
 // Live-database baseline (used by the @vertz/cli dev schema sync)
 export { reconcileWithDatabase } from './migration/live-baseline';
-export { sqliteAddColumnNeedsRebuild } from './migration/sql-generator';
+export { SQLITE_LIMITS_DOCS } from './cli/migrate-dev';
+export { type SqliteAddColumnLimit, sqliteAddColumnLimit } from './migration/sql-generator';
 // Snapshot storage (Node.js — uses node:fs, node:path)
 export { NodeSnapshotStorage } from './migration/snapshot-storage';
 // Aggregate

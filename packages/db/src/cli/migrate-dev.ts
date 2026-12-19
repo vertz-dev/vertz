@@ -21,6 +21,7 @@ import {
 } from '../migration';
 import { introspectPostgres, introspectSqlite } from '../migration/introspect';
 import { reconcileWithDatabase } from '../migration/live-baseline';
+import { sqliteAddColumnLimit } from '../migration/sql-generator';
 import { diffRlsPolicies } from '../migration/rls-differ';
 import type { RlsPolicyInput, RlsSnapshot } from '../migration/rls-snapshot';
 import { generateRlsMigrationSql } from '../migration/rls-sql-generator';
@@ -28,6 +29,40 @@ import { generateRlsMigrationSql } from '../migration/rls-sql-generator';
 /** `vertz db migrate` could not apply the new migration to the development database. */
 export class MigrationApplyError extends DbError {
   readonly code = 'MIGRATION_APPLY_FAILED';
+}
+
+/**
+ * `vertz db migrate` cannot generate a migration for the schema change on this database
+ * (e.g. a column SQLite cannot add to an existing table). Nothing is written or applied.
+ */
+export class UnsupportedMigrationError extends DbError {
+  readonly code = 'MIGRATION_UNSUPPORTED';
+}
+
+/** Where the docs list what SQLite migrations can't do and the alternatives. */
+export const SQLITE_LIMITS_DOCS = 'https://docs.vertz.dev/guides/db/migrations#sqlite-limits';
+
+/** Columns SQLite's `ALTER TABLE ... ADD COLUMN` cannot add, as an error to throw. */
+function sqliteColumnLimitError(
+  changes: DiffChange[],
+  tables: SchemaSnapshot['tables'],
+): UnsupportedMigrationError | undefined {
+  const lines: string[] = [];
+  for (const change of changes) {
+    if (change.type !== 'column_added' || !change.table || !change.column) continue;
+    const table = tables[change.table];
+    const column = table?.columns[change.column];
+    if (!table || !column) continue;
+    const limit = sqliteAddColumnLimit(change.column, column, table);
+    if (limit)
+      lines.push(`  - ${change.table}.${change.column}: ${limit.reason}. Instead, ${limit.hint}.`);
+  }
+  if (lines.length === 0) return undefined;
+  return new UnsupportedMigrationError(
+    'No migration was written or applied: SQLite cannot add these columns to an existing ' +
+      `table, and vertz does not rebuild tables:\n${lines.join('\n')}\n` +
+      `See ${SQLITE_LIMITS_DOCS}`,
+  );
 }
 
 function causeMessage(error: { message: string; cause?: unknown }): string {
@@ -131,6 +166,11 @@ export function generateMigrationName(changes: DiffChange[]): string {
 export async function migrateDev(options: MigrateDevOptions): Promise<MigrateDevResult> {
   const dialect = options.dialect ?? defaultPostgresDialect;
   const diff = computeDiff(options.previousSnapshot, options.currentSnapshot);
+
+  if (dialect.name === 'sqlite') {
+    const unsupported = sqliteColumnLimitError(diff.changes, options.currentSnapshot.tables);
+    if (unsupported) throw unsupported;
+  }
 
   let sql = generateMigrationSql(
     diff.changes,

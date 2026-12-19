@@ -780,7 +780,7 @@ describe('createCLI', () => {
           sql: 'ALTER TABLE ...',
           tablesAffected: ['users', 'tasks'],
           leftovers: [],
-          blocked: [],
+          skipped: [],
         },
       } as never) as Mock<(...args: unknown[]) => unknown>;
 
@@ -800,7 +800,7 @@ describe('createCLI', () => {
       const dbMod = await import('../commands/db');
       pushSpy = vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue({
         ok: true,
-        data: { sql: '', tablesAffected: [], leftovers: [], blocked: [] },
+        data: { sql: '', tablesAffected: [], leftovers: [], skipped: [] },
       } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
@@ -823,7 +823,7 @@ describe('createCLI', () => {
           sql: '',
           tablesAffected: [],
           leftovers: [{ table: 'tasks', column: 'legacy', blocksInserts: false }],
-          blocked: [],
+          skipped: [],
         },
       } as never) as Mock<(...args: unknown[]) => unknown>;
 
@@ -839,7 +839,7 @@ describe('createCLI', () => {
       warnSpy.mockRestore();
     });
 
-    it('db push — explains a column SQLite cannot add without dropping leftover data', async () => {
+    it('db push — explains a column SQLite cannot add in place', async () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const dbMod = await import('../commands/db');
       pushSpy = vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue({
@@ -848,7 +848,15 @@ describe('createCLI', () => {
           sql: '',
           tablesAffected: [],
           leftovers: [],
-          blocked: [{ table: 'tasks', column: 'slug', leftovers: ['legacy'] }],
+          skipped: [
+            {
+              kind: 'sqlite-limit',
+              table: 'tasks',
+              column: 'slug',
+              reason: 'it is UNIQUE',
+              hint: 'add a unique index',
+            },
+          ],
         },
       } as never) as Mock<(...args: unknown[]) => unknown>;
 
@@ -861,8 +869,10 @@ describe('createCLI', () => {
       }
 
       expect(warnSpy).toHaveBeenCalledWith(
-        'tasks.slug was not added: SQLite can only add it by rebuilding tasks, which would drop ' +
-          'tasks.legacy (no longer in the schema). Drop it with `vertz db migrate` first.',
+        'tasks.slug was not added: SQLite cannot add it to an existing table because it is ' +
+          'UNIQUE. db push never rebuilds tables, so tasks and its rows are untouched. Instead, ' +
+          'add a unique index, or write the migration by hand: ' +
+          'https://docs.vertz.dev/guides/db/migrations#sqlite-limits',
       );
       warnSpy.mockRestore();
     });
@@ -1138,7 +1148,7 @@ describe('createCLI', () => {
       const dbMod = await import('../commands/db');
       pushSpy = vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue({
         ok: true,
-        data: { sql: '', tablesAffected: [], leftovers: [], blocked: [] },
+        data: { sql: '', tablesAffected: [], leftovers: [], skipped: [] },
       } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
