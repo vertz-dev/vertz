@@ -8,7 +8,9 @@ Vertz is a TypeScript backend framework. It includes:
 - **API server** (`@vertz/server`) — entities, services, REST endpoints, auto-generated OpenAPI
 - **Typed SDK** (`@vertz/fetch`, `@vertz/codegen`) — a generated client for your entities and services
 - **AI agents** (`@vertz/agents`) — agents, typed tools, workflows on Cloudflare Workers
-- **Custom runtime & CLI** (`vtz`) — Rust-powered dev server, build, test runner
+- **CLI** (`@vertz/cli`, the `vertz` command) — dev server, build, start, codegen, database migrations
+
+Vertz apps run on Node.js (22+), Bun and Cloudflare Workers. `vertz dev` is a watch loop on Node (or `wrangler dev` for projects with a wrangler config); `vertz start` serves the build through the `@vertz/core` Node adapter.
 
 One schema definition (`d.table()`) drives the database, API types, OpenAPI spec and client SDK — if it builds, it works.
 
@@ -16,55 +18,31 @@ One schema definition (`d.table()`) drives the database, API types, OpenAPI spec
 
 ## Stack
 
-### TypeScript (packages/)
-- Runtime: vtz
+- Runtime: Node.js ≥ 22
+- Package manager: pnpm 10 (`packageManager: pnpm@10.34.10`; a global pnpm 9.x breaks the git hooks — use corepack, `npm i -g pnpm@10` or Volta)
+- Task runner: turbo (`build`, `typecheck`, `test` per package)
 - Language: TypeScript (strict mode)
+- Test runner: Vitest (`vitest run` in each package)
 - Linter: oxlint
 - Formatter: oxfmt
-- Test runner: `vtz test`
-- Monorepo: vtz workspaces under `packages/`
-
-### Rust (native/)
-- Language: Rust (2021 edition)
-- Linter: clippy
-- Formatter: rustfmt
-- Test runner: `cargo test`
-- Async runtime: Tokio
-- JS engine: V8 via deno_core
-- HTTP server: axum
-- Cargo workspace under `native/`
+- Git hooks: lefthook (`pre-push` runs lint, format, repo guards, build, typecheck and tests)
+- Monorepo: pnpm workspaces under `packages/`
 
 ## Development
 
-### TypeScript
-
 ```bash
-vtz run build        # Build all packages
-vtz test             # Run tests
-vtz run typecheck    # TypeScript strict checking
-vtz run lint         # oxlint check
-vtz run lint:fix     # Auto-fix lint issues
-vtz run format       # oxfmt format check
-vtz run format:fix   # Auto-fix formatting
+pnpm install                                 # Install dependencies (and the lefthook hooks)
+pnpm turbo run build                         # Build all packages
+pnpm turbo run build typecheck test          # Build, typecheck and test everything
+pnpm --filter @vertz/server test             # Test one package
+pnpm --filter @vertz/server exec vitest run src/foo.test.ts   # One test file
+pnpm --filter @vertz/server exec vitest run --coverage        # Coverage for one package
+pnpm exec oxlint packages/                   # Lint
+pnpm exec oxlint --fix <files>               # Auto-fix lint issues
+pnpm exec oxfmt --check packages/            # Format check
+pnpm exec oxfmt <files>                      # Auto-format
+pnpm run test:repo                           # Repo guard tests (scripts/__tests__)
 ```
-
-### Rust
-
-```bash
-cd native
-cargo test --all           # Run all tests
-cargo clippy --all-targets -- -D warnings  # Lint
-cargo fmt --all -- --check # Format check
-cargo fmt --all            # Auto-format
-cargo build --release      # Release build (CI/deploy only, NOT for dev quality gates)
-```
-
-> **Never use `--release` for clippy or quality gates during development.** Release builds are significantly slower and only needed for CI pipelines and final deployment. Debug mode catches the same lint issues.
-
-## Crate Structure
-
-- **vtz** (`native/vtz/`) — Full runtime: V8 dev server, test runner, package manager
-- **vertz-compiler-core** (`native/vertz-compiler-core/`) — Rust compilation library (transforms, JSX, CSS)
 
 ## Git
 
@@ -78,19 +56,10 @@ cargo build --release      # Release build (CI/deploy only, NOT for dev quality 
 - No `@ts-ignore` — use `@ts-expect-error` with a description.
 - No `as any` — maintain full type safety.
 - Single quotes, semicolons, trailing commas, 2-space indent, 100 char line width.
-- No `unsafe` without a `// SAFETY:` comment explaining the invariant.
-- No `#[allow(clippy::*)]` without a comment explaining why.
-- Prefer `thiserror` for Rust error types.
 - See `CONTRIBUTING.md` and `.claude/rules/` for detailed guidelines.
 
 ## Quality Gates (must all pass before push)
 
-### TypeScript
 ```bash
-vtz test && vtz run typecheck && vtz run lint
-```
-
-### Rust
-```bash
-cd native && cargo test --all && cargo clippy --all-targets -- -D warnings && cargo fmt --all -- --check
+pnpm turbo run build typecheck test && pnpm exec oxlint packages/ && pnpm exec oxfmt --check packages/
 ```
