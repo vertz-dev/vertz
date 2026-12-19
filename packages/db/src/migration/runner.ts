@@ -69,6 +69,11 @@ export interface ApplyResult {
   dryRun: boolean;
   /** The statements that were (or would be) executed, in order. */
   statements: string[];
+  /**
+   * What the database had wrong before the migration that the migration left as it was, e.g.
+   * SQLite rows that already referenced a missing parent row. Absent when there is none.
+   */
+  warnings?: string[];
 }
 
 /**
@@ -214,47 +219,82 @@ async function inTransactionBlock(
  * `rebuildsTables`) runs with foreign keys turned off, as SQLite's table-rebuild procedure
  * needs: they are turned off before the transaction (SQLite ignores `PRAGMA foreign_keys`
  * inside one), so dropping a parent table doesn't delete or null its children. Before the
- * commit, `PRAGMA foreign_key_check` must find no broken reference, and the previous setting
- * is restored afterwards, also when the migration fails. Any other file keeps the
- * connection's setting, so `ON DELETE` / `ON UPDATE` actions run as they do on Postgres.
+ * commit, `PRAGMA foreign_key_check` must find no broken reference the database didn't have
+ * before the migration (those it had are returned as a warning), and the previous setting is
+ * restored afterwards, also when the migration fails. Any other file keeps the connection's
+ * setting, so `ON DELETE` / `ON UPDATE` actions run as they do on Postgres.
  */
 async function applySqliteTransaction(
   queryFn: MigrationQueryFn,
   sql: string,
   recordSql: string,
   recordParams: readonly unknown[],
-): Promise<void> {
+  name: string,
+): Promise<string[]> {
   let foreignKeysWereOn = false;
   if (rebuildsTables(sql)) {
     const { rows } = await queryFn('PRAGMA foreign_keys', []);
     foreignKeysWereOn = Number(rows[0]?.foreign_keys) === 1;
   }
   if (foreignKeysWereOn) await queryFn('PRAGMA foreign_keys = OFF', []);
+  const warnings: string[] = [];
   try {
     await inTransactionBlock(queryFn, async () => {
+      // Rows that lacked their parent before the migration are not the migration's doing.
+      const before = foreignKeysWereOn ? await foreignKeyViolations(queryFn) : undefined;
       if (sql.trim()) await queryFn(sql, []);
-      if (foreignKeysWereOn) await assertNoForeignKeyViolations(queryFn);
+      if (before) {
+        const after = await foreignKeyViolations(queryFn);
+        assertNoNewViolations(before, after);
+        if (before.size > 0) {
+          warnings.push(
+            `${name}: ${describeViolations(before)} without a matching parent row, already ` +
+              'before the migration. `PRAGMA foreign_key_check` lists them.',
+          );
+        }
+      }
       await queryFn(recordSql, recordParams);
     });
   } finally {
     if (foreignKeysWereOn) await queryFn('PRAGMA foreign_keys = ON', []);
   }
+  return warnings;
 }
 
-/** Throws when `PRAGMA foreign_key_check` reports rows whose parent row is missing. */
-async function assertNoForeignKeyViolations(queryFn: MigrationQueryFn): Promise<void> {
+/**
+ * The rows `PRAGMA foreign_key_check` reports (rows whose parent row is missing), counted
+ * by `"child" references "parent"`.
+ */
+async function foreignKeyViolations(queryFn: MigrationQueryFn): Promise<Map<string, number>> {
   const { rows } = await queryFn('PRAGMA foreign_key_check', []);
-  if (rows.length === 0) return;
   const counts = new Map<string, number>();
   for (const row of rows) {
     const key = `"${String(row.table)}" references "${String(row.parent)}"`;
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  const details = [...counts].map(([key, count]) => `${count} row(s) in ${key}`).join(', ');
+  return counts;
+}
+
+function describeViolations(counts: ReadonlyMap<string, number>): string {
+  return [...counts].map(([key, count]) => `${count} row(s) in ${key}`).join(', ');
+}
+
+/** Throws when the migration left more rows without their parent row than there were. */
+function assertNoNewViolations(
+  before: ReadonlyMap<string, number>,
+  after: ReadonlyMap<string, number>,
+): void {
+  const added = new Map<string, number>();
+  for (const [key, count] of after) {
+    const extra = count - (before.get(key) ?? 0);
+    if (extra > 0) added.set(key, extra);
+  }
+  if (added.size === 0) return;
   throw new MigrationForeignKeyError(
-    `foreign key check failed: ${details} without a matching parent row. The migration ` +
-      'was rolled back. Note: it drops or renames a table, so it runs with foreign keys off: ' +
-      'ON DELETE / ON UPDATE actions do not run. Delete or update the child rows in the file.',
+    `foreign key check failed: ${describeViolations(added)} without a matching parent row. ` +
+      'The migration was rolled back. Note: it drops or renames a table, so it runs with ' +
+      'foreign keys off: ON DELETE / ON UPDATE actions do not run. Delete or update the ' +
+      'child rows in the file.',
   );
 }
 
@@ -347,8 +387,9 @@ export function createMigrationRunner(options?: MigrationRunnerOptions): Migrati
         // New enum values first, each committed on its own (see `splitLeadingEnumValues`),
         // then the migration SQL and its history record.
         for (const statement of enumValues) await queryFn(statement, []);
+        let warnings: string[] = [];
         if (inTransaction && dialect.name === 'sqlite') {
-          await applySqliteTransaction(queryFn, rest, recordSql, [name, checksum]);
+          warnings = await applySqliteTransaction(queryFn, rest, recordSql, [name, checksum], name);
         } else if (inTransaction) {
           await inTransactionBlock(queryFn, async () => {
             if (rest.trim()) await queryFn(rest, []);
@@ -365,6 +406,7 @@ export function createMigrationRunner(options?: MigrationRunnerOptions): Migrati
           checksum,
           dryRun: false,
           statements,
+          ...(warnings.length > 0 ? { warnings } : {}),
         });
       } catch (cause) {
         return err(

@@ -579,6 +579,117 @@ describe('Feature: vertz db migrate, status and deploy on SQLite', () => {
     });
   });
 
+  describe('Given a database that already has a child row without its parent', () => {
+    const base = {
+      name: '0001_init.sql',
+      sql:
+        'CREATE TABLE "projects" ("id" TEXT PRIMARY KEY, "name" TEXT NOT NULL);\n\n' +
+        'CREATE TABLE "tasks" ("id" TEXT PRIMARY KEY, "project_id" TEXT NOT NULL ' +
+        'REFERENCES "projects" ("id") ON DELETE CASCADE);',
+      timestamp: 1,
+    };
+    const rebuild = {
+      name: '0002_slug.sql',
+      sql:
+        'CREATE TABLE "projects_new" ("id" TEXT PRIMARY KEY, "name" TEXT NOT NULL, ' +
+        '"slug" TEXT NOT NULL DEFAULT \'\');\n\n' +
+        'INSERT INTO "projects_new" ("id", "name") SELECT "id", "name" FROM "projects";\n\n' +
+        'DROP TABLE "projects";\n\n' +
+        'ALTER TABLE "projects_new" RENAME TO "projects";',
+      timestamp: 2,
+    };
+
+    beforeEach(async () => {
+      await migrateDeploy({ queryFn, migrationFiles: [base], dialect: defaultSqliteDialect });
+      await queryFn(`INSERT INTO "projects" VALUES ('p1', 'Website')`, []);
+      await queryFn(`INSERT INTO "tasks" VALUES ('t1', 'p1')`, []);
+      // Written by a tool that runs with foreign keys off (e.g. the sqlite3 shell).
+      await queryFn('PRAGMA foreign_keys = OFF', []);
+      await queryFn(`INSERT INTO "tasks" VALUES ('t9', 'ghost')`, []);
+      await queryFn('PRAGMA foreign_keys = ON', []);
+    });
+
+    describe('When db deploy applies an unrelated CREATE TABLE', () => {
+      it('then it is applied', async () => {
+        const unrelated = {
+          name: '0002_unrelated.sql',
+          sql: 'CREATE TABLE "unrelated" ("id" TEXT PRIMARY KEY);',
+          timestamp: 2,
+        };
+        const result = await migrateDeploy({
+          queryFn,
+          migrationFiles: [base, unrelated],
+          dialect: defaultSqliteDialect,
+        });
+
+        expect(result.ok && result.data.applied).toEqual(['0002_unrelated.sql']);
+      });
+    });
+
+    describe('When db deploy applies a rebuild that keeps every parent row', () => {
+      it('then it is applied and the child rows are kept', async () => {
+        const result = await migrateDeploy({
+          queryFn,
+          migrationFiles: [base, rebuild],
+          dialect: defaultSqliteDialect,
+        });
+
+        expect(result.ok && result.data.applied).toEqual(['0002_slug.sql']);
+        const { rows } = await queryFn('SELECT "id" FROM "tasks" ORDER BY "id"', []);
+        expect(rows).toEqual([{ id: 't1' }, { id: 't9' }]);
+      });
+
+      it('then a warning names the table whose rows already lacked a parent', async () => {
+        const result = await migrateDeploy({
+          queryFn,
+          migrationFiles: [base, rebuild],
+          dialect: defaultSqliteDialect,
+        });
+
+        const warnings = result.ok ? result.data.migrations?.[0]?.warnings : undefined;
+        expect(warnings).toEqual([
+          '0002_slug.sql: 1 row(s) in "tasks" references "projects" without a matching parent ' +
+            'row, already before the migration. `PRAGMA foreign_key_check` lists them.',
+        ]);
+      });
+    });
+
+    describe('When db migrate generates a migration that drops a table', () => {
+      it('then it is applied and returns the warning', async () => {
+        await queryFn('CREATE TABLE "logs" ("id" TEXT PRIMARY KEY)', []);
+        const previous = createSnapshot([d.table('logs', { id: d.text().primary() })]);
+
+        const result = await migrate(previous, empty, 'drop-logs');
+
+        expect(result.warnings).toEqual([
+          `${result.migrationFile}: 1 row(s) in "tasks" references "projects" without a ` +
+            'matching parent row, already before the migration. `PRAGMA foreign_key_check` ' +
+            'lists them.',
+        ]);
+      });
+    });
+
+    describe('When db deploy applies a rebuild that leaves another child row without its parent', () => {
+      it('then it fails, counting only the new rows', async () => {
+        const dropsRows = {
+          ...rebuild,
+          sql: rebuild.sql.replace(' FROM "projects";', ' FROM "projects" WHERE 0;'),
+        };
+        const result = await migrateDeploy({
+          queryFn,
+          migrationFiles: [base, dropsRows],
+          dialect: defaultSqliteDialect,
+        });
+
+        expect(result.ok).toBe(false);
+        const cause = !result.ok && result.error.cause instanceof Error ? result.error.cause : null;
+        expect(cause?.message).toMatch(/^foreign key check failed: 1 row\(s\) in "tasks"/);
+        const { rows } = await queryFn('SELECT "name" FROM "_vertz_migrations"', []);
+        expect(rows).toEqual([{ name: '0001_init.sql' }]);
+      });
+    });
+  });
+
   describe('Given a migration file with its own transaction statements', () => {
     describe.each([
       [

@@ -134,6 +134,8 @@ export interface MigrateDevResult {
   renames?: RenameSuggestion[];
   collisions?: CollisionInfo[];
   snapshot: SchemaSnapshot;
+  /** Things to tell the developer that didn't stop the migration. Absent when there is none. */
+  warnings?: string[];
 }
 
 function toKebab(str: string): string {
@@ -350,6 +352,7 @@ export async function migrateDev(options: MigrateDevOptions): Promise<MigrateDev
     renames: renames.length > 0 ? renames : undefined,
     collisions: collisions.length > 0 ? collisions : undefined,
     snapshot: resultSnapshot,
+    ...(applied.data.warnings ? { warnings: applied.data.warnings } : {}),
   };
 }
 

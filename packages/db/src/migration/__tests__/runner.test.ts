@@ -413,6 +413,7 @@ describe('dialect-aware DDL', () => {
       'PRAGMA foreign_keys',
       'PRAGMA foreign_keys = OFF',
       'BEGIN',
+      'PRAGMA foreign_key_check',
       'DROP TABLE foo;',
       'PRAGMA foreign_key_check',
       'INSERT INTO "_vertz_migrations"',

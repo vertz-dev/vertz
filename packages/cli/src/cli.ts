@@ -365,6 +365,7 @@ Environment files: vertz.config.ts is evaluated with the project's .env files ap
       } else {
         console.log(`Migration applied: ${result.migrationFile}`);
       }
+      for (const warning of result.warnings ?? []) console.warn(`Warning: ${warning}`);
     });
 
   dbCommand
@@ -403,6 +404,9 @@ Environment files: vertz.config.ts is evaluated with the project's .env files ap
       } else {
         const prefix = data.dryRun ? '[dry-run] Would apply' : 'Applied';
         console.log(`${prefix}: ${data.applied.join(', ')}`);
+      }
+      for (const migration of data.migrations ?? []) {
+        for (const warning of migration.warnings ?? []) console.warn(`Warning: ${warning}`);
       }
     });
 
