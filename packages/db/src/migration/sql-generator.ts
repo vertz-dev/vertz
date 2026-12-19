@@ -371,6 +371,25 @@ export function generateBootstrapSql(
   return statements;
 }
 
+/** A database object a migration statement creates (database, i.e. snake_case, names). */
+export type CreatedObject =
+  | { kind: 'table'; table: string }
+  | { kind: 'column'; table: string; column: string }
+  | { kind: 'index'; table: string; name: string }
+  | { kind: 'enum'; name: string }
+  | { kind: 'enumValue'; name: string; value: string };
+
+/** One statement of a generated migration. */
+export interface MigrationStatement {
+  sql: string;
+  /**
+   * What the statement only adds. `vertz db migrate` skips it on a development database
+   * that already has the object (the dev sync added it). Statements without it (drops,
+   * renames, alters) always run.
+   */
+  creates?: CreatedObject;
+}
+
 /**
  * Generate migration SQL from a set of diff changes.
  */
@@ -379,7 +398,24 @@ export function generateMigrationSql(
   ctx?: SqlGeneratorContext,
   dialect: Dialect = defaultPostgresDialect,
 ): string {
-  const statements: string[] = [];
+  return generateMigrationStatements(changes, ctx, dialect)
+    .map((statement) => statement.sql)
+    .join('\n\n');
+}
+
+/**
+ * The statements of the migration for `changes`, in order. Joined with blank lines they are
+ * the migration file (`generateMigrationSql`).
+ */
+export function generateMigrationStatements(
+  changes: DiffChange[],
+  ctx?: SqlGeneratorContext,
+  dialect: Dialect = defaultPostgresDialect,
+): MigrationStatement[] {
+  const statements: MigrationStatement[] = [];
+  const add = (sql: string, creates?: CreatedObject): void => {
+    statements.push(creates ? { sql, creates } : { sql });
+  };
   const tables = ctx?.tables;
   const enums = ctx?.enums;
 
@@ -400,7 +436,7 @@ export function generateMigrationSql(
     const snakeName = camelToSnake(enumName);
     if (!values || values.length === 0 || emittedEnums.has(snakeName)) return;
     emittedEnums.add(snakeName);
-    statements.push(createEnumTypeSql(enumName, values));
+    add(createEnumTypeSql(enumName, values), { kind: 'enum', name: snakeName });
   };
   if (dialect.name === 'postgres') {
     for (const change of changes) {
@@ -408,9 +444,11 @@ export function generateMigrationSql(
       if (change.type === 'enum_altered' && change.enumName && change.addedValues) {
         const enumSnakeName = camelToSnake(change.enumName);
         for (const val of change.addedValues) {
-          statements.push(
-            `ALTER TYPE "${enumSnakeName}" ADD VALUE IF NOT EXISTS '${escapeSqlString(val)}';`,
-          );
+          add(`ALTER TYPE "${enumSnakeName}" ADD VALUE IF NOT EXISTS '${escapeSqlString(val)}';`, {
+            kind: 'enumValue',
+            name: enumSnakeName,
+            value: val,
+          });
         }
       }
     }
@@ -456,7 +494,10 @@ export function generateMigrationSql(
           cols.push(`  FOREIGN KEY ("${fkCol}") REFERENCES "${fkTarget}" ("${fkTargetCol}")`);
         }
 
-        statements.push(`CREATE TABLE "${tableName}" (\n${cols.join(',\n')}\n);`);
+        add(`CREATE TABLE "${tableName}" (\n${cols.join(',\n')}\n);`, {
+          kind: 'table',
+          table: tableName,
+        });
 
         for (const idx of table.indexes) {
           const idxColsStr = idx.opclass
@@ -472,8 +513,9 @@ export function generateMigrationSql(
           if (idx.lists != null) withParts.push(`lists = ${idx.lists}`);
           const withClause = withParts.length > 0 ? ` WITH (${withParts.join(', ')})` : '';
           const where = idx.where ? ` WHERE ${idx.where}` : '';
-          statements.push(
+          add(
             `CREATE ${unique}INDEX "${idxName}" ON "${tableName}"${using} (${idxColsStr})${withClause}${where};`,
+            { kind: 'index', table: tableName, name: idxName },
           );
         }
         break;
@@ -481,7 +523,7 @@ export function generateMigrationSql(
 
       case 'table_removed': {
         if (!change.table) break;
-        statements.push(`DROP TABLE "${camelToSnake(change.table)}";`);
+        add(`DROP TABLE "${camelToSnake(change.table)}";`);
         break;
       }
 
@@ -496,15 +538,20 @@ export function generateMigrationSql(
         const references = fk
           ? ` REFERENCES "${camelToSnake(fk.targetTable)}" ("${camelToSnake(fk.targetColumn)}")`
           : '';
-        statements.push(
+        add(
           `ALTER TABLE "${camelToSnake(change.table)}" ADD COLUMN ${columnDef(change.column, col, dialect, enums)}${references};`,
+          {
+            kind: 'column',
+            table: camelToSnake(change.table),
+            column: camelToSnake(change.column),
+          },
         );
         break;
       }
 
       case 'column_removed': {
         if (!change.table || !change.column) break;
-        statements.push(
+        add(
           `ALTER TABLE "${camelToSnake(change.table)}" DROP COLUMN "${camelToSnake(change.column)}";`,
         );
         break;
@@ -516,28 +563,24 @@ export function generateMigrationSql(
         const snakeCol = camelToSnake(change.column);
 
         if (change.newType !== undefined) {
-          statements.push(
-            `ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" TYPE ${change.newType};`,
-          );
+          add(`ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" TYPE ${change.newType};`);
         }
 
         if (change.newNullable !== undefined) {
           if (change.newNullable) {
-            statements.push(
-              `ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" DROP NOT NULL;`,
-            );
+            add(`ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" DROP NOT NULL;`);
           } else {
-            statements.push(`ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" SET NOT NULL;`);
+            add(`ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" SET NOT NULL;`);
           }
         }
 
         if (change.newDefault !== undefined) {
           if (change.newDefault) {
-            statements.push(
+            add(
               `ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" SET DEFAULT ${change.newDefault};`,
             );
           } else {
-            statements.push(`ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" DROP DEFAULT;`);
+            add(`ALTER TABLE "${snakeTable}" ALTER COLUMN "${snakeCol}" DROP DEFAULT;`);
           }
         }
         break;
@@ -545,7 +588,7 @@ export function generateMigrationSql(
 
       case 'column_renamed': {
         if (!change.table || !change.oldColumn || !change.newColumn) break;
-        statements.push(
+        add(
           `ALTER TABLE "${camelToSnake(change.table)}" RENAME COLUMN "${camelToSnake(change.oldColumn)}" TO "${camelToSnake(change.newColumn)}";`,
         );
         break;
@@ -571,8 +614,9 @@ export function generateMigrationSql(
         if (change.indexLists != null) withParts.push(`lists = ${change.indexLists}`);
         const withClause = withParts.length > 0 ? ` WITH (${withParts.join(', ')})` : '';
         const where = change.indexWhere ? ` WHERE ${change.indexWhere}` : '';
-        statements.push(
+        add(
           `CREATE ${unique}INDEX "${idxName}" ON "${snakeTable}"${using} (${idxColsStr})${withClause}${where};`,
+          { kind: 'index', table: snakeTable, name: idxName },
         );
         break;
       }
@@ -583,7 +627,7 @@ export function generateMigrationSql(
         const idxName =
           change.indexName ??
           `idx_${snakeTable}_${change.columns.map((c) => camelToSnake(c)).join('_')}`;
-        statements.push(`DROP INDEX "${idxName}";`);
+        add(`DROP INDEX "${idxName}";`);
         break;
       }
 
@@ -591,14 +635,14 @@ export function generateMigrationSql(
         if (!change.enumName) break;
         // Postgres: DROP TYPE; SQLite: nothing (type is not created)
         if (dialect.name === 'postgres') {
-          statements.push(`DROP TYPE "${camelToSnake(change.enumName)}";`);
+          add(`DROP TYPE "${camelToSnake(change.enumName)}";`);
         }
         break;
       }
     }
   }
 
-  return statements.join('\n\n');
+  return statements;
 }
 
 /**

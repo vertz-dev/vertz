@@ -576,6 +576,37 @@ export const db = { dialect: 'sqlite', url: ':memory:', schema: './schema.ts' };
     expect(Object.keys(second?.currentSnapshot.tables ?? {})).toEqual(['members']);
   });
 
+  it('loads the last migration snapshot (custom snapshotPath) as previousSnapshot', async () => {
+    await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+    await writeFile(
+      join(tempDir, 'vertz.config.ts'),
+      `export default {};
+export const db = { dialect: 'sqlite', url: ':memory:', schema: './schema.ts', snapshotPath: './db/snap.json' };`,
+    );
+    const snapshot = { version: 1, tables: {}, enums: { mood: ['ok'] } };
+    await mkdir(join(tempDir, 'db'), { recursive: true });
+    await writeFile(join(tempDir, 'db', 'snap.json'), JSON.stringify(snapshot));
+
+    const ctx = await loadDbSyncContext(tempDir);
+    await ctx?.close();
+
+    expect(ctx?.previousSnapshot).toEqual(snapshot);
+  });
+
+  it('has no previousSnapshot before the first migration', async () => {
+    await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
+    await writeFile(
+      join(tempDir, 'vertz.config.ts'),
+      `export default {};
+export const db = { dialect: 'sqlite', url: ':memory:', schema: './schema.ts', migrationsDir: './m' };`,
+    );
+
+    const ctx = await loadDbSyncContext(tempDir);
+    await ctx?.close();
+
+    expect(ctx && 'previousSnapshot' in ctx).toBe(false);
+  });
+
   it('uses the Postgres dialect for a postgres config', async () => {
     await writeFile(join(tempDir, 'schema.ts'), SCHEMA_TS);
     await writeFile(

@@ -218,6 +218,51 @@ describe('Feature: vertz db migrate, status and deploy on SQLite', () => {
     });
   });
 
+  describe('Given a rename of title to heading and data in title', () => {
+    const renamed = () =>
+      createSnapshot([
+        d.table('tasks', {
+          id: d.uuid().primary(),
+          heading: d.text(),
+          completed: d.boolean().default(false),
+        }),
+      ]);
+
+    beforeEach(async () => {
+      await migrate(empty, tasksV1(), 'init');
+      await queryFn(`INSERT INTO "tasks" ("id", "title") VALUES ('1', 'keep me')`, []);
+    });
+
+    describe('When db migrate runs', () => {
+      it('then the column is renamed with its data and db status is clean', async () => {
+        await migrate(tasksV1(), renamed(), 'rename');
+
+        const { rows } = await queryFn('SELECT "heading" FROM "tasks"', []);
+        expect(rows).toEqual([{ heading: 'keep me' }]);
+        const status = await migrateStatus({
+          queryFn,
+          migrationFiles: migrationFiles(),
+          dialect: defaultSqliteDialect,
+        });
+        expect(status.ok && status.data.pending).toEqual([]);
+      });
+    });
+
+    describe('When the development database already has heading next to title', () => {
+      it('then db migrate refuses and keeps both columns and the data', async () => {
+        await queryFn('ALTER TABLE "tasks" ADD COLUMN "heading" TEXT', []);
+
+        await expect(migrate(tasksV1(), renamed(), 'rename')).rejects.toThrow(
+          /tasks\.heading already exists/,
+        );
+
+        const { rows } = await queryFn('SELECT "title", "heading" FROM "tasks"', []);
+        expect(rows).toEqual([{ title: 'keep me', heading: null }]);
+        expect([...files.keys()].filter((f) => f.endsWith('.sql'))).toEqual(['0001_init.sql']);
+      });
+    });
+  });
+
   describe('Given a migration whose SQL fails against the database', () => {
     describe('When db migrate runs', () => {
       it('then it rejects with the failure and writes no migration file', async () => {

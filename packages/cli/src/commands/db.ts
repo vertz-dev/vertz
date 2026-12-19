@@ -77,6 +77,7 @@ export async function dbPushAction(options: DbPushOptions): Promise<Result<DbPus
       dialectName: ctx.dialect.name,
       dialect: ctx.dialect,
       currentSnapshot: ctx.currentSnapshot,
+      previousSnapshot: ctx.savedSnapshot,
       queryFn: ctx.queryFn,
       close: ctx.close,
     });

@@ -72,12 +72,10 @@ function reconcileTable(
 /**
  * The previous snapshot, adjusted to what the database already has.
  *
- * `vertz dev` and `vertz db push` add tables, columns, indexes and enum values straight to
- * the development database without a migration file. When `vertz db migrate` later writes
- * the migration for those changes, diffing this baseline (instead of `previous`) against
- * `current` yields only what the database still lacks, so the new file can be recorded
- * without running statements that would fail (`column already exists`). Things the schema
- * dropped that the database no longer has are left out as well.
+ * The `vertz dev` sync and `vertz db push` diff the declared schema against this baseline
+ * (with an empty `previous`) to find only what the database lacks: tables, columns, indexes
+ * and enum values. Things the schema dropped that the database no longer has are left out
+ * as well. (`vertz db migrate` does not use it: it runs the migration file's own statements.)
  *
  * The live snapshot comes from `introspectPostgres` / `introspectSqlite` and is keyed by
  * database (snake_case) names.

@@ -226,6 +226,32 @@ describe('Feature: vertz dev database schema sync', () => {
     });
   });
 
+  describe('Given the last migration has title and the schema renames it to heading', () => {
+    const v1 = () =>
+      createSnapshot([d.table('tasks', { id: d.uuid().primary(), title: d.text() })]);
+    const renamed = () =>
+      createSnapshot([d.table('tasks', { id: d.uuid().primary(), heading: d.text() })]);
+
+    it('then heading is not added while the database still has title', async () => {
+      await syncSchema(sqliteContext(v1()));
+
+      const result = await syncSchema({ ...sqliteContext(renamed()), previousSnapshot: v1() });
+
+      expect(result.skipped).toEqual([
+        { kind: 'rename', table: 'tasks', column: 'heading', from: 'title' },
+      ]);
+      expect(result.leftovers).toEqual([]);
+      expect(await columnsOf('tasks')).toEqual(['id', 'title']);
+    });
+
+    it('then a database without title gets heading (nothing to rename)', async () => {
+      const result = await syncSchema({ ...sqliteContext(renamed()), previousSnapshot: v1() });
+
+      expect(result.skipped).toEqual([]);
+      expect(await columnsOf('tasks')).toEqual(['id', 'heading']);
+    });
+  });
+
   describe('Given the schema adds an index on an existing column', () => {
     it('then the sync creates the index', async () => {
       await syncSchema(sqliteContext(tasksSchema()));
@@ -582,6 +608,28 @@ describe('createDbSyncer', () => {
       await sync();
 
       expect(errors).toEqual([message, message]);
+    });
+  });
+
+  describe('Given a column the sync leaves for a pending rename', () => {
+    it('then it says that vertz db migrate renames it', async () => {
+      const { errors, log } = fakeLog();
+      const sync = createDbSyncer({
+        load: async () => fakeContext(),
+        log,
+        sync: async () => ({
+          additions: [],
+          leftovers: [],
+          skipped: [{ kind: 'rename', table: 'tasks', column: 'heading', from: 'title' }],
+          sql: '',
+        }),
+      });
+
+      await sync();
+
+      expect(errors).toEqual([
+        'Database: tasks.heading was not added: it replaces tasks.title, which `vertz db migrate` will rename to heading (keeping its data). vertz dev never renames columns. Run `vertz db migrate` to apply the rename.',
+      ]);
     });
   });
 

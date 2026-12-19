@@ -585,6 +585,123 @@ describe('Feature: vertz db migrate after the dev sync on Postgres', () => {
     });
   });
 
+  describe('Given db push already added a table, an index and an enum value', () => {
+    it('then db migrate runs none of those statements again and records the file', async () => {
+      const before = createSnapshot([
+        d.table('tasks', {
+          id: d.uuid().primary(),
+          title: d.text(),
+          status: d.enum('taskStatus', ['open']).default('open'),
+        }),
+      ]);
+      const after = createSnapshot([
+        d.table(
+          'tasks',
+          {
+            id: d.uuid().primary(),
+            title: d.text(),
+            status: d.enum('taskStatus', ['open', 'done']).default('open'),
+          },
+          { indexes: [d.index('title')] },
+        ),
+        d.table(
+          'labels',
+          { id: d.uuid().primary(), name: d.text() },
+          { indexes: [d.index('name')] },
+        ),
+      ]);
+      await migrate(emptySnapshotFor(), before, 'init');
+      await push({ queryFn, currentSnapshot: after, previousSnapshot: before });
+      const run = queryFn;
+      const executed: string[] = [];
+      queryFn = async (sql, params) => {
+        executed.push(sql);
+        return run(sql, params);
+      };
+
+      await migrate(before, after, 'more');
+
+      const file = files.get('0002_more.sql') ?? '';
+      expect(file).toContain(`ADD VALUE IF NOT EXISTS 'done'`);
+      expect(file).toContain('CREATE TABLE "labels"');
+      expect(file).toContain('CREATE INDEX "idx_tasks_title"');
+      expect(
+        executed.filter((sql) => /CREATE|ALTER/.test(sql) && !sql.includes('_vertz_migrations')),
+      ).toEqual([]);
+      const { rows } = await run('SELECT "name" FROM "_vertz_migrations" ORDER BY "id"', []);
+      expect(rows).toEqual([{ name: '0001_init.sql' }, { name: '0002_more.sql' }]);
+    });
+  });
+
+  describe('Given a rename of title to heading in the schema', () => {
+    const renamed = createSnapshot([
+      d.table('tasks', {
+        id: d.uuid().primary(),
+        heading: d.text(),
+        priority: d.integer().default(0),
+      }),
+    ]);
+    const executed: string[] = [];
+
+    beforeEach(async () => {
+      await migrate(emptySnapshotFor(), v1, 'init');
+      await queryFn(
+        `INSERT INTO "tasks" ("id", "title") VALUES (gen_random_uuid(), 'keep me')`,
+        [],
+      );
+      const run = queryFn;
+      executed.length = 0;
+      queryFn = async (sql, params) => {
+        executed.push(sql);
+        return run(sql, params);
+      };
+    });
+
+    describe('When the dev sync added priority, then db migrate runs', () => {
+      it('then only the statements of the file that the database lacks run, and the data is renamed', async () => {
+        await push({
+          queryFn,
+          currentSnapshot: createSnapshot([
+            d.table('tasks', {
+              id: d.uuid().primary(),
+              title: d.text(),
+              priority: d.integer().default(0),
+            }),
+          ]),
+          previousSnapshot: v1,
+        });
+        executed.length = 0;
+
+        await migrate(v1, renamed, 'rename');
+
+        const file = files.get('0002_rename.sql') ?? '';
+        expect(file).toContain('ADD COLUMN "priority"');
+        expect(file).toContain('RENAME COLUMN "title" TO "heading"');
+        expect(executed.filter((sql) => /ALTER TABLE|DROP/.test(sql))).toEqual([
+          'ALTER TABLE "tasks" RENAME COLUMN "title" TO "heading";',
+        ]);
+        const { rows } = await queryFn('SELECT "heading" FROM "tasks"', []);
+        expect(rows).toEqual([{ heading: 'keep me' }]);
+      });
+    });
+
+    describe('When the development database already has heading next to title', () => {
+      it('then db migrate refuses, names both columns, runs nothing and writes no file', async () => {
+        await queryFn('ALTER TABLE "tasks" ADD COLUMN "heading" text', []);
+        executed.length = 0;
+
+        await expect(migrate(v1, renamed, 'rename')).rejects.toThrow(
+          /tasks\.heading already exists.*tasks\.title/s,
+        );
+
+        expect(executed.filter((sql) => /ALTER TABLE|DROP/.test(sql))).toEqual([]);
+        expect([...files.keys()].filter((f) => f.endsWith('.sql'))).toEqual(['0001_init.sql']);
+        const { rows } = await queryFn('SELECT "title", "heading" FROM "tasks"', []);
+        expect(rows).toEqual([{ title: 'keep me', heading: null }]);
+      });
+    });
+  });
+
   describe('Given the statements fail against the database', () => {
     it('then db migrate rejects, records nothing and writes no file', async () => {
       // The previous snapshot claims tasks exists; the database has no such table.

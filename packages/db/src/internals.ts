@@ -15,6 +15,7 @@ export {
 // Auto-migrate (used by @vertz/cli dev server pipeline)
 export { type AutoMigrateOptions, autoMigrate } from './migration/auto-migrate';
 // Live-database baseline (used by the @vertz/cli dev schema sync)
+export { computeDiff } from './migration/differ';
 export { reconcileWithDatabase } from './migration/live-baseline';
 export { SQLITE_LIMITS_DOCS } from './cli/migrate-dev';
 export { type SqliteAddColumnLimit, sqliteAddColumnLimit } from './migration/sql-generator';

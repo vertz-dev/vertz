@@ -17,6 +17,7 @@
 
 import { introspectPostgres, introspectSqlite, push, type SchemaSnapshot } from '@vertz/db';
 import {
+  computeDiff,
   reconcileWithDatabase,
   SQLITE_LIMITS_DOCS,
   sqliteAddColumnLimit,
@@ -35,15 +36,28 @@ export interface LeftoverColumn {
 }
 
 /** A new column the sync does not add. The table and its rows are left as they are. */
-export interface SkippedColumn {
-  /** `sqlite-limit`: SQLite's `ALTER TABLE ... ADD COLUMN` cannot add it. */
-  kind: 'sqlite-limit';
-  table: string;
-  column: string;
-  reason: string;
-  /** What to declare instead. */
-  hint: string;
-}
+export type SkippedColumn =
+  | {
+      /** SQLite's `ALTER TABLE ... ADD COLUMN` cannot add it. */
+      kind: 'sqlite-limit';
+      table: string;
+      column: string;
+      reason: string;
+      /** What to declare instead. */
+      hint: string;
+    }
+  | {
+      /**
+       * `vertz db migrate` will rename `from` to this column (the diff against
+       * `migrations/_snapshot.json` says so). Adding it now would leave the data in `from`
+       * and block that rename.
+       */
+      kind: 'rename';
+      table: string;
+      column: string;
+      /** The column (schema name) the migration renames. */
+      from: string;
+    };
 
 export interface SchemaSyncPlan {
   /**
@@ -72,6 +86,29 @@ const EMPTY: SchemaSnapshot = { version: 1, tables: {}, enums: {} };
 export interface PlanSchemaSyncOptions {
   /** SQLite: the existing tables that have rows (a NOT NULL column without a default can't be added to them). */
   tablesWithRows?: ReadonlySet<string>;
+  /**
+   * The schema of the last migration (`migrations/_snapshot.json`). A new column that
+   * `vertz db migrate` would generate as a rename of a column the database still has is not
+   * added, so the migration can rename it with its data.
+   */
+  previous?: SchemaSnapshot;
+}
+
+/** `table` → (new column → renamed column) for the renames `vertz db migrate` would write. */
+function pendingRenames(
+  previous: SchemaSnapshot | undefined,
+  current: SchemaSnapshot,
+): Map<string, Map<string, string>> {
+  const renames = new Map<string, Map<string, string>>();
+  if (!previous) return renames;
+  for (const change of computeDiff(previous, current).changes) {
+    if (change.type !== 'column_renamed' || !change.table) continue;
+    if (!change.oldColumn || !change.newColumn) continue;
+    const table = renames.get(change.table) ?? new Map<string, string>();
+    table.set(change.newColumn, change.oldColumn);
+    renames.set(change.table, table);
+  }
+  return renames;
 }
 
 /**
@@ -89,6 +126,7 @@ export function planSchemaSync(
   const leftovers: LeftoverColumn[] = [];
   const skipped: SkippedColumn[] = [];
   const targetTables = { ...current.tables };
+  const renames = pendingRenames(options.previous, current);
 
   for (const [name, declared] of Object.entries(current.tables)) {
     const liveTable = live.tables[camelToSnake(name)];
@@ -98,8 +136,13 @@ export function planSchemaSync(
     }
     const liveColumns = new Set(Object.keys(liveTable.columns));
     const declaredColumns = new Set(Object.keys(declared.columns).map((c) => camelToSnake(c)));
+    // Columns a pending rename takes care of are reported as a rename, not as leftovers.
+    const renamedFrom = new Set<string>();
+    for (const [column, from] of renames.get(name) ?? []) {
+      if (!liveColumns.has(camelToSnake(column))) renamedFrom.add(camelToSnake(from));
+    }
     for (const [column, snapshot] of Object.entries(liveTable.columns)) {
-      if (declaredColumns.has(column)) continue;
+      if (declaredColumns.has(column) || renamedFrom.has(column)) continue;
       leftovers.push({
         table: name,
         column,
@@ -110,6 +153,12 @@ export function planSchemaSync(
     const targetColumns = { ...declared.columns };
     for (const [column, snapshot] of Object.entries(declared.columns)) {
       if (liveColumns.has(camelToSnake(column))) continue;
+      const from = renames.get(name)?.get(column);
+      if (from && liveColumns.has(camelToSnake(from))) {
+        skipped.push({ kind: 'rename', table: name, column, from });
+        delete targetColumns[column];
+        continue;
+      }
       const limit =
         dialectName === 'sqlite'
           ? sqliteAddColumnLimit(column, snapshot, declared, {
@@ -186,6 +235,7 @@ export async function syncSchema(context: DbSyncContext): Promise<SchemaSyncResu
     context.dialectName === 'sqlite' ? await sqliteTablesWithRows(context, live) : undefined;
   const plan = planSchemaSync(context.currentSnapshot, live, context.dialectName, {
     tablesWithRows,
+    previous: context.previousSnapshot,
   });
   const { sql } = await push({
     queryFn: context.queryFn,
@@ -225,11 +275,19 @@ function describeLeftover(leftover: LeftoverColumn): string {
 
 /** Why a new column was not added and what to do instead (`tool`: which command skipped it). */
 export function describeSkipped(skipped: SkippedColumn, tool = 'vertz dev'): string {
+  const column = `${skipped.table}.${skipped.column}`;
+  if (skipped.kind === 'rename') {
+    const from = `${skipped.table}.${skipped.from}`;
+    return (
+      `${column} was not added: it replaces ${from}, which \`vertz db migrate\` will rename ` +
+      `to ${skipped.column} (keeping its data). ${tool} never renames columns. Run ` +
+      '`vertz db migrate` to apply the rename.'
+    );
+  }
   return (
-    `${skipped.table}.${skipped.column} was not added: SQLite cannot add it to an existing ` +
-    `table because ${skipped.reason}. ${tool} never rebuilds tables, so ${skipped.table} and ` +
-    `its rows are untouched. Instead, ${skipped.hint}, or write the migration by hand: ` +
-    SQLITE_LIMITS_DOCS
+    `${column} was not added: SQLite cannot add it to an existing table because ` +
+    `${skipped.reason}. ${tool} never rebuilds tables, so ${skipped.table} and its rows are ` +
+    `untouched. Instead, ${skipped.hint}, or write the migration by hand: ${SQLITE_LIMITS_DOCS}`
   );
 }
 

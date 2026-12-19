@@ -270,6 +270,57 @@ describe.each([
     },
   );
 
+  describe('Given title is renamed to heading in the schema and vertz dev syncs', () => {
+    const renamed = () =>
+      createSnapshot([
+        d.table('tasks', {
+          id: d.uuid().primary(),
+          heading: d.text(),
+          completed: d.boolean().default(false),
+          priority: d.integer().default(0),
+        }),
+      ]);
+
+    beforeEach(async () => {
+      const ctx = await context(dev, renamed());
+      const synced = await syncSchema({
+        dialectName: dev.dialect.name,
+        dialect: dev.dialect,
+        currentSnapshot: renamed(),
+        previousSnapshot: ctx.savedSnapshot,
+        queryFn: dev.queryFn,
+        close: async () => {},
+      });
+      expect(synced.additions).toEqual(['tasks.priority']);
+      expect(synced.skipped).toEqual([
+        expect.objectContaining({ kind: 'rename', table: 'tasks', column: 'heading' }),
+      ]);
+    });
+
+    it('then vertz db migrate renames the column and keeps its data', async () => {
+      const result = await dbMigrateAction({
+        ctx: await context(dev, renamed()),
+        name: 'rename',
+        dryRun: false,
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result.ok && result.data.sql).toContain('RENAME COLUMN "title" TO "heading"');
+      const { rows } = await dev.queryFn('SELECT "heading", "priority" FROM "tasks"', []);
+      expect(rows).toEqual([{ heading: 'keep me', priority: 0 }]);
+    });
+
+    it('then vertz db status is clean afterwards', async () => {
+      await dbMigrateAction({ ctx: await context(dev, renamed()), name: 'r', dryRun: false });
+
+      const status = await dbStatusAction({ ctx: await context(dev, renamed()) });
+
+      expect(status.ok && status.data.pending).toEqual([]);
+      expect(status.ok && status.data.codeChanges).toEqual([]);
+      expect(status.ok && status.data.drift).toEqual([]);
+    });
+  });
+
   describe('Given the migration SQL fails against the development database', () => {
     it('then vertz db migrate returns the error and records nothing', async () => {
       await dev.queryFn('DROP TABLE "tasks"', []);

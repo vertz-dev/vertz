@@ -16,12 +16,15 @@ import {
   createMigrationRunner,
   detectCollisions,
   formatMigrationFilename,
-  generateMigrationSql,
   nextMigrationNumber,
 } from '../migration';
 import { introspectPostgres, introspectSqlite } from '../migration/introspect';
-import { reconcileWithDatabase } from '../migration/live-baseline';
-import { sqliteAddColumnLimit } from '../migration/sql-generator';
+import {
+  type CreatedObject,
+  generateMigrationStatements,
+  sqliteAddColumnLimit,
+} from '../migration/sql-generator';
+import { camelToSnake } from '../sql/casing';
 import { diffRlsPolicies } from '../migration/rls-differ';
 import type { RlsPolicyInput, RlsSnapshot } from '../migration/rls-snapshot';
 import { generateRlsMigrationSql } from '../migration/rls-sql-generator';
@@ -63,6 +66,51 @@ function sqliteColumnLimitError(
       `table, and vertz does not rebuild tables:\n${lines.join('\n')}\n` +
       `See ${SQLITE_LIMITS_DOCS}`,
   );
+}
+
+/** Whether the live database (as introspected) already has `object`. */
+function existsInDatabase(object: CreatedObject, live: SchemaSnapshot): boolean {
+  switch (object.kind) {
+    case 'table':
+      return object.table in live.tables;
+    case 'column':
+      return object.column in (live.tables[object.table]?.columns ?? {});
+    case 'index':
+      return (live.tables[object.table]?.indexes ?? []).some((index) => index.name === object.name);
+    case 'enum':
+      return object.name in live.enums;
+    case 'enumValue':
+      return live.enums[object.name]?.includes(object.value) ?? false;
+  }
+}
+
+/**
+ * A rename the development database can't take: the new column already exists there (the dev
+ * sync or someone added it). Running the file's `RENAME COLUMN` would fail, and anything else
+ * (dropping or filling a column) is not in the file.
+ */
+function renameConflict(
+  changes: DiffChange[],
+  live: SchemaSnapshot,
+  filename: string,
+): MigrationApplyError | undefined {
+  for (const change of changes) {
+    if (change.type !== 'column_renamed' || !change.table || !change.oldColumn) continue;
+    if (!change.newColumn) continue;
+    const liveTable = live.tables[camelToSnake(change.table)];
+    const newColumn = camelToSnake(change.newColumn);
+    if (!liveTable || !(newColumn in liveTable.columns)) continue;
+    const from = `${change.table}.${change.oldColumn}`;
+    const to = `${change.table}.${change.newColumn}`;
+    return new MigrationApplyError(
+      `Migration ${filename} was not applied: it renames ${from} to ${to}, but ${to} already ` +
+        `exists in the development database next to ${from}. vertz db migrate only runs the ` +
+        `statements of the migration file, so it neither drops ${to} nor copies data into it. ` +
+        `Move any values you need from ${to} into ${from}, drop ${to} from the development ` +
+        'database, then run `vertz db migrate` again. No migration file was written.',
+    );
+  }
+  return undefined;
 }
 
 function causeMessage(error: { message: string; cause?: unknown }): string {
@@ -172,7 +220,7 @@ export async function migrateDev(options: MigrateDevOptions): Promise<MigrateDev
     if (unsupported) throw unsupported;
   }
 
-  let sql = generateMigrationSql(
+  const statements = generateMigrationStatements(
     diff.changes,
     {
       tables: options.currentSnapshot.tables,
@@ -180,6 +228,7 @@ export async function migrateDev(options: MigrateDevOptions): Promise<MigrateDev
     },
     dialect,
   );
+  let sql = statements.map((statement) => statement.sql).join('\n\n');
 
   // Generate RLS policy changes if rlsPolicies are provided
   let rlsSnapshot: RlsSnapshot | undefined;
@@ -255,21 +304,17 @@ export async function migrateDev(options: MigrateDevOptions): Promise<MigrateDev
     );
   }
 
-  // `vertz dev` / `vertz db push` may already have added some of these changes. Run only
-  // what the database still lacks, then record the whole file as applied.
+  // `vertz dev` / `vertz db push` may already have added some of these changes. Run the
+  // file's own statements, skipping only those that add something the database already has;
+  // never anything the file doesn't say. Then record the whole file as applied.
   const introspect = dialect.name === 'sqlite' ? introspectSqlite : introspectPostgres;
   const live = await introspect(options.queryFn);
-  const baseline = reconcileWithDatabase(
-    options.previousSnapshot,
-    options.currentSnapshot,
-    live,
-    dialect.name,
+  const conflict = renameConflict(diff.changes, live, filename);
+  if (conflict) throw conflict;
+  const pending = statements.filter(
+    (statement) => !statement.creates || !existsInDatabase(statement.creates, live),
   );
-  let pendingSql = generateMigrationSql(
-    computeDiff(baseline, options.currentSnapshot).changes,
-    { tables: options.currentSnapshot.tables, enums: options.currentSnapshot.enums },
-    dialect,
-  );
+  let pendingSql = pending.map((statement) => statement.sql).join('\n\n');
   if (rlsSql) pendingSql = pendingSql ? `${pendingSql}\n\n${rlsSql}` : rlsSql;
 
   const applied = await runner.apply(options.queryFn, sql, filename, { executeSql: pendingSql });

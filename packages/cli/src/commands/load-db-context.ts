@@ -348,6 +348,11 @@ export interface DbSyncContext {
   dialectName: 'sqlite' | 'postgres';
   dialect: Dialect;
   currentSnapshot: SchemaSnapshot;
+  /**
+   * The schema of the last migration (`migrations/_snapshot.json`), when there is one: the
+   * sync leaves the renames `vertz db migrate` will write to it.
+   */
+  previousSnapshot?: SchemaSnapshot;
   queryFn: MigrationQueryFn;
   close: () => Promise<void>;
 }
@@ -420,6 +425,11 @@ async function loadDbSyncContextInEnv(projectRoot: string): Promise<DbSyncContex
     throw new Error(`No table definitions found in ${schemaPath}.`);
   }
   const currentSnapshot = createSnapshot(entries);
+  const migrationsDir = resolve(projectRoot, dbConfig.migrationsDir ?? './migrations');
+  const snapshotPath = dbConfig.snapshotPath
+    ? resolve(projectRoot, dbConfig.snapshotPath)
+    : join(migrationsDir, '_snapshot.json');
+  const previousSnapshot = (await new NodeSnapshotStorage().load(snapshotPath)) ?? undefined;
 
   // Open the connection only once the schema loaded (no leak on schema errors).
   const url =
@@ -432,6 +442,7 @@ async function loadDbSyncContextInEnv(projectRoot: string): Promise<DbSyncContex
     dialectName: dbConfig.dialect,
     dialect: dbConfig.dialect === 'sqlite' ? defaultSqliteDialect : defaultPostgresDialect,
     currentSnapshot,
+    ...(previousSnapshot && { previousSnapshot }),
     queryFn: connection.queryFn,
     close: connection.close,
   };
