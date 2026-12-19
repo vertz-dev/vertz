@@ -144,8 +144,11 @@ export async function createEsbuildBuilder(
 
 // --- Environment ---------------------------------------------------------------
 
-/** Files read in order; later files override earlier ones. */
-const ENV_FILES = ['.env', '.env.local', '.env.development', '.env.development.local'];
+/**
+ * Files read in order; later files override earlier ones, and the shell environment
+ * overrides them all. Local (uncommitted) files override the shared ones.
+ */
+const ENV_FILES = ['.env', '.env.development', '.env.local', '.env.development.local'];
 
 /** Read the project's .env files for the dev server. Missing files are skipped. */
 export function loadDevEnv(projectRoot: string): Record<string, string> {
@@ -378,7 +381,9 @@ export async function createNodeDevLoop(
   system: DevSystem = nodeSystem,
 ): Promise<DevLoop> {
   const { projectRoot, entry, port, host, childScript, inspectFlag, verbose } = options;
-  const outfile = join(projectRoot, '.vertz', 'dev', 'server.js');
+  // .mjs: the bundle is ESM, and a project without "type": "module" must not depend on
+  // Node's module syntax detection to load it.
+  const outfile = join(projectRoot, '.vertz', 'dev', 'server.mjs');
   const builder = await createEsbuildBuilder({ projectRoot, entry, outfile }, system.esbuild);
 
   return createDevLoop(

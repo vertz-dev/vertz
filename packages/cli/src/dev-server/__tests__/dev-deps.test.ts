@@ -273,17 +273,17 @@ describe('Feature: createEsbuildBuilder bundles the server entry', () => {
 // --- loadDevEnv --------------------------------------------------------------
 
 describe('Feature: loadDevEnv reads the project .env files', () => {
-  describe('Given .env, .env.local, .env.development and .env.development.local', () => {
-    it('then later files override earlier ones', () => {
+  describe('Given .env, .env.development, .env.local and .env.development.local', () => {
+    it('then they apply in that order: local files override the shared ones', () => {
       writeFileSync(join(tmp, '.env'), 'A=env\nB=env\nC=env\nD=env\n');
-      writeFileSync(join(tmp, '.env.local'), 'B=local\nC=local\nD=local\n');
-      writeFileSync(join(tmp, '.env.development'), 'C=development\nD=development\n');
+      writeFileSync(join(tmp, '.env.development'), 'B=development\nC=development\nD=development\n');
+      writeFileSync(join(tmp, '.env.local'), 'C=local\nD=local\n');
       writeFileSync(join(tmp, '.env.development.local'), 'D=development-local\n');
 
       expect(loadDevEnv(tmp)).toEqual({
         A: 'env',
-        B: 'local',
-        C: 'development',
+        B: 'development',
+        C: 'local',
         D: 'development-local',
       });
     });
@@ -498,7 +498,7 @@ describe('Feature: consoleLogger', () => {
 
 describe('Feature: createNodeDevLoop wires the real dependencies', () => {
   describe('Given a project with src/server.ts', () => {
-    it('then start() bundles to .vertz/dev/server.js, syncs the database, runs codegen and forks the server', async () => {
+    it('then start() bundles to .vertz/dev/server.mjs, syncs the database, runs codegen and forks the server', async () => {
       mkdirSync(join(tmp, 'src'));
       writeFileSync(join(tmp, 'src', 'server.ts'), 'export default {};\n');
       const { fsWatch, watchers } = createFakeWatch();
@@ -537,7 +537,8 @@ describe('Feature: createNodeDevLoop wires the real dependencies', () => {
         const started = await loop.start();
 
         expect(started.port).toBe(3100);
-        expect(existsSync(join(tmp, '.vertz', 'dev', 'server.js'))).toBe(true);
+        // .mjs: the bundle is ESM even in a project without "type": "module".
+        expect(existsSync(join(tmp, '.vertz', 'dev', 'server.mjs'))).toBe(true);
         expect(createOrchestrator).toHaveBeenCalledWith(
           expect.objectContaining({ typecheck: false }),
         );

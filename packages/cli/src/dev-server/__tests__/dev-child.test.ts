@@ -29,7 +29,7 @@ function createFakeProcess(env: Record<string, string | undefined>) {
 }
 
 const ENV = {
-  VERTZ_DEV_ENTRY: '/project/.vertz/dev/server.js',
+  VERTZ_DEV_ENTRY: '/project/.vertz/dev/server.mjs',
   VERTZ_DEV_PORT: '4000',
   VERTZ_DEV_HOST: '127.0.0.1',
 };
