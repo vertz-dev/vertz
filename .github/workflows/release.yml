@@ -65,12 +65,12 @@ jobs:
       matrix:
         include:
           - target: aarch64-apple-darwin
-            os: macos-14
+            os: macos-15
             pkg: runtime-darwin-arm64
             compiler_pkg: native-compiler-darwin-arm64
             expected_arch: arm64
           - target: x86_64-apple-darwin
-            os: macos-14
+            os: macos-15
             pkg: runtime-darwin-x64
             compiler_pkg: native-compiler-darwin-x64
             expected_arch: x86_64
