@@ -53,7 +53,7 @@ export default pipe({
       command: 'bun run typecheck',
       deps: ['^build'],
       cache: {
-        inputs: ['src/**', 'package.json', 'tsconfig.json', 'tsconfig.typecheck.json'],
+        inputs: ['src/**', 'tests/**', 'package.json', 'tsconfig.json', 'tsconfig.typecheck.json'],
         outputs: [],
       },
     },
