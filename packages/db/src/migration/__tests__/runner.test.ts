@@ -347,10 +347,45 @@ describe('dialect-aware DDL', () => {
     const runner = createMigrationRunner({ dialect: defaultSqliteDialect });
     await runner.apply(mockQueryFn, 'CREATE TABLE foo (id INTEGER);', '0001_test.sql');
 
-    // Second call is the INSERT into history
-    const insertCall = captured[1]!;
+    // BEGIN, the migration, the INSERT into history, COMMIT
+    expect(captured.map((call) => call.sql.split(' ')[0])).toEqual([
+      'BEGIN',
+      'CREATE',
+      'INSERT',
+      'COMMIT',
+    ]);
+    const insertCall = captured[2]!;
     expect(insertCall.sql).toContain('VALUES (?, ?)');
     expect(insertCall.sql).not.toContain('$1');
+  });
+
+  it('rolls the transaction back when the migration fails (SQLite)', async () => {
+    const captured: string[] = [];
+    const mockQueryFn = async (sql: string) => {
+      captured.push(sql);
+      if (sql.startsWith('CREATE')) throw new Error('boom');
+      if (sql === 'ROLLBACK') throw new Error('no transaction is active');
+      return { rows: [] as Record<string, unknown>[], rowCount: 0 };
+    };
+
+    const runner = createMigrationRunner({ dialect: defaultSqliteDialect });
+    const result = await runner.apply(mockQueryFn, 'CREATE TABLE foo (id INTEGER);', '0001.sql');
+
+    expect(result.ok).toBe(false);
+    expect(captured).toEqual(['BEGIN', 'CREATE TABLE foo (id INTEGER);', 'ROLLBACK']);
+  });
+
+  it('runs without BEGIN/COMMIT when transaction is off', async () => {
+    const captured: string[] = [];
+    const mockQueryFn = async (sql: string) => {
+      captured.push(sql);
+      return { rows: [] as Record<string, unknown>[], rowCount: 0 };
+    };
+
+    const runner = createMigrationRunner({ dialect: defaultSqliteDialect, transaction: false });
+    await runner.apply(mockQueryFn, 'CREATE TABLE foo (id INTEGER);', '0001.sql');
+
+    expect(captured.map((sql) => sql.split(' ')[0])).toEqual(['CREATE', 'INSERT']);
   });
 
   it('dry-run statements reflect sqlite parameter syntax', async () => {

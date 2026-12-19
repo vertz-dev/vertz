@@ -263,6 +263,45 @@ describe('Feature: vertz db migrate, status and deploy on SQLite', () => {
     });
   });
 
+  describe('Given a migration file whose second statement fails', () => {
+    const broken = {
+      name: '0001_audit.sql',
+      sql: 'CREATE TABLE "audit" ("id" TEXT);\n\nINSERT INTO "missing" VALUES (1);',
+      timestamp: 1,
+    };
+
+    describe('When db deploy applies it', () => {
+      it('then nothing of the file is left behind and it is not recorded', async () => {
+        const result = await migrateDeploy({
+          queryFn,
+          migrationFiles: [broken],
+          dialect: defaultSqliteDialect,
+        });
+
+        expect(result.ok).toBe(false);
+        const { rows } = await queryFn(
+          `SELECT "name" FROM sqlite_master WHERE "name" = 'audit'`,
+          [],
+        );
+        expect(rows).toEqual([]);
+        expect((await queryFn('SELECT "name" FROM "_vertz_migrations"', [])).rows).toEqual([]);
+      });
+
+      it('then the fixed file deploys afterwards', async () => {
+        await migrateDeploy({ queryFn, migrationFiles: [broken], dialect: defaultSqliteDialect });
+
+        const fixed = { ...broken, sql: 'CREATE TABLE "audit" ("id" TEXT);' };
+        const result = await migrateDeploy({
+          queryFn,
+          migrationFiles: [fixed],
+          dialect: defaultSqliteDialect,
+        });
+
+        expect(result.ok && result.data.applied).toEqual(['0001_audit.sql']);
+      });
+    });
+  });
+
   describe('Given a migration whose SQL fails against the database', () => {
     describe('When db migrate runs', () => {
       it('then it rejects with the failure and writes no migration file', async () => {

@@ -87,6 +87,14 @@ export interface MigrationRunner {
  */
 export interface MigrationRunnerOptions {
   dialect?: Dialect;
+  /**
+   * Run each migration and its history record in one transaction (`BEGIN` ... `COMMIT` on
+   * the same connection), so a failed statement leaves nothing of the file behind.
+   * Default: on for SQLite, where a script otherwise commits statement by statement. A
+   * Postgres script already runs as one implicit transaction. Turn it off for a connection
+   * that rejects `BEGIN` (Cloudflare D1).
+   */
+  transaction?: boolean;
 }
 
 const HISTORY_TABLE = '_vertz_migrations';
@@ -164,6 +172,7 @@ export function parseMigrationName(filename: string): { timestamp: number; name:
 export function createMigrationRunner(options?: MigrationRunnerOptions): MigrationRunner {
   const dialect = options?.dialect ?? defaultPostgresDialect;
   const createHistorySql = buildCreateHistorySql(dialect);
+  const inTransaction = options?.transaction ?? dialect.name === 'sqlite';
 
   return {
     async createHistoryTable(queryFn: MigrationQueryFn): Promise<Result<void, MigrationError>> {
@@ -210,12 +219,23 @@ export function createMigrationRunner(options?: MigrationRunnerOptions): Migrati
 
       try {
         // New enum values first, each committed on its own (see `splitLeadingEnumValues`),
-        // then the migration SQL.
+        // then the migration SQL and its history record.
         for (const statement of enumValues) await queryFn(statement, []);
-        if (rest.trim()) await queryFn(rest, []);
-
-        // Record in history
-        await queryFn(recordSql, [name, checksum]);
+        if (inTransaction) {
+          await queryFn('BEGIN', []);
+          try {
+            if (rest.trim()) await queryFn(rest, []);
+            await queryFn(recordSql, [name, checksum]);
+            await queryFn('COMMIT', []);
+          } catch (error) {
+            // The driver may have rolled back already (a failed script does).
+            await queryFn('ROLLBACK', []).catch(() => {});
+            throw error;
+          }
+        } else {
+          if (rest.trim()) await queryFn(rest, []);
+          await queryFn(recordSql, [name, checksum]);
+        }
 
         return ok({
           name,
