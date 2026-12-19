@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock } from '@vertz/test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultPostgresDialect, defaultSqliteDialect } from '../../dialect';
 import type { DiffChange } from '../differ';
 import { generateMigrationSql } from '../sql-generator';
@@ -143,7 +143,7 @@ describe('generateMigrationSql with SqliteDialect', () => {
   });
 
   afterEach(() => {
-    mock.restore();
+    vi.restoreAllMocks();
   });
 
   it('ignores index type for SQLite (no USING clause)', () => {
@@ -158,7 +158,7 @@ describe('generateMigrationSql with SqliteDialect', () => {
   });
 
   it('emits console.warn for unsupported index type on SQLite', () => {
-    const warnSpy = mock(() => {});
+    const warnSpy = vi.fn(() => {});
     console.warn = warnSpy;
 
     const changes: DiffChange[] = [{ type: 'table_added', table: 'posts' }];

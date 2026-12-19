@@ -292,6 +292,11 @@ jobs:
           # freshly-built binary, not the install-time stub.
           bash scripts/link-runtime.sh
 
+      # vtz install skips better-sqlite3's install script, so fetch its prebuilt
+      # binding for the Node set up above. Temporary: goes away with the pnpm switch.
+      - name: Fetch the better-sqlite3 binary
+        run: bash scripts/ensure-better-sqlite3.sh
+
       - name: Verify vtz binary is built from source
         run: |
           vtz --version

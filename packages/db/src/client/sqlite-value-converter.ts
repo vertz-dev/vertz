@@ -64,7 +64,7 @@ export function fromSqliteValue(value: unknown, columnType: string): unknown {
  *
  * Different SQLite bindings return different concrete types:
  *   - `Buffer` (a `Uint8Array` subclass) — better-sqlite3 / node
- *   - `Uint8Array` — bun:sqlite / @vertz/sqlite
+ *   - `Uint8Array` — bun:sqlite
  *   - `ArrayBuffer` — Cloudflare D1
  *
  * Callers always see a plain `Uint8Array` regardless of backend.

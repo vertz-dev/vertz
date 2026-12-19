@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { JsonbParseError } from '../../errors';
 import { fromSqliteValue, toSqliteValue } from '../sqlite-value-converter';
 

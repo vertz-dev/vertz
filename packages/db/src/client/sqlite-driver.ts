@@ -257,11 +257,13 @@ export function createSqliteDriver(
 }
 
 // ---------------------------------------------------------------------------
-// Local SQLite database interface (@vertz/sqlite / better-sqlite3)
+// Local SQLite database interface (better-sqlite3)
 // ---------------------------------------------------------------------------
 
 interface LocalSqliteDatabase {
   prepare(sql: string): {
+    /** False for statements that return no rows (DDL, writes without RETURNING). */
+    readonly reader: boolean;
     all(...params: unknown[]): Record<string, unknown>[];
     run(...params: unknown[]): { changes: number };
   };
@@ -270,14 +272,11 @@ interface LocalSqliteDatabase {
 }
 
 // ---------------------------------------------------------------------------
-// resolveLocalSqliteDatabase — resolve @vertz/sqlite or better-sqlite3
+// resolveLocalSqliteDatabase — resolve better-sqlite3
 // ---------------------------------------------------------------------------
 
 /**
- * Resolve a local SQLite database using @vertz/sqlite or better-sqlite3.
- *
- * Tries @vertz/sqlite first (vtz/Bun runtime), then falls back to better-sqlite3 (Node.js).
- * If both fail, throws a descriptive error with both failure reasons.
+ * Open a local SQLite database with better-sqlite3 (an optional peer dependency).
  *
  * @param dbPath - Path to SQLite file, or ':memory:' for in-memory
  * @param importFn - Optional import function for testing (defaults to dynamic import)
@@ -287,56 +286,62 @@ export async function resolveLocalSqliteDatabase(
   dbPath: string,
   importFn?: (mod: string) => unknown,
 ): Promise<LocalSqliteDatabase> {
-  let sqliteError: unknown;
-
   // Use provided import function (for testing) or dynamic import
   const loadModule = importFn ?? ((mod: string) => import(mod));
 
   try {
-    // Try @vertz/sqlite first (vtz/Bun runtime)
-    const mod = (await loadModule('@vertz/sqlite')) as {
-      Database: new (path: string) => LocalSqliteDatabase;
-      default?: { Database: new (path: string) => LocalSqliteDatabase };
-    };
-    // Handle ESM interop: import() may return { default: { Database } } or { Database }
-    const Database = mod.Database ?? mod.default?.Database;
-    if (!Database) throw new Error('@vertz/sqlite module has no Database export');
-    return new Database(dbPath);
-  } catch (e) {
-    sqliteError = e;
-  }
-
-  try {
-    // Fall back to better-sqlite3 (Node.js runtime)
     const mod = (await loadModule('better-sqlite3')) as Record<string, unknown>;
     // Handle ESM interop: import() may return { default: Constructor } or Constructor
     const Database = (typeof mod === 'function' ? mod : mod.default) as new (
       path: string,
     ) => LocalSqliteDatabase;
     return new Database(dbPath);
-  } catch (betterSqliteError) {
-    const sqliteMsg = sqliteError instanceof Error ? sqliteError.message : String(sqliteError);
-    const betterMsg =
-      betterSqliteError instanceof Error ? betterSqliteError.message : String(betterSqliteError);
-
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
     throw new Error(
       `Failed to initialize SQLite database at "${dbPath}".\n` +
-        `  @vertz/sqlite error: ${sqliteMsg}\n` +
-        `  better-sqlite3 error: ${betterMsg}\n\n` +
-        'To fix this, either:\n' +
-        '  1. Run your script with vtz (e.g. vtz run <script> or vtz dev) — the Vertz\n' +
-        '     runtime includes a built-in SQLite driver. See https://vertz.dev/runtime\n' +
-        '  2. Install better-sqlite3: npm install better-sqlite3',
+        `  better-sqlite3 error: ${message}\n\n` +
+        'Local SQLite needs the better-sqlite3 package: npm install better-sqlite3',
     );
   }
 }
 
 // ---------------------------------------------------------------------------
-// createLocalSqliteDriver — factory for @vertz/sqlite / better-sqlite3
+// Parameter binding
+// ---------------------------------------------------------------------------
+
+/** String literals, quoted identifiers and comments — never placeholders. */
+const NON_CODE_SQL = /'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|\/\*[\s\S]*?\*\//g;
+const DOLLAR_PLACEHOLDER = /\$\d+/;
+
+/**
+ * Turn positional params into better-sqlite3 arguments.
+ *
+ * The `sql` tag, `db.query()` and the auth stores emit Postgres-style `$1, $2`
+ * placeholders. SQLite treats `$1` as a *named* parameter, so better-sqlite3
+ * rejects positional values for it ("Too many parameter values were provided").
+ * Binding an object keyed by number (`{ 1: a, 2: b }`) matches each `$N` by its
+ * number, which also handles repeated and out-of-order placeholders.
+ * Plain `?` placeholders keep positional binding.
+ */
+function toBindArgs(sql: string, params: unknown[] | undefined): unknown[] {
+  if (!params || params.length === 0) return [];
+  if (!sql.includes('$') || !DOLLAR_PLACEHOLDER.test(sql.replace(NON_CODE_SQL, ''))) {
+    return params;
+  }
+  const named: Record<number, unknown> = {};
+  params.forEach((value, index) => {
+    named[index + 1] = value;
+  });
+  return [named];
+}
+
+// ---------------------------------------------------------------------------
+// createLocalSqliteDriver — factory for better-sqlite3
 // ---------------------------------------------------------------------------
 
 /**
- * Create a SQLite driver from a local file path using @vertz/sqlite or better-sqlite3.
+ * Create a SQLite driver from a local file path using better-sqlite3.
  *
  * @param dbPath - Path to SQLite file, or ':memory:' for in-memory
  * @param tableSchema - Optional table schema registry for value conversion
@@ -362,7 +367,7 @@ export async function createLocalSqliteDriver(
   const db = await resolveLocalSqliteDatabase(dbPath);
 
   // Enforce FK constraints declared in CREATE TABLE. SQLite's upstream default
-  // is OFF; bun:sqlite / better-sqlite3 happen to compile with it ON, but
+  // is OFF; better-sqlite3 happens to compile with it ON, but
   // relying on that would silently regress autoApply FK enforcement on any
   // backend that ships with the library's default.
   db.exec('PRAGMA foreign_keys = ON');
@@ -391,15 +396,19 @@ export async function createLocalSqliteDriver(
 
   const query = async <T>(sql: string, params?: unknown[]): Promise<T[]> => {
     const stmt = db.prepare(sql);
-    const convertedParams = convertParams(params);
-    const rows = convertedParams ? stmt.all(...convertedParams) : stmt.all();
+    const args = toBindArgs(sql, convertParams(params));
+    // better-sqlite3 throws on .all() for statements that return no rows.
+    if (!stmt.reader) {
+      stmt.run(...args);
+      return [];
+    }
+    const rows = stmt.all(...args);
     return rows.map((row) => convertRow<T>(row as Record<string, unknown>, sql));
   };
 
   const execute = async (sql: string, params?: unknown[]): Promise<{ rowsAffected: number }> => {
     const stmt = db.prepare(sql);
-    const convertedParams = convertParams(params);
-    const result = convertedParams ? stmt.run(...convertedParams) : stmt.run();
+    const result = stmt.run(...toBindArgs(sql, convertParams(params)));
     return { rowsAffected: result.changes };
   };
 

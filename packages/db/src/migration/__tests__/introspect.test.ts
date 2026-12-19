@@ -1,10 +1,10 @@
-import { Database } from '@vertz/sqlite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from '@vertz/test';
+import Database from 'better-sqlite3';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { introspectPostgres, introspectSqlite, validateIdentifier } from '../introspect';
 import type { MigrationQueryFn } from '../runner';
 
-function createSqliteQueryFn(db: Database): MigrationQueryFn {
+function createSqliteQueryFn(db: Database.Database): MigrationQueryFn {
   return async (sql: string, params: readonly unknown[]) => {
     const stmt = db.prepare(sql);
     const rows = stmt.all(...params) as Record<string, unknown>[];
@@ -13,7 +13,7 @@ function createSqliteQueryFn(db: Database): MigrationQueryFn {
 }
 
 describe('introspectSqlite', () => {
-  let db: Database;
+  let db: Database.Database;
   let queryFn: MigrationQueryFn;
 
   beforeEach(() => {
@@ -35,7 +35,7 @@ describe('introspectSqlite', () => {
   });
 
   it('introspects a single table with columns', async () => {
-    db.run(`
+    db.exec(`
       CREATE TABLE users (
         id INTEGER PRIMARY KEY,
         name TEXT NOT NULL,
@@ -55,7 +55,7 @@ describe('introspectSqlite', () => {
   });
 
   it('detects default values', async () => {
-    db.run(`
+    db.exec(`
       CREATE TABLE settings (
         id INTEGER PRIMARY KEY,
         theme TEXT NOT NULL DEFAULT 'dark',
@@ -72,7 +72,7 @@ describe('introspectSqlite', () => {
   });
 
   it('detects unique constraints', async () => {
-    db.run(`
+    db.exec(`
       CREATE TABLE users (
         id INTEGER PRIMARY KEY,
         email TEXT NOT NULL UNIQUE,
@@ -88,14 +88,14 @@ describe('introspectSqlite', () => {
   });
 
   it('detects foreign keys', async () => {
-    db.run('PRAGMA foreign_keys = ON');
-    db.run(`
+    db.exec('PRAGMA foreign_keys = ON');
+    db.exec(`
       CREATE TABLE authors (
         id INTEGER PRIMARY KEY,
         name TEXT NOT NULL
       )
     `);
-    db.run(`
+    db.exec(`
       CREATE TABLE posts (
         id INTEGER PRIMARY KEY,
         author_id INTEGER NOT NULL REFERENCES authors(id),
@@ -115,15 +115,15 @@ describe('introspectSqlite', () => {
   });
 
   it('detects indexes', async () => {
-    db.run(`
+    db.exec(`
       CREATE TABLE articles (
         id INTEGER PRIMARY KEY,
         title TEXT NOT NULL,
         slug TEXT NOT NULL
       )
     `);
-    db.run('CREATE INDEX idx_articles_title ON articles(title)');
-    db.run('CREATE UNIQUE INDEX idx_articles_slug ON articles(slug)');
+    db.exec('CREATE INDEX idx_articles_title ON articles(title)');
+    db.exec('CREATE UNIQUE INDEX idx_articles_slug ON articles(slug)');
 
     const snapshot = await introspectSqlite(queryFn);
     const indexes = snapshot.tables.articles?.indexes;
@@ -146,14 +146,14 @@ describe('introspectSqlite', () => {
   });
 
   it('detects partial indexes with WHERE clause', async () => {
-    db.run(`
+    db.exec(`
       CREATE TABLE tasks (
         id INTEGER PRIMARY KEY,
         status TEXT NOT NULL,
         title TEXT NOT NULL
       )
     `);
-    db.run("CREATE INDEX idx_tasks_status ON tasks(status) WHERE status = 'active'");
+    db.exec("CREATE INDEX idx_tasks_status ON tasks(status) WHERE status = 'active'");
 
     const snapshot = await introspectSqlite(queryFn);
     const indexes = snapshot.tables.tasks?.indexes;
@@ -163,13 +163,13 @@ describe('introspectSqlite', () => {
   });
 
   it('excludes internal tables', async () => {
-    db.run(`
+    db.exec(`
       CREATE TABLE _vertz_migrations (
         id INTEGER PRIMARY KEY,
         name TEXT NOT NULL
       )
     `);
-    db.run(`
+    db.exec(`
       CREATE TABLE real_table (
         id INTEGER PRIMARY KEY
       )

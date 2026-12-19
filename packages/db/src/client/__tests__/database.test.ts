@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it, spyOn, vi, mock } from '@vertz/test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { d } from '../../d';
 import type { QueryFn } from '../../query/executor';
 import { createDb, isReadQuery } from '../database';
 import type { PostgresDriver } from '../postgres-driver';
 
 // Mock function for postgres-driver (used in per-test mock configuration)
-const mockCreatePostgresDriver = mock();
+const mockCreatePostgresDriver = vi.hoisted(() => vi.fn());
 
 // Mock the postgres-driver module at top level (compiler hoists this)
 vi.mock('../postgres-driver', () => ({
@@ -101,7 +101,7 @@ describe('createDb', () => {
   });
 
   it('logs a notice for tables without tenant path and not shared', () => {
-    const logFn = mock();
+    const logFn = vi.fn();
 
     createDb({
       url: 'postgres://localhost:5432/test',
@@ -119,7 +119,7 @@ describe('createDb', () => {
   });
 
   it('does not log unscoped warning for non-root tenant levels in multi-level hierarchy', () => {
-    const logFn = mock();
+    const logFn = vi.fn();
     const accounts = d.table('ml_accounts', { id: d.uuid().primary(), name: d.text() }).tenant();
     const mlProjects = d
       .table('ml_projects', { id: d.uuid().primary(), accountId: d.uuid(), name: d.text() })
@@ -141,7 +141,7 @@ describe('createDb', () => {
   });
 
   it('does not log for tables that are scoped or shared', () => {
-    const logFn = mock();
+    const logFn = vi.fn();
 
     createDb({
       url: 'postgres://localhost:5432/test',
@@ -520,12 +520,12 @@ describe('resolveModel for unregistered tables', () => {
 
 describe('createDb with SQLite dialect', () => {
   const mockPrepared = {
-    bind: mock().mockReturnThis(),
-    all: mock().mockResolvedValue({ results: [] }),
-    run: mock().mockResolvedValue({ meta: { changes: 0 } }),
+    bind: vi.fn().mockReturnThis(),
+    all: vi.fn().mockResolvedValue({ results: [] }),
+    run: vi.fn().mockResolvedValue({ meta: { changes: 0 } }),
   };
   const mockD1 = {
-    prepare: mock().mockReturnValue(mockPrepared),
+    prepare: vi.fn().mockReturnValue(mockPrepared),
   };
 
   it('close() resolves when using SQLite driver', async () => {
@@ -768,10 +768,10 @@ describe('createDb SQLite dialect validation', () => {
 
   it('throws when SQLite dialect is used with a connection URL', () => {
     const mockD1 = {
-      prepare: mock().mockReturnValue({
-        bind: mock().mockReturnThis(),
-        all: mock().mockResolvedValue({ results: [] }),
-        run: mock().mockResolvedValue({ meta: { changes: 0 } }),
+      prepare: vi.fn().mockReturnValue({
+        bind: vi.fn().mockReturnThis(),
+        all: vi.fn().mockResolvedValue({ results: [] }),
+        run: vi.fn().mockResolvedValue({ meta: { changes: 0 } }),
       }),
     };
 
@@ -1150,7 +1150,7 @@ describe('PostgreSQL lazy init and replica routing', () => {
 
   it('lazily initializes postgres driver and routes queries through it', async () => {
     const primaryDriver = createMockPgDriver();
-    const driverQuerySpy = spyOn(primaryDriver, 'queryFn');
+    const driverQuerySpy = vi.spyOn(primaryDriver, 'queryFn');
 
     mockCreatePostgresDriver.mockImplementation(async () => primaryDriver);
 
@@ -1239,7 +1239,7 @@ describe('PostgreSQL lazy init and replica routing', () => {
       return callCount === 1 ? primaryDriver : failingReplica;
     });
 
-    const warnSpy = spyOn(console, 'warn');
+    const warnSpy = vi.spyOn(console, 'warn');
 
     const db = createDb({
       url: 'postgres://localhost:5432/test',

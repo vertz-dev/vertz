@@ -1,5 +1,5 @@
-import { Database } from '@vertz/sqlite';
-import { describe, expect, it } from '@vertz/test';
+import Database from 'better-sqlite3';
+import { describe, expect, it } from 'vitest';
 import { d } from '../../d';
 import { sql } from '../../sql/tagged';
 import { createDb } from '../database';
@@ -28,14 +28,14 @@ const models = {
 /** Create an in-memory SQLite db with tables for testing transactions. */
 function createTestDb() {
   const rawDb = new Database(':memory:');
-  rawDb.run(`
+  rawDb.exec(`
     CREATE TABLE users (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       email TEXT NOT NULL
     )
   `);
-  rawDb.run(`
+  rawDb.exec(`
     CREATE TABLE tasks (
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
@@ -49,7 +49,7 @@ function createTestDb() {
 
     // Handle transaction control statements
     if (/^(BEGIN|COMMIT|ROLLBACK)\b/.test(trimmed)) {
-      rawDb.run(sqliteSql);
+      rawDb.exec(sqliteSql);
       return { rows: [] as T[], rowCount: 0 };
     }
 
@@ -112,9 +112,9 @@ describe('DatabaseClient.transaction()', () => {
     await db.transaction(async (tx) => {
       // tx.users and tx.tasks should be available as typed model delegates
       expect(tx.users).toBeDefined();
-      expect(tx.users.create).toBeFunction();
+      expect(tx.users.create).toBeTypeOf('function');
       expect(tx.tasks).toBeDefined();
-      expect(tx.tasks.list).toBeFunction();
+      expect(tx.tasks.list).toBeTypeOf('function');
     });
 
     rawDb.close();
@@ -124,7 +124,9 @@ describe('DatabaseClient.transaction()', () => {
     const { db, rawDb } = createTestDb();
 
     // Insert a user first so we can verify it survives the rollback
-    rawDb.run("INSERT INTO users (id, name, email) VALUES ('u0', 'Existing', 'existing@test.com')");
+    rawDb.exec(
+      "INSERT INTO users (id, name, email) VALUES ('u0', 'Existing', 'existing@test.com')",
+    );
 
     try {
       await db.transaction(async (tx) => {

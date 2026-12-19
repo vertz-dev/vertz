@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { unwrap } from '@vertz/errors';
 import type { MigrationFile, MigrationQueryFn } from '../../migration';
 import { migrateDeploy } from '../migrate-deploy';
@@ -11,7 +11,7 @@ describe('migrateDeploy', () => {
     ];
 
     const executedSql: string[] = [];
-    const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+    const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
       executedSql.push(sql);
       // getApplied returns empty (no migrations applied yet)
       if (sql.includes('SELECT')) {
@@ -34,7 +34,7 @@ describe('migrateDeploy', () => {
       { name: '0002_add_users.sql', sql: 'CREATE TABLE b (id int);', timestamp: 2 },
     ];
 
-    const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+    const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
       if (sql.includes('SELECT')) {
         return {
           rows: [{ name: '0001_init.sql', checksum: 'abc', applied_at: '2024-01-01T00:00:00Z' }],
@@ -55,7 +55,7 @@ describe('migrateDeploy', () => {
       { name: '0001_init.sql', sql: 'CREATE TABLE a (id int);', timestamp: 1 },
     ];
 
-    const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+    const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
       if (sql.includes('SELECT')) {
         return {
           rows: [{ name: '0001_init.sql', checksum: 'abc', applied_at: '2024-01-01T00:00:00Z' }],
@@ -78,7 +78,7 @@ describe('migrateDeploy', () => {
         { name: '0002_add_users.sql', sql: 'CREATE TABLE b (id int);', timestamp: 2 },
       ];
 
-      const queryFn: MigrationQueryFn = mock().mockImplementation(async () => {
+      const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async () => {
         // If called, throw to prove no history table exists — simulates fresh DB
         throw new Error('relation "_vertz_migrations" does not exist');
       });
@@ -115,7 +115,7 @@ describe('migrateDeploy', () => {
         { name: '0002_add_users.sql', sql: 'CREATE TABLE b (id int);', timestamp: 2 },
       ];
 
-      const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+      const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
         if (sql.includes('SELECT')) {
           return {
             rows: [{ name: '0001_init.sql', checksum: 'abc', applied_at: '2024-01-01T00:00:00Z' }],
@@ -142,7 +142,7 @@ describe('migrateDeploy', () => {
         { name: '0001_init.sql', sql: 'CREATE TABLE a (id int);', timestamp: 1 },
       ];
 
-      const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+      const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
         if (sql.includes('SELECT')) {
           return { rows: [], rowCount: 0 };
         }
@@ -161,7 +161,7 @@ describe('migrateDeploy', () => {
         { name: '0001_init.sql', sql: 'CREATE TABLE a (id int);', timestamp: 1 },
       ];
 
-      const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+      const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
         if (sql.includes('SELECT')) {
           return {
             rows: [{ name: '0001_init.sql', checksum: 'abc', applied_at: '2024-01-01T00:00:00Z' }],
@@ -181,7 +181,7 @@ describe('migrateDeploy', () => {
 
   describe('error handling', () => {
     it('returns error when createHistoryTable fails (non-dry-run)', async () => {
-      const queryFn: MigrationQueryFn = mock().mockImplementation(async () => {
+      const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async () => {
         throw new Error('connection refused');
       });
 
@@ -194,7 +194,7 @@ describe('migrateDeploy', () => {
     });
 
     it('returns error when runner.apply fails', async () => {
-      const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+      const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
         // CREATE history table succeeds
         if (sql.includes('CREATE TABLE IF NOT EXISTS')) return { rows: [], rowCount: 0 };
         // getApplied succeeds (no applied migrations)
@@ -212,7 +212,7 @@ describe('migrateDeploy', () => {
     });
 
     it('returns error when getApplied fails (non-dry-run)', async () => {
-      const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+      const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
         if (sql.includes('CREATE TABLE')) {
           return { rows: [], rowCount: 0 };
         }

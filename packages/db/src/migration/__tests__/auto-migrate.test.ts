@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -201,7 +201,7 @@ describe('auto-migrate', () => {
   describe('destructive change', () => {
     it('logs warning for column removal', async () => {
       const originalWarn = console.warn;
-      const consoleWarnSpy = spyOn(console, 'warn');
+      const consoleWarnSpy = vi.spyOn(console, 'warn');
 
       const usersWithName = d.table('users', {
         id: d.uuid().primary(),
@@ -250,7 +250,7 @@ describe('auto-migrate', () => {
 
     it('logs warning for table removal', async () => {
       const originalWarn = console.warn;
-      const consoleWarnSpy = spyOn(console, 'warn');
+      const consoleWarnSpy = vi.spyOn(console, 'warn');
 
       const users = d.table('users', {
         id: d.uuid().primary(),
@@ -346,7 +346,7 @@ describe('auto-migrate', () => {
   describe('error handling', () => {
     it('handles corrupted snapshot file gracefully', async () => {
       const originalWarn = console.warn;
-      const consoleWarnSpy = spyOn(console, 'warn');
+      const consoleWarnSpy = vi.spyOn(console, 'warn');
 
       const snapshotPath = join(tmpDir, 'snapshot.json');
 

@@ -6,7 +6,7 @@
  * works correctly.
  */
 
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { unwrap } from '@vertz/schema';
 import { createDb } from '../client/database';
 import type { D1Database, D1PreparedStatement } from '../client/sqlite-driver';
@@ -31,12 +31,12 @@ describe('SQLite integration (via D1 mock)', () => {
    */
   function createMockD1(): D1Database {
     return {
-      prepare: mock((sql: string) => {
+      prepare: vi.fn((sql: string) => {
         const stmt: D1PreparedStatement = {
-          bind: mock(function (this: D1PreparedStatement, ..._values: unknown[]) {
+          bind: vi.fn(function (this: D1PreparedStatement, ..._values: unknown[]) {
             return this;
           }),
-          all: mock(async () => {
+          all: vi.fn(async () => {
             // Return mock results for SELECT
             return {
               results: [
@@ -50,7 +50,7 @@ describe('SQLite integration (via D1 mock)', () => {
               success: true,
             };
           }),
-          run: mock(async () => {
+          run: vi.fn(async () => {
             // Return mock results for INSERT with RETURNING
             return {
               results: [
@@ -65,7 +65,7 @@ describe('SQLite integration (via D1 mock)', () => {
               meta: { changes: 1 },
             };
           }),
-          first: mock(async () => null),
+          first: vi.fn(async () => null),
         };
         return stmt;
       }),
@@ -95,7 +95,7 @@ describe('SQLite integration (via D1 mock)', () => {
     expect(created.createdAt).toBeInstanceOf(Date);
 
     // Verify mock D1 was called with ? params (SQLite)
-    const prepareMock = mockD1.prepare as ReturnType<typeof mock>;
+    const prepareMock = mockD1.prepare as ReturnType<typeof vi.fn>;
     expect(prepareMock).toHaveBeenCalled();
     const callArg = prepareMock.mock.calls[0][0] as string;
     expect(callArg).toContain('?');
@@ -139,22 +139,22 @@ describe('SQLite integration (via D1 mock)', () => {
   } {
     const bindCalls: unknown[][] = [];
     const d1: D1Database = {
-      prepare: mock(() => {
+      prepare: vi.fn(() => {
         const stmt: D1PreparedStatement = {
-          bind: mock(function (this: D1PreparedStatement, ...values: unknown[]) {
+          bind: vi.fn(function (this: D1PreparedStatement, ...values: unknown[]) {
             bindCalls.push(values);
             return this;
           }),
-          all: mock(async () => ({
+          all: vi.fn(async () => ({
             results: [listRow],
             success: true,
           })),
-          run: mock(async () => ({
+          run: vi.fn(async () => ({
             results: [listRow],
             success: true,
             meta: { changes: 1 },
           })),
-          first: mock(async () => null),
+          first: vi.fn(async () => null),
         } as unknown as D1PreparedStatement;
         return stmt;
       }),

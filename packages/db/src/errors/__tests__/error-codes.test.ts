@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { DbErrorCode, PgCodeToName, resolveErrorCode } from '../error-codes';
 
 describe('DbErrorCode', () => {

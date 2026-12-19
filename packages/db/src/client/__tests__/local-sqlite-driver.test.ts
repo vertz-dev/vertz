@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from '@vertz/test';
+import { afterEach, describe, expect, it } from 'vitest';
 import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -135,6 +135,65 @@ describe('createLocalSqliteDriver', () => {
     });
   });
 
+  describe('Given SQL with $N placeholders (what sql`` and the auth stores emit)', () => {
+    describe('When executing and querying with positional params', () => {
+      it('Then binds $1, $2 to the params in order', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+        await driver.execute('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL)');
+
+        await driver.execute('INSERT INTO items (id, name) VALUES ($1, $2)', [1, 'first']);
+        const rows = await driver.query<{ id: number; name: string }>(
+          'SELECT id, name FROM items WHERE id = $1',
+          [1],
+        );
+
+        expect(rows).toEqual([{ id: 1, name: 'first' }]);
+        await driver.close();
+      });
+
+      it('Then binds repeated and out-of-order $N by number, not by position', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        const rows = await driver.query<{ b: string; a: string; again: string }>(
+          'SELECT $2 AS b, $1 AS a, $1 AS again',
+          ['one', 'two'],
+        );
+
+        expect(rows).toEqual([{ b: 'two', a: 'one', again: 'one' }]);
+        await driver.close();
+      });
+
+      it('Then a "$1" inside a string literal is not treated as a placeholder', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        const rows = await driver.query<{ literal: string; value: string }>(
+          "SELECT '$1' AS literal, ? AS value",
+          ['bound'],
+        );
+
+        expect(rows).toEqual([{ literal: '$1', value: 'bound' }]);
+        await driver.close();
+      });
+    });
+  });
+
+  describe('Given a statement that returns no rows', () => {
+    describe('When running it through query()', () => {
+      it('Then returns [] and applies the statement', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        const created = await driver.query('CREATE TABLE items (id INTEGER PRIMARY KEY)');
+        const inserted = await driver.query('INSERT INTO items (id) VALUES ($1)', [7]);
+        const rows = await driver.query<{ id: number }>('SELECT id FROM items');
+
+        expect(created).toEqual([]);
+        expect(inserted).toEqual([]);
+        expect(rows).toEqual([{ id: 7 }]);
+        await driver.close();
+      });
+    });
+  });
+
   describe('Given a driver without table schema', () => {
     describe('When querying', () => {
       it('Then returns raw values without conversion', async () => {
@@ -161,24 +220,21 @@ describe('createLocalSqliteDriver', () => {
 // ---------------------------------------------------------------------------
 
 describe('resolveLocalSqliteDatabase', () => {
-  describe('Given both @vertz/sqlite and better-sqlite3 are unavailable', () => {
+  describe('Given better-sqlite3 is unavailable', () => {
     describe('When resolving the database', () => {
-      it('Then throws an error mentioning both backends and the db path', async () => {
-        const bunError = new Error('@vertz/sqlite not available');
-        const betterError = new Error('Could not locate the bindings file');
-
+      it('Then throws an error naming better-sqlite3 and how to install it', async () => {
         const failingImport = (_mod: string) => {
-          throw _mod === '@vertz/sqlite' ? bunError : betterError;
+          throw new Error('Could not locate the bindings file');
         };
 
         await expect(resolveLocalSqliteDatabase(':memory:', failingImport)).rejects.toThrow(
           /Failed to initialize SQLite/,
         );
         await expect(resolveLocalSqliteDatabase(':memory:', failingImport)).rejects.toThrow(
-          /@vertz\/sqlite/,
+          /Could not locate the bindings file/,
         );
         await expect(resolveLocalSqliteDatabase(':memory:', failingImport)).rejects.toThrow(
-          /better-sqlite3/,
+          /npm install better-sqlite3/,
         );
       });
 
@@ -194,37 +250,31 @@ describe('resolveLocalSqliteDatabase', () => {
     });
   });
 
-  describe('Given @vertz/sqlite succeeds', () => {
+  describe('Given better-sqlite3 is available', () => {
     describe('When resolving the database', () => {
-      it('Then returns the database from @vertz/sqlite', async () => {
+      it('Then loads only better-sqlite3 and returns its database', async () => {
         const mockDb = { prepare: () => {}, exec: () => {}, close: () => {} };
         function MockDatabase() {
           return mockDb;
         }
+        const requested: string[] = [];
         const mockImport = (mod: string) => {
-          if (mod === '@vertz/sqlite') return { Database: MockDatabase };
-          throw new Error('should not reach better-sqlite3');
-        };
-
-        const db = await resolveLocalSqliteDatabase(':memory:', mockImport);
-        expect(db).toBe(mockDb);
-      });
-    });
-  });
-
-  describe('Given @vertz/sqlite fails but better-sqlite3 succeeds', () => {
-    describe('When resolving the database', () => {
-      it('Then returns the database from better-sqlite3', async () => {
-        const mockDb = { prepare: () => {}, exec: () => {}, close: () => {} };
-        function MockDatabase() {
-          return mockDb;
-        }
-        const mockImport = (mod: string) => {
-          if (mod === '@vertz/sqlite') throw new Error('not available');
+          requested.push(mod);
           return { default: MockDatabase };
         };
 
         const db = await resolveLocalSqliteDatabase(':memory:', mockImport);
+        expect(db).toBe(mockDb);
+        expect(requested).toEqual(['better-sqlite3']);
+      });
+
+      it('Then accepts a module that is the constructor itself (CJS interop)', async () => {
+        const mockDb = { prepare: () => {}, exec: () => {}, close: () => {} };
+        function MockDatabase() {
+          return mockDb;
+        }
+
+        const db = await resolveLocalSqliteDatabase(':memory:', () => MockDatabase);
         expect(db).toBe(mockDb);
       });
     });

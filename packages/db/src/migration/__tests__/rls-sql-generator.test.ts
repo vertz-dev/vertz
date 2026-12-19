@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { RlsDiffChange } from '../rls-differ';
 import { generateRlsMigrationSql } from '../rls-sql-generator';
 

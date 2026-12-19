@@ -18,6 +18,9 @@ fi
 
 export DATABASE_TEST_URL=postgres://postgres:postgres@localhost:5432/vertz_test
 
+# db/agents tests open SQLite through better-sqlite3's native binding.
+bash scripts/ensure-better-sqlite3.sh
+
 # Runs: turbo run lint build typecheck test (excludes examples)
 echo "▶ Running: vtz run ci"
 vtz run ci

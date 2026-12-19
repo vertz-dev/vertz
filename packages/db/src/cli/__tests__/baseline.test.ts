@@ -1,4 +1,4 @@
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { unwrap } from '@vertz/errors';
 import type { MigrationFile, MigrationQueryFn } from '../../migration';
 import { baseline } from '../baseline';
@@ -11,7 +11,7 @@ describe('baseline', () => {
     ];
 
     const executedSql: string[] = [];
-    const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+    const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
       executedSql.push(sql);
       if (sql.includes('SELECT')) {
         return { rows: [], rowCount: 0 };
@@ -40,7 +40,7 @@ describe('baseline', () => {
       { name: '0002_add_users.sql', sql: 'CREATE TABLE b (id int);', timestamp: 2 },
     ];
 
-    const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+    const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
       if (sql.includes('SELECT')) {
         return {
           rows: [{ name: '0001_init.sql', checksum: 'abc', applied_at: '2024-01-01T00:00:00Z' }],
@@ -60,7 +60,7 @@ describe('baseline', () => {
       { name: '0001_init.sql', sql: 'CREATE TABLE a (id int);', timestamp: 1 },
     ];
 
-    const queryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+    const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
       if (sql.includes('SELECT')) {
         return {
           rows: [{ name: '0001_init.sql', checksum: 'abc', applied_at: '2024-01-01T00:00:00Z' }],
@@ -81,8 +81,9 @@ describe('baseline', () => {
     ];
 
     const insertedParams: unknown[][] = [];
-    const queryFn: MigrationQueryFn = mock().mockImplementation(
-      async (sql: string, params: readonly unknown[]) => {
+    const queryFn: MigrationQueryFn = vi
+      .fn()
+      .mockImplementation(async (sql: string, params: readonly unknown[]) => {
         if (sql.includes('SELECT')) {
           return { rows: [], rowCount: 0 };
         }
@@ -90,8 +91,7 @@ describe('baseline', () => {
           insertedParams.push([...params]);
         }
         return { rows: [], rowCount: 0 };
-      },
-    );
+      });
 
     unwrap(await baseline({ queryFn, migrationFiles: files }));
 
@@ -104,7 +104,7 @@ describe('baseline', () => {
   });
 
   it('returns error when createHistoryTable fails', async () => {
-    const queryFn: MigrationQueryFn = mock().mockImplementation(async () => {
+    const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async () => {
       throw new Error('connection refused');
     });
 
@@ -118,7 +118,7 @@ describe('baseline', () => {
 
   it('returns error when getApplied fails', async () => {
     let callCount = 0;
-    const queryFn: MigrationQueryFn = mock().mockImplementation(async () => {
+    const queryFn: MigrationQueryFn = vi.fn().mockImplementation(async () => {
       callCount++;
       // First call (CREATE TABLE IF NOT EXISTS) succeeds
       if (callCount === 1) return { rows: [], rowCount: 0 };

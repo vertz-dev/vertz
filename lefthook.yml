@@ -7,7 +7,7 @@ pre-push:
     build-typecheck:
       run: node_modules/.bin/vtz ci build-typecheck --concurrency 2
     test:
-      run: node_modules/.bin/vtz ci test --concurrency 2
+      run: bash scripts/ensure-better-sqlite3.sh && node_modules/.bin/vtz ci test --concurrency 2
     rust-fmt:
       run: cd native && cargo fmt --all -- --check
       glob: "native/**/*.rs"

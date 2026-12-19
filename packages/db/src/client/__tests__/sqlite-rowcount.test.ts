@@ -8,7 +8,7 @@
  * so `{ rows, rowCount: rows.length }` collapsed to `rowCount: 0`.
  */
 
-import { describe, expect, it, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { createDb, isWriteWithoutReturning } from '../database';
 import type { D1Database, D1PreparedStatement } from '../sqlite-driver';
 import { d } from '../../d';
@@ -156,11 +156,11 @@ describe('Feature: SQLite rowCount for write-without-RETURNING (#2890)', () => {
               bind(this: D1PreparedStatement) {
                 return this;
               },
-              all: mock(async () => {
+              all: vi.fn(async () => {
                 allCalls.push(lastSql);
                 return { results: [] };
               }),
-              run: mock(async () => {
+              run: vi.fn(async () => {
                 runCalls.push(lastSql);
                 return { meta: { changes: 3 } };
               }),

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock } from '@vertz/test';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { JsonbParseError, JsonbValidationError } from '../../errors';
 import { createColumn } from '../../schema/column';
 import type { ModelEntry } from '../../schema/inference';
@@ -22,12 +22,12 @@ describe('sqlite-driver', () => {
 
   beforeEach(() => {
     mockPrepared = {
-      bind: mock().mockReturnThis(),
-      all: mock(),
-      run: mock(),
+      bind: vi.fn().mockReturnThis(),
+      all: vi.fn(),
+      run: vi.fn(),
     };
     mockD1 = {
-      prepare: mock().mockReturnValue(mockPrepared),
+      prepare: vi.fn().mockReturnValue(mockPrepared),
     };
   });
 
@@ -351,7 +351,7 @@ describe('sqlite-driver', () => {
       mockPrepared.all.mockResolvedValue({
         results: [{ id: 1, meta: '{"displayName":"Acme"}' }],
       });
-      const parse = mock((v: unknown) => v);
+      const parse = vi.fn((v: unknown) => v);
       const schema: TableSchemaRegistry = new Map([
         ['installs', { id: 'integer', meta: { sqlType: 'jsonb', validator: { parse } } }],
       ]);
@@ -388,7 +388,7 @@ describe('sqlite-driver', () => {
 
     it('skips validator when value is null', async () => {
       mockPrepared.all.mockResolvedValue({ results: [{ id: 1, meta: null }] });
-      const parse = mock((v: unknown) => v);
+      const parse = vi.fn((v: unknown) => v);
       const schema: TableSchemaRegistry = new Map([
         ['installs', { id: 'integer', meta: { sqlType: 'jsonb', validator: { parse } } }],
       ]);

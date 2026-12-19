@@ -50,15 +50,14 @@
   },
   "scripts": {
     "build": "vtzx vertz-build",
-    "test": "vtz test",
-    "test:watch": "vtz test --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "typecheck": "tsgo --noEmit -p tsconfig.typecheck.json"
   },
   "dependencies": {
     "@paralleldrive/cuid2": "^3.3.0",
     "@vertz/errors": "workspace:^",
     "@vertz/schema": "workspace:^",
-    "@vertz/sqlite": "workspace:*",
     "nanoid": "^5.1.5",
     "uuid": "^13.0.0"
   },

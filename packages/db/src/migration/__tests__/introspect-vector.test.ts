@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { MigrationQueryFn } from '../runner';
 import { introspectPostgres } from '../introspect';
 

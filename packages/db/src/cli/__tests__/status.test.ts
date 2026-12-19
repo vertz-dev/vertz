@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, mock } from '@vertz/test';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
 import { unwrap } from '@vertz/errors';
 import type { MigrationQueryFn, SchemaSnapshot } from '../../migration';
@@ -600,7 +600,7 @@ describe('migrateStatus', () => {
 
   describe('error paths', () => {
     it('returns error when createHistoryTable fails', async () => {
-      const failingQueryFn: MigrationQueryFn = mock().mockImplementation(async () => {
+      const failingQueryFn: MigrationQueryFn = vi.fn().mockImplementation(async () => {
         throw new Error('connection refused');
       });
 
@@ -613,7 +613,7 @@ describe('migrateStatus', () => {
     });
 
     it('returns error when getApplied fails', async () => {
-      const failingQueryFn: MigrationQueryFn = mock().mockImplementation(async (sql: string) => {
+      const failingQueryFn: MigrationQueryFn = vi.fn().mockImplementation(async (sql: string) => {
         // First call is createHistoryTable - let it succeed
         if (sql.includes('CREATE TABLE')) {
           return { rows: [], rowCount: 0 };

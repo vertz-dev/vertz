@@ -9,15 +9,17 @@
  * - #207: Connection cleanup
  */
 
-import { afterEach, beforeEach, describe, expect, it, spyOn, vi, mock } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock functions for postgres module (used in per-test mock configuration)
-const mockEnd = mock().mockResolvedValue(undefined);
-const mockUnsafe = mock().mockResolvedValue({ count: 0, rows: [] });
-const mockPostgres = mock(() => ({
-  end: mockEnd,
-  unsafe: mockUnsafe,
-}));
+const mockEnd = vi.fn().mockResolvedValue(undefined);
+const mockUnsafe = vi.fn().mockResolvedValue({ count: 0, rows: [] });
+const mockPostgres = vi.hoisted(() =>
+  vi.fn(() => ({
+    end: mockEnd,
+    unsafe: mockUnsafe,
+  })),
+);
 
 // Mock the postgres module at top level (compiler hoists this)
 vi.mock('postgres', () => ({
@@ -410,7 +412,7 @@ describe('PostgreSQL Driver', () => {
     it('logs warning when replica fallback occurs (postgres-driver)', async () => {
       // Test that error logging exists in the fallback path
       // We verify by checking that console.warn is called during fallback
-      const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       const { createPostgresDriver } = await import('../postgres-driver');
 
@@ -447,8 +449,9 @@ describe('PostgreSQL Driver', () => {
 
       const result = await driver.query<{ id: number; name: string }>('SELECT * FROM users');
 
-      // Result should be just the array of rows (without count)
-      expect(result).toEqual(mockRows);
+      // The rows come back in order. postgres.js attaches `count` to the array; Vitest's
+      // toEqual compares non-index properties, so compare the elements only.
+      expect([...result]).toEqual(mockRows);
       expect(mockUnsafe).toHaveBeenCalledWith('SELECT * FROM users', [], { prepare: true });
     });
 
@@ -556,7 +559,7 @@ describe('PostgreSQL Driver', () => {
       mockPostgres.mockReturnValue({
         end: mockEnd,
         unsafe: mockUnsafe,
-        begin: mock(async (fn: MockBeginFn) => {
+        begin: vi.fn(async (fn: MockBeginFn) => {
           const txSql = { unsafe: txUnsafe };
           return fn(txSql as never);
         }),
@@ -573,7 +576,8 @@ describe('PostgreSQL Driver', () => {
         return queryResult.rows;
       });
 
-      expect(result).toEqual([{ id: 1, name: 'test' }]);
+      // postgres.js attaches `count` to the rows array; compare the elements only.
+      expect([...(result ?? [])]).toEqual([{ id: 1, name: 'test' }]);
       expect(txUnsafe).toHaveBeenCalledWith('SELECT * FROM users', [], { prepare: true });
 
       await driver.close();
@@ -589,7 +593,7 @@ describe('PostgreSQL Driver', () => {
       mockPostgres.mockReturnValue({
         end: mockEnd,
         unsafe: mockUnsafe,
-        begin: mock(async (fn: MockBeginFn) => fn({ unsafe: txUnsafe } as never)),
+        begin: vi.fn(async (fn: MockBeginFn) => fn({ unsafe: txUnsafe } as never)),
       });
 
       const { createPostgresDriver: createDriver } = await import('../postgres-driver');
@@ -617,13 +621,13 @@ describe('PostgreSQL Driver', () => {
         constraint_name: 'users_pkey',
       });
 
-      const txUnsafe = mock().mockRejectedValue(pgError);
+      const txUnsafe = vi.fn().mockRejectedValue(pgError);
 
       // Override postgres constructor to include begin
       mockPostgres.mockReturnValue({
         end: mockEnd,
         unsafe: mockUnsafe,
-        begin: mock(async (fn: MockBeginFn) => fn({ unsafe: txUnsafe } as never)),
+        begin: vi.fn(async (fn: MockBeginFn) => fn({ unsafe: txUnsafe } as never)),
       });
 
       const { createPostgresDriver: createDriver } = await import('../postgres-driver');
