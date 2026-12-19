@@ -287,10 +287,12 @@ export async function createConnection(config: DbConfig): Promise<DbConnection> 
   try {
     const pg = (
       (await import(/* webpackIgnore: true */ 'postgres' as string)) as {
-        default: (url: string) => PostgresClient;
+        default: (url: string, options: { onnotice: () => void }) => PostgresClient;
       }
     ).default;
-    client = pg(url);
+    // postgres.js logs server notices by default; `CREATE TABLE IF NOT EXISTS` on the
+    // migration history table would print one on every command.
+    client = pg(url, { onnotice: () => {} });
   } catch (err) {
     throw new Error(
       'Failed to load the `postgres` package. Install it in your project:\n' +

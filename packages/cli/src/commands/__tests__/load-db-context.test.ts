@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -879,6 +879,35 @@ describe('createConnection (postgres — real import)', () => {
       await conn.close();
     } catch {
       // Expected — can't gracefully close a connection that never connected
+    }
+  });
+});
+
+describe('createConnection (postgres notices)', () => {
+  afterEach(() => {
+    vi.doUnmock('postgres');
+  });
+
+  it('does not print server notices such as "relation already exists, skipping"', async () => {
+    const calls: unknown[][] = [];
+    vi.doMock('postgres', () => ({
+      default: (...args: unknown[]) => {
+        calls.push(args);
+        return { unsafe: async () => [], end: async () => {} };
+      },
+    }));
+
+    await createConnection({ dialect: 'postgres', url: 'postgres://localhost/app', schema: '' });
+
+    const options = calls[0]?.[1] as { onnotice?: (notice: unknown) => void } | undefined;
+    expect(calls[0]?.[0]).toBe('postgres://localhost/app');
+    expect(typeof options?.onnotice).toBe('function');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      options?.onnotice?.({ severity: 'NOTICE', message: 'relation already exists, skipping' });
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
     }
   });
 });
