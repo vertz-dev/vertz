@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { parseTscOutput, parseWatchBlock, typecheck, typecheckWatch } from '../typecheck';
 

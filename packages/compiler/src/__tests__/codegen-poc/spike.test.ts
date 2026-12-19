@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import * as ts from 'typescript';
 import type { AppIR, ModuleIR, RouteIR, RouterIR, SchemaIR } from '../../ir/types';
 import {

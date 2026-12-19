@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { createEmptyAppIR } from '../../ir/builder';
 import type { AppIR, SchemaIR } from '../../ir/types';
 import { PlacementValidator } from '../placement-validator';
