@@ -3,7 +3,12 @@ import { PGlite } from '@electric-sql/pglite';
 import { unwrap } from '@vertz/errors';
 import { defaultPostgresDialect, defaultSqliteDialect } from '../../dialect';
 import type { MigrationFile } from '../runner';
-import { computeChecksum, createMigrationRunner, parseMigrationName } from '../runner';
+import {
+  computeChecksum,
+  createMigrationRunner,
+  parseMigrationName,
+  splitLeadingEnumValues,
+} from '../runner';
 
 describe('MigrationRunner', () => {
   let db: PGlite;
@@ -453,5 +458,75 @@ describe('Error handling', () => {
       expect(result.error.message).toContain('Failed to create migration history table');
       expect(result.error.cause).toBeDefined();
     }
+  });
+});
+
+describe('splitLeadingEnumValues', () => {
+  it('splits the ADD VALUE statements at the start of a migration from the rest', () => {
+    const sql = [
+      '-- new values',
+      `ALTER TYPE "task_status" ADD VALUE IF NOT EXISTS 'it''s';`,
+      '',
+      `ALTER TYPE status ADD VALUE 'b' BEFORE 'c';`,
+      '',
+      'ALTER TABLE "tasks" ADD COLUMN "s" "task_status" DEFAULT \'it\'\'s\';',
+    ].join('\n');
+
+    expect(splitLeadingEnumValues(sql)).toEqual({
+      enumValues: [
+        `ALTER TYPE "task_status" ADD VALUE IF NOT EXISTS 'it''s';`,
+        `ALTER TYPE status ADD VALUE 'b' BEFORE 'c';`,
+      ],
+      rest: `ALTER TABLE "tasks" ADD COLUMN "s" "task_status" DEFAULT 'it''s';`,
+    });
+  });
+
+  it('leaves an ADD VALUE that follows another statement in the rest', () => {
+    const sql = `CREATE TABLE "a" ("id" int);\nALTER TYPE "s" ADD VALUE 'x';`;
+
+    expect(splitLeadingEnumValues(sql)).toEqual({ enumValues: [], rest: sql });
+  });
+
+  it('returns an empty rest when the migration only adds values', () => {
+    expect(splitLeadingEnumValues(`ALTER TYPE "s" ADD VALUE 'x';\n`)).toEqual({
+      enumValues: [`ALTER TYPE "s" ADD VALUE 'x';`],
+      rest: '',
+    });
+  });
+});
+
+describe('Feature: a Postgres migration that uses an enum value it adds', () => {
+  let db: PGlite;
+
+  beforeAll(async () => {
+    db = new PGlite();
+    await db.exec(`CREATE TYPE "mood" AS ENUM ('ok'); CREATE TABLE "t" ("id" int);`);
+  });
+
+  afterAll(async () => {
+    await db.close();
+  });
+
+  it('then apply() commits the new value first, so the rest of the file can use it', async () => {
+    const queryFn = async (sql: string, params: readonly unknown[]) => {
+      if (params.length === 0) {
+        const results = await db.exec(sql);
+        const rows = (results.at(-1)?.rows ?? []) as Record<string, unknown>[];
+        return { rows, rowCount: rows.length };
+      }
+      const result = await db.query(sql, [...params]);
+      return { rows: result.rows as Record<string, unknown>[], rowCount: result.rows.length };
+    };
+    const runner = createMigrationRunner({ dialect: defaultPostgresDialect });
+    unwrap(await runner.createHistoryTable(queryFn));
+
+    const result = await runner.apply(
+      queryFn,
+      `ALTER TYPE "mood" ADD VALUE IF NOT EXISTS 'great';\n\nALTER TABLE "t" ADD COLUMN "m" "mood" DEFAULT 'great';`,
+      '0002_great.sql',
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.data.statements).toHaveLength(3);
   });
 });

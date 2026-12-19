@@ -633,6 +633,42 @@ describe('Feature: vertz db migrate after the dev sync on Postgres', () => {
     });
   });
 
+  describe('Given a new enum value used as the default of a new column', () => {
+    const before = createSnapshot([
+      d.table('tasks', {
+        id: d.uuid().primary(),
+        status: d.enum('taskStatus', ['open', 'done']).default('open'),
+      }),
+    ]);
+    const after = createSnapshot([
+      d.table('tasks', {
+        id: d.uuid().primary(),
+        status: d.enum('taskStatus', ['open', 'done', 'archived']).default('open'),
+        previousStatus: d.enum('taskStatus', ['open', 'done', 'archived']).default('archived'),
+      }),
+    ]);
+
+    it('then db migrate applies it in one go', async () => {
+      await migrate(emptySnapshotFor(), before, 'init');
+      await queryFn(`INSERT INTO "tasks" ("id") VALUES (gen_random_uuid())`, []);
+
+      await migrate(before, after, 'archived');
+
+      const { rows } = await queryFn('SELECT "previous_status" FROM "tasks"', []);
+      expect(rows).toEqual([{ previous_status: 'archived' }]);
+    });
+
+    it('then db push (the dev sync) applies it in one go', async () => {
+      await migrate(emptySnapshotFor(), before, 'init');
+
+      await push({ queryFn, currentSnapshot: after, previousSnapshot: before });
+
+      await queryFn(`INSERT INTO "tasks" ("id") VALUES (gen_random_uuid())`, []);
+      const { rows } = await queryFn('SELECT "previous_status" FROM "tasks"', []);
+      expect(rows).toEqual([{ previous_status: 'archived' }]);
+    });
+  });
+
   describe('Given a rename of title to heading in the schema', () => {
     const renamed = createSnapshot([
       d.table('tasks', {

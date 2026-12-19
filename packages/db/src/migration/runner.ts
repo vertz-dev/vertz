@@ -113,6 +113,31 @@ CREATE TABLE IF NOT EXISTS "${HISTORY_TABLE}" (
 `;
 }
 
+/** `ALTER TYPE <name> ADD VALUE [IF NOT EXISTS] '<value>' [BEFORE|AFTER '<value>'];` */
+const ENUM_ADD_VALUE =
+  /^ALTER\s+TYPE\s+(?:"(?:[^"]|"")+"|[\w.]+)\s+ADD\s+VALUE\s+(?:IF\s+NOT\s+EXISTS\s+)?'(?:[^']|'')*'(?:\s+(?:BEFORE|AFTER)\s+'(?:[^']|'')*')?\s*;/i;
+/** Whitespace and `--` comment lines. */
+const LEADING_TRIVIA = /^(?:\s+|--[^\n]*(?:\n|$))+/;
+
+/**
+ * Postgres: split the `ALTER TYPE ... ADD VALUE` statements at the start of a migration from
+ * the rest. A new enum value cannot be used in the transaction that adds it ("unsafe use of
+ * new value"), and a multi-statement script runs as one transaction, so these statements
+ * are sent (and committed) one by one before the rest. The generator puts them first.
+ */
+export function splitLeadingEnumValues(sql: string): { enumValues: string[]; rest: string } {
+  const enumValues: string[] = [];
+  let rest = sql;
+  for (;;) {
+    const trimmed = rest.replace(LEADING_TRIVIA, '');
+    const match = ENUM_ADD_VALUE.exec(trimmed);
+    if (!match) break;
+    enumValues.push(match[0]);
+    rest = trimmed.slice(match[0].length);
+  }
+  return enumValues.length > 0 ? { enumValues, rest: rest.trim() } : { enumValues, rest: sql };
+}
+
 /**
  * Compute a SHA-256 checksum for migration SQL content.
  */
@@ -165,8 +190,13 @@ export function createMigrationRunner(options?: MigrationRunnerOptions): Migrati
       const recordSql = `INSERT INTO "${HISTORY_TABLE}" ("name", "checksum") VALUES (${dialect.param(1)}, ${dialect.param(2)})`;
       const executeSql = options?.executeSql ?? sql;
 
+      const { enumValues, rest } =
+        dialect.name === 'postgres'
+          ? splitLeadingEnumValues(executeSql)
+          : { enumValues: [], rest: executeSql };
+
       // Collect all statements that would be executed
-      const statements = executeSql.trim() ? [executeSql, recordSql] : [recordSql];
+      const statements = [...enumValues, ...(rest.trim() ? [rest] : []), recordSql];
 
       if (options?.dryRun) {
         return ok({
@@ -179,8 +209,10 @@ export function createMigrationRunner(options?: MigrationRunnerOptions): Migrati
       }
 
       try {
-        // Execute the migration SQL
-        if (executeSql.trim()) await queryFn(executeSql, []);
+        // New enum values first, each committed on its own (see `splitLeadingEnumValues`),
+        // then the migration SQL.
+        for (const statement of enumValues) await queryFn(statement, []);
+        if (rest.trim()) await queryFn(rest, []);
 
         // Record in history
         await queryFn(recordSql, [name, checksum]);

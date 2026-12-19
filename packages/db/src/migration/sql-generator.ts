@@ -439,8 +439,10 @@ export function generateMigrationStatements(
     add(createEnumTypeSql(enumName, values), { kind: 'enum', name: snakeName });
   };
   if (dialect.name === 'postgres') {
+    // Added values first: the runner sends this leading run of `ADD VALUE` statements on
+    // its own (see `splitLeadingEnumValues`), so they are committed before a statement in the
+    // same migration uses them (Postgres rejects an unsafe use of a new value).
     for (const change of changes) {
-      if (change.type === 'enum_added' && change.enumName) createEnum(change.enumName);
       if (change.type === 'enum_altered' && change.enumName && change.addedValues) {
         const enumSnakeName = camelToSnake(change.enumName);
         for (const val of change.addedValues) {
@@ -451,6 +453,9 @@ export function generateMigrationStatements(
           });
         }
       }
+    }
+    for (const change of changes) {
+      if (change.type === 'enum_added' && change.enumName) createEnum(change.enumName);
     }
   }
 
