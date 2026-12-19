@@ -371,6 +371,8 @@ const result = await db.query(sql`SELECT * FROM users WHERE email = ${email} AND
 
 Parameters are automatically escaped — no SQL injection risk.
 
+`db.query()` runs one statement. On local SQLite a string with several statements is rejected; on PostgreSQL a query without parameters is sent with the simple protocol, which runs every statement in it. Don't rely on that: send one statement per `db.query()` call, and use migrations for DDL scripts.
+
 ## Prepared statements
 
 All queries to PostgreSQL use prepared statements automatically — no configuration needed. The database driver sends each query with `prepare: true`, which enables PostgreSQL to cache the query plan and reuse it on subsequent executions of the same query shape.
