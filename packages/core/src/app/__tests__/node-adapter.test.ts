@@ -309,6 +309,22 @@ describe.skipIf(hasVtz)('Feature: app.listen() on Node', () => {
       expect(raw.startsWith('HTTP/1.1 400')).toBe(true);
       expect(called).toBe(false);
     });
+
+    it('then a Host with a path is rejected instead of shifting the request path', async () => {
+      let called = false;
+      const handle = await listen(async () => {
+        called = true;
+        return new Response('ok');
+      });
+
+      const raw = await rawRequest(
+        handle.port,
+        'GET /health HTTP/1.1\r\nHost: evil.com/path\r\nConnection: close\r\n\r\n',
+      );
+
+      expect(raw.startsWith('HTTP/1.1 400')).toBe(true);
+      expect(called).toBe(false);
+    });
   });
 
   describe('Given a port that is already in use', () => {

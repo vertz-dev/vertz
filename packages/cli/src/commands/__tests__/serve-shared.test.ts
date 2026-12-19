@@ -1,18 +1,13 @@
 import { describe, expect, it, spyOn } from '@vertz/test';
 import { generateKeyPairSync } from 'node:crypto';
-import type { IncomingHttpHeaders, OutgoingHttpHeaders } from 'node:http';
 import { createDb } from '@vertz/db';
 import { authModels, createServer } from '@vertz/server';
 import {
-  createNodeListener,
   initializeApp,
-  type NodeRequestLike,
-  type NodeResponseLike,
-  requestUrl,
+  publicUrl,
   resolveApiHandler,
-  toNodeHeaders,
   withErrorLogging,
-  writeWebResponse,
+  withPublicUrl,
 } from '../serve-shared';
 
 const handler = async () => new Response('handler');
@@ -96,68 +91,10 @@ describe('Feature: withErrorLogging keeps the real cause in the server log', () 
   });
 });
 
-interface CapturedResponse {
-  status: number;
-  headers: OutgoingHttpHeaders;
-  chunks: Uint8Array[];
-  ended: boolean;
-  destroyed: Error | undefined;
-}
-
-function fakeNodeResponse(): { res: NodeResponseLike; captured: CapturedResponse } {
-  const captured: CapturedResponse = {
-    status: 0,
-    headers: {},
-    chunks: [],
-    ended: false,
-    destroyed: undefined,
-  };
-  const res: NodeResponseLike = {
-    get headersSent() {
-      return captured.status !== 0;
-    },
-    writeHead(status, headers) {
-      captured.status = status;
-      captured.headers = headers;
-    },
-    write(chunk) {
-      captured.chunks.push(chunk);
-    },
-    end(chunk) {
-      if (chunk !== undefined) captured.chunks.push(Buffer.from(chunk));
-      captured.ended = true;
-    },
-    destroy(error) {
-      captured.destroyed = error;
-    },
-  };
-  return { res, captured };
-}
-
-function fakeNodeRequest(init: {
-  url: string;
-  method?: string;
-  headers?: IncomingHttpHeaders;
-  body?: string;
-}): NodeRequestLike {
-  const body = init.body === undefined ? [] : [Buffer.from(init.body)];
-  return {
-    url: init.url,
-    method: init.method ?? 'GET',
-    headers: init.headers ?? {},
-    async *[Symbol.asyncIterator]() {
-      yield* body;
-    },
-  };
-}
-
-describe('Feature: requestUrl derives the public origin of a node request', () => {
-  describe('Given a Host header', () => {
-    it('then builds the URL from the Host header, not the bind address', () => {
-      const url = requestUrl(
-        fakeNodeRequest({ url: '/api/tasks?x=1', headers: { host: 'api.example.com' } }),
-        '0.0.0.0:3000',
-      );
+describe('Feature: publicUrl derives the URL the client sees', () => {
+  describe('Given a request without forwarded headers', () => {
+    it('then keeps the URL the server built from the Host header', () => {
+      const url = publicUrl(new Request('http://api.example.com/api/tasks?x=1'));
 
       expect(url).toBe('http://api.example.com/api/tasks?x=1');
     });
@@ -165,12 +102,10 @@ describe('Feature: requestUrl derives the public origin of a node request', () =
 
   describe('Given an x-forwarded-proto header with several values', () => {
     it('then uses the first value as the scheme', () => {
-      const url = requestUrl(
-        fakeNodeRequest({
-          url: '/api/tasks',
-          headers: { host: 'api.example.com', 'x-forwarded-proto': 'https, http' },
+      const url = publicUrl(
+        new Request('http://api.example.com/api/tasks', {
+          headers: { 'x-forwarded-proto': 'https, http' },
         }),
-        '0.0.0.0:3000',
       );
 
       expect(url).toBe('https://api.example.com/api/tasks');
@@ -178,13 +113,9 @@ describe('Feature: requestUrl derives the public origin of a node request', () =
   });
 
   describe('Given an x-forwarded-proto header that is not http or https', () => {
-    it('then falls back to http', () => {
-      const url = requestUrl(
-        fakeNodeRequest({
-          url: '/',
-          headers: { host: 'api.example.com', 'x-forwarded-proto': 'javascript' },
-        }),
-        '0.0.0.0:3000',
+    it('then keeps the scheme of the request', () => {
+      const url = publicUrl(
+        new Request('http://api.example.com/', { headers: { 'x-forwarded-proto': 'javascript' } }),
       );
 
       expect(url).toBe('http://api.example.com/');
@@ -193,16 +124,13 @@ describe('Feature: requestUrl derives the public origin of a node request', () =
 
   describe('Given an x-forwarded-host header with several values', () => {
     it('then uses its first value as the host instead of the Host header', () => {
-      const url = requestUrl(
-        fakeNodeRequest({
-          url: '/api/auth/signin',
+      const url = publicUrl(
+        new Request('http://app-internal:3000/api/auth/signin', {
           headers: {
-            host: 'app-internal:3000',
             'x-forwarded-host': 'api.example.com, proxy.internal',
             'x-forwarded-proto': 'https',
           },
         }),
-        '0.0.0.0:3000',
       );
 
       expect(url).toBe('https://api.example.com/api/auth/signin');
@@ -210,89 +138,53 @@ describe('Feature: requestUrl derives the public origin of a node request', () =
   });
 
   describe('Given an x-forwarded-host header that is not a valid host', () => {
-    it('then ignores it and uses the Host header', () => {
-      const url = requestUrl(
-        fakeNodeRequest({
-          url: '/health',
-          headers: { host: 'api.example.com', 'x-forwarded-host': 'evil.com/path' },
+    it('then ignores it and keeps the host of the request', () => {
+      const url = publicUrl(
+        new Request('http://api.example.com/health', {
+          headers: { 'x-forwarded-host': 'evil.com/path' },
         }),
-        '0.0.0.0:3000',
       );
 
       expect(url).toBe('http://api.example.com/health');
     });
   });
+});
 
-  describe('Given no Host header', () => {
-    it('then falls back to the bind address and listening port', () => {
-      const url = requestUrl(fakeNodeRequest({ url: '/health' }), '0.0.0.0:41234');
+describe('Feature: withPublicUrl hands the app the URL the client sees', () => {
+  describe('Given a request without forwarded headers', () => {
+    it('then passes the same Request through', async () => {
+      let received: Request | undefined;
+      const request = new Request('http://api.example.com/');
 
-      expect(url).toBe('http://0.0.0.0:41234/health');
+      await withPublicUrl(async (req) => {
+        received = req;
+        return new Response('ok');
+      })(request);
+
+      expect(received).toBe(request);
     });
   });
 
-  describe('Given a Host header that is not a valid host', () => {
-    it('then falls back to the bind address', () => {
-      const url = requestUrl(
-        fakeNodeRequest({ url: '/health', headers: { host: 'evil.com/path' } }),
-        '127.0.0.1:3000',
+  describe('Given a POST behind a proxy that sets x-forwarded-host and x-forwarded-proto', () => {
+    it('then the app sees the public URL with the same method, headers and body', async () => {
+      const handler = withPublicUrl(
+        async (req) =>
+          new Response(`${req.method} ${req.url} ${req.headers.get('x-a')} ${await req.text()}`),
       );
 
-      expect(url).toBe('http://127.0.0.1:3000/health');
-    });
-  });
-});
+      const response = await handler(
+        new Request('http://app-internal:3000/api/tasks?x=1', {
+          method: 'POST',
+          headers: {
+            'x-a': '1',
+            'x-forwarded-host': 'api.example.com',
+            'x-forwarded-proto': 'https',
+          },
+          body: 'payload',
+        }),
+      );
 
-describe('Feature: toNodeHeaders keeps every Set-Cookie header', () => {
-  describe('Given a response with two Set-Cookie headers', () => {
-    it('then returns both cookies as an array', () => {
-      const headers = new Headers({ 'content-type': 'application/json' });
-      headers.append('set-cookie', 'a=1; Path=/');
-      headers.append('set-cookie', 'b=2; Path=/');
-
-      const nodeHeaders = toNodeHeaders(headers);
-
-      expect(nodeHeaders['set-cookie']).toEqual(['a=1; Path=/', 'b=2; Path=/']);
-      expect(nodeHeaders['content-type']).toBe('application/json');
-    });
-  });
-});
-
-describe('Feature: writeWebResponse streams the body to the node response', () => {
-  describe('Given a response body', () => {
-    it('then writes status, headers and the body', async () => {
-      const { res, captured } = fakeNodeResponse();
-
-      await writeWebResponse(new Response('hello', { status: 201 }), res);
-
-      expect(captured.status).toBe(201);
-      expect(Buffer.concat(captured.chunks).toString()).toBe('hello');
-      expect(captured.ended).toBe(true);
-    });
-  });
-
-  describe('Given a body write that fails after the headers were sent', () => {
-    it('then destroys the socket instead of writing an error body', async () => {
-      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
-      try {
-        const failure = new Error('socket write failed');
-        const listener = createNodeListener(
-          async () => new Response('partial body'),
-          () => '127.0.0.1:3000',
-        );
-        const { res, captured } = fakeNodeResponse();
-        res.write = () => {
-          throw failure;
-        };
-
-        await listener(fakeNodeRequest({ url: '/' }), res);
-
-        expect(captured.status).toBe(200);
-        expect(captured.destroyed).toBe(failure);
-        expect(captured.ended).toBe(false);
-      } finally {
-        errorSpy.mockRestore();
-      }
+      expect(await response.text()).toBe('POST https://api.example.com/api/tasks?x=1 1 payload');
     });
   });
 });
@@ -350,7 +242,7 @@ const { publicKey, privateKey } = generateKeyPairSync('rsa', {
 });
 
 describe('Feature: the serve path answers auth requests of a createServer({ auth }) app', () => {
-  describe('Given a production auth app served through the node listener', () => {
+  describe('Given a production auth app served behind a TLS-terminating proxy', () => {
     describe('When a sign-up POST arrives with an Origin matching the Host', () => {
       it('then succeeds and sends both session cookies', async () => {
         const db = createDb({ models: { ...authModels }, dialect: 'sqlite', path: ':memory:' });
@@ -372,15 +264,13 @@ describe('Feature: the serve path answers auth requests of a createServer({ auth
         expect(initialized.ok).toBe(true);
         const resolved = resolveApiHandler(mod);
         if (!resolved.ok) throw resolved.error;
-        const listener = createNodeListener(withErrorLogging(resolved.data), () => '0.0.0.0:3000');
-        const { res, captured } = fakeNodeResponse();
+        const serve = withPublicUrl(withErrorLogging(resolved.data));
 
-        await listener(
-          fakeNodeRequest({
-            url: '/api/auth/signup',
+        // The adapter builds the URL from the Host header; the proxy terminated TLS.
+        const response = await serve(
+          new Request('http://api.example.com/api/auth/signup', {
             method: 'POST',
             headers: {
-              host: 'api.example.com',
               origin: 'https://api.example.com',
               'x-forwarded-proto': 'https',
               'x-vtz-request': '1',
@@ -388,11 +278,10 @@ describe('Feature: the serve path answers auth requests of a createServer({ auth
             },
             body: JSON.stringify({ email: 'serve@example.com', password: 'password123' }),
           }),
-          res,
         );
 
-        expect(captured.status).toBe(201);
-        expect(captured.headers['set-cookie']).toHaveLength(2);
+        expect(response.status).toBe(201);
+        expect(response.headers.getSetCookie()).toHaveLength(2);
       });
     });
   });

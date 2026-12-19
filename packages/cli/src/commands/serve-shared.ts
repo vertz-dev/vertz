@@ -2,19 +2,15 @@
  * Shared Serving Functions
  *
  * Pure serving functions used by both `vertz start` and `vertz preview`.
- * Both serve the API build (`.vertz/build/index.js`, `default.handler`).
- * These functions return server instances without side effects
- * (no signal handlers, no console logging, no process.exit).
+ * Both serve the API build (`.vertz/build/index.js`, `default.requestHandler` or
+ * `default.handler`) through the `@vertz/core` Node adapter, which streams request and
+ * response bodies and sends every `Set-Cookie` header. These functions return server
+ * instances without side effects (no signal handlers, no console logging, no process.exit).
  */
 
-import {
-  createServer,
-  type IncomingHttpHeaders,
-  type OutgoingHttpHeaders,
-  type Server,
-} from 'node:http';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { loadNodeAdapter } from '@vertz/core/internals';
 import { err, ok, type Result } from '@vertz/errors';
 
 export interface ServeOptions {
@@ -25,7 +21,7 @@ export interface ServeOptions {
 }
 
 export interface ServeResult {
-  server: { port: number; stop(): void };
+  server: { port: number; stop(): Promise<void> };
   url: string;
 }
 
@@ -43,27 +39,10 @@ export function validateBuildOutputs(projectRoot: string): Result<void, Error> {
   return ok(undefined);
 }
 
-/** The parts of a node `IncomingMessage` the adapter reads. */
-export interface NodeRequestLike extends AsyncIterable<Uint8Array | string> {
-  url?: string;
-  method?: string;
-  headers: IncomingHttpHeaders;
-}
-
-/** The parts of a node `ServerResponse` the adapter writes. */
-export interface NodeResponseLike {
-  readonly headersSent: boolean;
-  writeHead(status: number, headers: OutgoingHttpHeaders): unknown;
-  write(chunk: Uint8Array): unknown;
-  end(chunk?: string): unknown;
-  destroy(error?: Error): unknown;
-}
-
 const VALID_HOST = /^[A-Za-z0-9.\-_~]+(?::\d{1,5})?$|^\[[0-9A-Fa-f:.]+\](?::\d{1,5})?$/;
 
-function firstHeaderValue(value: string | string[] | undefined): string | undefined {
-  const raw = Array.isArray(value) ? value[0] : value;
-  return raw?.split(',')[0]?.trim() || undefined;
+function firstHeaderValue(value: string | null): string | undefined {
+  return value?.split(',')[0]?.trim() || undefined;
 }
 
 function validHost(value: string | undefined): string | undefined {
@@ -71,135 +50,31 @@ function validHost(value: string | undefined): string | undefined {
 }
 
 /**
- * The public URL of a node request: host from the first `x-forwarded-host` value, else
- * the `Host` header (the bind address `fallbackHost` only when neither is a valid host),
- * scheme from the first `x-forwarded-proto` value (http otherwise). Auth's CSRF Origin
- * check compares against this origin, so it must be the one the client sees — also
- * behind a reverse proxy that rewrites `Host`.
+ * The URL the client sees: host from the first `x-forwarded-host` value, scheme from
+ * the first `x-forwarded-proto` value (http or https only), the request URL otherwise
+ * (the Node adapter builds it from the `Host` header, or the bound address without
+ * one). Auth's CSRF Origin check compares against this origin, so it must be the one
+ * the client sees — also behind a reverse proxy that rewrites `Host` or terminates TLS.
  */
-export function requestUrl(nodeReq: NodeRequestLike, fallbackHost: string): string {
-  const host =
-    validHost(firstHeaderValue(nodeReq.headers['x-forwarded-host'])) ??
-    validHost(firstHeaderValue(nodeReq.headers.host)) ??
-    fallbackHost;
-  const forwardedProto = firstHeaderValue(nodeReq.headers['x-forwarded-proto'])?.toLowerCase();
-  const scheme = forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : 'http';
-  return `${scheme}://${host}${nodeReq.url ?? '/'}`;
+export function publicUrl(request: Request): string {
+  const url = new URL(request.url);
+  const host = validHost(firstHeaderValue(request.headers.get('x-forwarded-host'))) ?? url.host;
+  const forwardedProto = firstHeaderValue(request.headers.get('x-forwarded-proto'))?.toLowerCase();
+  const scheme =
+    forwardedProto === 'https' || forwardedProto === 'http'
+      ? forwardedProto
+      : url.protocol.slice(0, -1);
+  // Concatenate: the URL `host` setter would keep the internal port when the
+  // forwarded host has none.
+  return `${scheme}://${host}${url.pathname}${url.search}`;
 }
 
-/** Convert a node request into a web-standard Request. */
-export async function toWebRequest(
-  nodeReq: NodeRequestLike,
-  fallbackHost: string,
-): Promise<Request> {
-  const headers = new Headers();
-  for (const [key, value] of Object.entries(nodeReq.headers)) {
-    if (value === undefined) continue;
-    if (Array.isArray(value)) {
-      for (const v of value) headers.append(key, v);
-    } else {
-      headers.set(key, value);
-    }
-  }
-
-  const method = nodeReq.method ?? 'GET';
-  const hasBody = method !== 'GET' && method !== 'HEAD';
-  let body: ArrayBuffer | undefined;
-  if (hasBody) {
-    const chunks: Buffer[] = [];
-    for await (const chunk of nodeReq) {
-      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : Buffer.from(chunk));
-    }
-    const buf = Buffer.concat(chunks);
-    body = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-  }
-
-  return new Request(requestUrl(nodeReq, fallbackHost), { method, headers, body });
-}
-
-/**
- * Convert web Headers into node outgoing headers. Every `Set-Cookie` is kept
- * (as an array) instead of collapsing into the last one.
- */
-export function toNodeHeaders(headers: Headers): OutgoingHttpHeaders {
-  const out: OutgoingHttpHeaders = {};
-  for (const [key, value] of headers) {
-    if (key === 'set-cookie') continue;
-    out[key] = value;
-  }
-  const cookies = headers.getSetCookie();
-  if (cookies.length > 0) out['set-cookie'] = cookies;
-  return out;
-}
-
-/** Write a web Response to a node response, streaming the body. */
-export async function writeWebResponse(
-  response: Response,
-  nodeRes: NodeResponseLike,
-): Promise<void> {
-  nodeRes.writeHead(response.status, toNodeHeaders(response.headers));
-  if (response.body) {
-    const reader = response.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      nodeRes.write(value);
-    }
-  }
-  nodeRes.end();
-}
-
-/**
- * Build a node `request` listener that serves a web-standard fetch handler.
- * `fallbackHost` returns `<bind address>:<listening port>` for requests without a Host.
- */
-export function createNodeListener(
-  handler: FetchHandler,
-  fallbackHost: () => string,
-): (nodeReq: NodeRequestLike, nodeRes: NodeResponseLike) => Promise<void> {
-  return async (nodeReq, nodeRes) => {
-    try {
-      const request = await toWebRequest(nodeReq, fallbackHost());
-      await writeWebResponse(await handler(request), nodeRes);
-    } catch (error) {
-      console.error('[vertz] Failed to serve request:', error);
-      if (nodeRes.headersSent) {
-        // The status line is out; a 500 body would be appended to a partial response.
-        nodeRes.destroy(error instanceof Error ? error : new Error(String(error)));
-        return;
-      }
-      nodeRes.writeHead(500, { 'Content-Type': 'text/plain' });
-      nodeRes.end('Internal Server Error');
-    }
+/** Wrap a fetch handler so the app receives requests at their public URL (see `publicUrl`). */
+export function withPublicUrl(handler: FetchHandler): (req: Request) => Promise<Response> {
+  return async (request) => {
+    const url = publicUrl(request);
+    return handler(url === request.url ? request : new Request(url, request));
   };
-}
-
-/**
- * Create an HTTP server from a web-standard fetch handler.
- */
-function startWebServer(
-  port: number,
-  hostname: string,
-  handler: FetchHandler,
-): Promise<{ port: number; stop(): void }> {
-  return new Promise((resolvePromise) => {
-    let listeningPort = port;
-    const server: Server = createServer(
-      createNodeListener(handler, () => `${hostname}:${listeningPort}`),
-    );
-
-    server.listen(port, hostname, () => {
-      const addr = server.address();
-      listeningPort = typeof addr === 'object' && addr ? addr.port : port;
-
-      resolvePromise({
-        port: listeningPort,
-        stop() {
-          server.close();
-        },
-      });
-    });
-  });
 }
 
 /**
@@ -279,7 +154,11 @@ export async function serveApiOnly(options: ServeOptions): Promise<Result<ServeR
   const initialized = await initializeApp(mod);
   if (!initialized.ok) return initialized;
 
-  const server = await startWebServer(port, host, withErrorLogging(handler.data));
+  const adapter = await loadNodeAdapter();
+  const handle = await adapter.listen(port, withPublicUrl(withErrorLogging(handler.data)), {
+    hostname: host,
+  });
+  const server = { port: handle.port, stop: () => handle.close() };
 
   const displayHost = host === '0.0.0.0' ? 'localhost' : host;
   return ok({ server, url: `http://${displayHost}:${server.port}` });
@@ -289,10 +168,10 @@ export async function serveApiOnly(options: ServeOptions): Promise<Result<ServeR
  * Set up graceful shutdown on SIGINT, SIGTERM, SIGHUP.
  * Stops the server and lets the event loop drain naturally.
  */
-export function setupGracefulShutdown(server: { stop(): void }): void {
-  const shutdown = () => {
+export function setupGracefulShutdown(server: { stop(): Promise<void> | void }): void {
+  const shutdown = async () => {
     console.log('\nShutting down...');
-    server.stop();
+    await server.stop();
     process.exit(0);
   };
 

@@ -25,6 +25,14 @@ export async function detectAdapter(hints?: RuntimeHints): Promise<ServerAdapter
     return createBunAdapter();
   }
 
+  return loadNodeAdapter();
+}
+
+/**
+ * The Node adapter, imported on demand so `node:http` stays out of bundles
+ * (e.g. Workers) that only import the rest of `@vertz/core`.
+ */
+export async function loadNodeAdapter(): Promise<ServerAdapter> {
   const { createNodeAdapter } = await import('./node-adapter');
   return createNodeAdapter();
 }

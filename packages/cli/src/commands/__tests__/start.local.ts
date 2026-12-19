@@ -161,13 +161,35 @@ function extractServerUrl(logSpy: MockFunction<(...args: unknown[]) => unknown>)
  * Helper: extract the SIGINT shutdown handler from process.on spy calls
  * and invoke it to stop the server.
  */
-function stopServerViaSigint(processOnSpy: MockFunction<(...args: unknown[]) => unknown>): void {
-  const onCalls = processOnSpy.mock.calls as [string, () => void][];
+async function stopServerViaSigint(
+  processOnSpy: MockFunction<(...args: unknown[]) => unknown>,
+): Promise<void> {
+  const onCalls = processOnSpy.mock.calls as [string, () => Promise<void>][];
   const sigintHandler = onCalls.find(([signal]) => signal === 'SIGINT');
-  if (sigintHandler) sigintHandler[1]();
+  if (sigintHandler) await sigintHandler[1]();
 }
 
-describe('startAction — api-only', () => {
+function withTimeout<T>(promise: Promise<T>, label: string, ms = 5000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Timed out: ${label}`)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+// `vertz start` runs on Node. vtz ships a partial `node:http` shim (no `rawHeaders`,
+// collapsed Set-Cookie headers), so the tests that serve real requests skip there.
+const hasVtz = '__vtz_runtime' in globalThis;
+
+describe.skipIf(hasVtz)('startAction — api-only', () => {
   let tmpDir: string;
   let pathsSpy: MockFunction<(...args: unknown[]) => unknown>;
   let logSpy: MockFunction<(...args: unknown[]) => unknown>;
@@ -191,8 +213,8 @@ describe('startAction — api-only', () => {
     >;
   });
 
-  afterEach(() => {
-    stopServerViaSigint(processOnSpy);
+  afterEach(async () => {
+    await stopServerViaSigint(processOnSpy);
     pathsSpy?.mockRestore();
     logSpy.mockRestore();
     processOnSpy.mockRestore();
@@ -330,5 +352,102 @@ describe('startAction — api-only', () => {
       (args) => typeof args[0] === 'string' && args[0].includes('localhost'),
     );
     expect(found).toBe(true);
+  });
+
+  it('hands the app the public URL behind a proxy that sets x-forwarded-host/proto', async () => {
+    scaffoldApiProject('export default { handler: (req) => new Response(req.url) };');
+
+    const pathsMod = await import('../../utils/paths');
+    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+      (...args: unknown[]) => unknown
+    >;
+
+    await startAction({ port: 0, host: '127.0.0.1' });
+
+    const url = extractServerUrl(logSpy);
+    const res = await withTimeout(
+      fetch(`${url}/api/tasks?x=1`, {
+        headers: { 'x-forwarded-host': 'api.example.com', 'x-forwarded-proto': 'https' },
+      }),
+      'fetch',
+    );
+    expect(await res.text()).toBe('https://api.example.com/api/tasks?x=1');
+  });
+
+  it('sends every Set-Cookie header of a response as its own header', async () => {
+    scaffoldApiProject(`export default {
+      handler: () => {
+        const headers = new Headers();
+        headers.append('set-cookie', 'session=abc; Path=/; HttpOnly');
+        headers.append('set-cookie', 'refresh=def; Path=/api/auth');
+        return new Response('ok', { headers });
+      },
+    };`);
+
+    const pathsMod = await import('../../utils/paths');
+    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+      (...args: unknown[]) => unknown
+    >;
+
+    await startAction({ port: 0, host: '127.0.0.1' });
+
+    const url = extractServerUrl(logSpy);
+    const res = await withTimeout(fetch(`${url}/api/auth/signin`), 'fetch');
+    await res.text();
+    expect(res.headers.getSetCookie()).toEqual([
+      'session=abc; Path=/; HttpOnly',
+      'refresh=def; Path=/api/auth',
+    ]);
+  });
+
+  it('streams a response: the first chunk arrives before the stream ends', async () => {
+    // The handler holds the stream open until the test has read the first chunk.
+    const g = globalThis as { __releaseSecondChunk?: () => void };
+    scaffoldApiProject(`export default {
+      handler: () => {
+        const encoder = new TextEncoder();
+        const released = new Promise((resolve) => {
+          globalThis.__releaseSecondChunk = resolve;
+        });
+        const body = new ReadableStream({
+          async start(controller) {
+            controller.enqueue(encoder.encode('first'));
+            await released;
+            controller.enqueue(encoder.encode('second'));
+            controller.close();
+          },
+        });
+        return new Response(body);
+      },
+    };`);
+
+    const pathsMod = await import('../../utils/paths');
+    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+      (...args: unknown[]) => unknown
+    >;
+
+    await startAction({ port: 0, host: '127.0.0.1' });
+
+    try {
+      const url = extractServerUrl(logSpy);
+      const res = await withTimeout(fetch(`${url}/api/stream`), 'fetch');
+      const reader = res.body!.getReader();
+      const decoder = new TextDecoder();
+
+      const first = await withTimeout(reader.read(), 'first chunk');
+      expect(decoder.decode(first.value)).toBe('first');
+
+      g.__releaseSecondChunk?.();
+      let rest = '';
+      for (;;) {
+        const { done, value } = await withTimeout(reader.read(), 'remaining chunks');
+        if (done) break;
+        rest += decoder.decode(value, { stream: true });
+      }
+      expect(rest).toBe('second');
+    } finally {
+      g.__releaseSecondChunk?.();
+      delete g.__releaseSecondChunk;
+    }
   });
 });

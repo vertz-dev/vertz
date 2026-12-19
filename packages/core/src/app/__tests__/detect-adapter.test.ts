@@ -67,4 +67,15 @@ describe('detectAdapter', () => {
       expect(adapter.listen.toString()).toBe(createNodeAdapter().listen.toString());
     });
   });
+
+  describe('Given an official package that always serves on Node (vertz start)', () => {
+    it('then loadNodeAdapter() from @vertz/core/internals returns the Node adapter', async () => {
+      const { loadNodeAdapter } = await import('../../internals');
+      const { createNodeAdapter } = await import('../node-adapter');
+
+      const adapter = await loadNodeAdapter();
+
+      expect(adapter.listen.toString()).toBe(createNodeAdapter().listen.toString());
+    });
+  });
 });

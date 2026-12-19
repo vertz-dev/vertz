@@ -11,10 +11,15 @@ function localHost(req: IncomingMessage): string {
   return `${host}:${localPort}`;
 }
 
-/** Returns null when the Host header cannot form a valid URL. */
+/** `host[:port]` or `[ipv6][:port]`, nothing else (no path, userinfo or whitespace). */
+const VALID_HOST = /^[A-Za-z0-9.\-_~]+(?::\d{1,5})?$|^\[[0-9A-Fa-f:.]+\](?::\d{1,5})?$/;
+
+/** Returns null when the Host header is not a plain host or cannot form a valid URL. */
 function requestUrl(req: IncomingMessage): URL | null {
+  const host = req.headers.host;
+  if (host && !VALID_HOST.test(host)) return null;
   // Concatenate rather than resolve against a base, so a path like `//x` stays a path.
-  const href = `http://${req.headers.host || localHost(req)}${req.url}`;
+  const href = `http://${host || localHost(req)}${req.url}`;
   return URL.canParse(href) ? new URL(href) : null;
 }
 

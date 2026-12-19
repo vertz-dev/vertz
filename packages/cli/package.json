@@ -37,6 +37,7 @@
   "dependencies": {
     "@vertz/codegen": "workspace:^",
     "@vertz/compiler": "workspace:^",
+    "@vertz/core": "workspace:^",
     "@vertz/create-vertz-app": "workspace:^",
     "@vertz/db": "workspace:^",
     "@vertz/errors": "workspace:^",
