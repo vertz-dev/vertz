@@ -1,13 +1,10 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-const PROJECT_ROOT = resolve(import.meta.dir, '../..');
+const PROJECT_ROOT = resolve(import.meta.dirname, '../..');
 
-/**
- * Packages that survive the AX pivot (plans/ax-pivot.md, "Package Set").
- * `@vertz/sqlite` and `@vertz/test` are not listed here: they stay until Phase 4.
- */
+/** Packages that survive the AX pivot (plans/ax-pivot.md, "Package Set"). */
 const SURVIVORS = [
   'schema',
   'db',
@@ -30,7 +27,10 @@ const SURVIVORS = [
   'agents',
 ];
 
-/** Packages deleted in Phase 3. Survivors must not depend on them. */
+/**
+ * Packages deleted in Phase 3, and the ones Phase 4 took out of the pnpm workspace (their
+ * directories go in Phase 4 Task 12). Survivors must not depend on them.
+ */
 const REMOVED_PACKAGES = [
   '@vertz/ui',
   '@vertz/ui-server',
@@ -45,6 +45,9 @@ const REMOVED_PACKAGES = [
   '@vertz/native-compiler',
   '@vertz/desktop',
   '@vertz/og',
+  '@vertz/ci',
+  '@vertz/sqlite',
+  '@vertz/test',
 ];
 
 const DEPENDENCY_FIELDS = [

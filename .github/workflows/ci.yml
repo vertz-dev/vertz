@@ -16,8 +16,7 @@ jobs:
   # ---------------------------------------------------------------------------
   # Detect whether source files changed.
   #
-  # For push-to-main events we always run the full TS pipeline.
-  # Native (Rust) jobs only run if files under native/ actually changed.
+  # For push-to-main events we always run the full pipeline.
   # For pull requests we compare the PR diff against source patterns.
   # If only non-source files changed (docs, plans, .claude rules, etc.) or
   # only the docs-only package changed (mint-docs), the
@@ -33,8 +32,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       src: ${{ steps.filter.outputs.src }}
-      native: ${{ steps.filter.outputs.native }}
-      db: ${{ steps.filter.outputs.db }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -43,44 +40,10 @@ jobs:
       - name: Check for source changes
         id: filter
         run: |
-          # Push to main: always run TS pipeline, only run native if native/ changed
+          # Push to main: always run the full pipeline
           if [ "${{ github.event_name }}" = "push" ]; then
             echo "src=true" >> "$GITHUB_OUTPUT"
-
-            BASE_SHA="${{ github.event.before }}"
-
-            # Initial push (null SHA) — run everything
-            if [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
-              echo "native=true" >> "$GITHUB_OUTPUT"
-              echo "db=true" >> "$GITHUB_OUTPUT"
-              echo "push (initial) — running full pipeline"
-              exit 0
-            fi
-
-            # Diff may fail if BASE_SHA is unreachable (e.g. force push) — default to running everything
-            if ! PUSH_DIFF=$(git diff --name-only "$BASE_SHA" "${{ github.sha }}" 2>&1); then
-              echo "native=true" >> "$GITHUB_OUTPUT"
-              echo "db=true" >> "$GITHUB_OUTPUT"
-              echo "push — diff failed (force push?), running full pipeline"
-              exit 0
-            fi
-
-            if echo "$PUSH_DIFF" | grep -q '^native/'; then
-              echo "native=true" >> "$GITHUB_OUTPUT"
-              echo "push — native files changed"
-            else
-              echo "native=false" >> "$GITHUB_OUTPUT"
-              echo "push — no native changes, skipping native pipeline"
-            fi
-
-            if echo "$PUSH_DIFF" | grep -q '^packages/db/'; then
-              echo "db=true" >> "$GITHUB_OUTPUT"
-              echo "push — db package changed"
-            else
-              echo "db=false" >> "$GITHUB_OUTPUT"
-              echo "push — no db changes, skipping db tests"
-            fi
-
+            echo "push — running full pipeline"
             exit 0
           fi
 
@@ -90,8 +53,6 @@ jobs:
 
           if [ -z "$CHANGED" ]; then
             echo "src=false" >> "$GITHUB_OUTPUT"
-            echo "native=false" >> "$GITHUB_OUTPUT"
-            echo "db=false" >> "$GITHUB_OUTPUT"
             echo "No files changed"
             exit 0
           fi
@@ -103,12 +64,13 @@ jobs:
             ".oxfmtrc.json"
             "tsconfig.json"
             "package.json"
-            "vertz.lock"
+            "pnpm-lock.yaml"
+            "pnpm-workspace.yaml"
             "turbo.json"
-            "ci.config.ts"
             "codecov.yml"
             "lefthook.yml"
             "scripts/"
+            "tests/"
             "oxlint-plugins/"
           )
 
@@ -127,8 +89,6 @@ jobs:
           HAS_CONFIG=false
           HAS_SOURCE_DIR=false
           HAS_CORE_PKG=false
-          HAS_NATIVE=false
-          HAS_DB=false
 
           while IFS= read -r file; do
             # Check config patterns
@@ -148,18 +108,6 @@ jobs:
                 break
               fi
             done
-
-            # Check if file is in native/ (Rust workspace)
-            if [[ "$file" == native/* ]]; then
-              HAS_NATIVE=true
-              echo "Native changed: $file"
-            fi
-
-            # Check if file is in packages/db/
-            if [[ "$file" == packages/db/* ]]; then
-              HAS_DB=true
-              echo "DB package changed: $file"
-            fi
 
             # Check if file is in packages/ but NOT a docs-only package
             if [[ "$file" == packages/* ]]; then
@@ -181,21 +129,6 @@ jobs:
             echo "src=true" >> "$GITHUB_OUTPUT"
           else
             echo "src=false" >> "$GITHUB_OUTPUT"
-          fi
-
-          if [ "$HAS_NATIVE" = "true" ]; then
-            echo "native=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "native=false" >> "$GITHUB_OUTPUT"
-          fi
-
-          if [ "$HAS_DB" = "true" ]; then
-            echo "db=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "db=false" >> "$GITHUB_OUTPUT"
-          fi
-
-          if [ "$HAS_CONFIG" != "true" ] && [ "$HAS_SOURCE_DIR" != "true" ] && [ "$HAS_CORE_PKG" != "true" ] && [ "$HAS_NATIVE" != "true" ]; then
             echo ""
             echo "No source changes detected — heavy CI jobs will be skipped."
             echo "Changed files (docs/config only):"
@@ -204,8 +137,7 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Lint & format — runs in parallel with build-test.
-  # Uses oxlint/oxfmt directly (not turbo) because only 1 of ~26 packages has
-  # a lint script — the other 25 are turbo no-ops.
+  # Uses oxlint/oxfmt directly (not turbo): no package has a lint script.
   # ---------------------------------------------------------------------------
   lint:
     name: Lint & format
@@ -217,29 +149,30 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # Lint runs oxlint/oxfmt directly — no cargo build needed; pull a
-      # published vtz binary just to drive `vtz install`.
-      - uses: vertz-dev/setup-vtz@v1
+      # Installs the pnpm version pinned in package.json's packageManager.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
         with:
-          version: latest
+          node-version: 22
+          cache: pnpm
 
       - name: Install dependencies
-        run: |
-          vtz install --frozen
-          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+        run: pnpm install --frozen-lockfile
 
       - name: Lint
-        run: oxlint packages/
+        run: pnpm exec oxlint packages/
 
       - name: Format check
-        run: oxfmt --check packages/
+        run: pnpm exec oxfmt --check packages/
 
       - name: Audit handler-reachable DOM references
         run: bash scripts/audit-window-document-refs.sh
 
   # ---------------------------------------------------------------------------
   # Build, typecheck & test — the heavy job.
-  # Runs turbo without lint (handled by the parallel lint job above).
+  # turbo runs each package's own build/typecheck/test scripts (Vitest on
+  # Node); packages without a script are skipped.
   # ---------------------------------------------------------------------------
   build-test:
     name: Build, typecheck & test
@@ -250,155 +183,29 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
 
-      - uses: dtolnay/rust-toolchain@stable
+      # Installs the pnpm version pinned in package.json's packageManager.
+      - uses: pnpm/action-setup@v4
 
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: native
-          shared-key: vtz-ci-release
-
-      # Bun is still required to run package scripts invoked by ci.config.ts
-      # (`bun run build|typecheck|test`). vtz run does not resolve root
-      # node_modules/.bin from workspace packages, so package scripts that use
-      # vtzx-wrapped binaries (e.g. `vtzx vertz-build`) fail when driven by
-      # vtz run inside a workspace. Installs still use vtz install --frozen.
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.9
-
-      # Package test scripts run Vitest on Node.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: pnpm
 
-      - name: Build vtz from source (release profile)
-        run: |
-          cd native
-          cargo build -p vtz --release
-          cd ..
-          mkdir -p packages/runtime-linux-x64
-          cp native/target/release/vtz packages/runtime-linux-x64/vtz
-          chmod +x packages/runtime-linux-x64/vtz
-          bash scripts/link-runtime.sh
-          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
-
+      # Also builds better-sqlite3's native binding (onlyBuiltDependencies).
       - name: Install dependencies
-        run: |
-          vtz install --frozen
-          # Re-run link-runtime.sh so node_modules/.bin/vtz points at our
-          # freshly-built binary, not the install-time stub.
-          bash scripts/link-runtime.sh
+        run: pnpm install --frozen-lockfile
 
-      # vtz install skips better-sqlite3's install script, so fetch its prebuilt
-      # binding for the Node set up above. Temporary: goes away with the pnpm switch.
-      - name: Fetch the better-sqlite3 binary
-        run: bash scripts/ensure-better-sqlite3.sh
-
-      - name: Verify vtz binary is built from source
-        run: |
-          vtz --version
-          file $(readlink -f node_modules/.bin/vtz)
-
-      - name: Build @vertz/build
-        run: |
-          cd packages/build && tsc --outDir dist --declaration
-          cd $GITHUB_WORKSPACE
-          ln -sf ../../packages/build/dist/cli.js node_modules/.bin/vertz-build
-          chmod +x node_modules/.bin/vertz-build
-
-      - name: Build @vertz/ci
-        run: cd packages/ci && vtz run build
-
-      # Repo-level guards (survivor dependencies, CI coverage). They import
-      # ci.config.ts, so they run after @vertz/ci is built.
+      # Repo-level guards: survivor dependencies, CI coverage of every package.
       - name: Repo guard tests
-        run: vtz test scripts/__tests__
+        run: pnpm run test:repo
 
+      - name: Codemod tests
+        run: pnpm run test:codemods
+
+      # contacts-api-example still runs on vtz; it is left out of CI.
       - name: Build & typecheck
-        run: vtz ci build-typecheck --concurrency 2
+        run: pnpm turbo run build typecheck --filter='!contacts-api-example' --concurrency 2
 
       - name: Test
-        run: vtz ci test --concurrency 2
-
-  # ---------------------------------------------------------------------------
-  # Rust checks — runs in parallel with TS jobs.
-  # Validates the native/ Cargo workspace: formatting, clippy, tests.
-  # ---------------------------------------------------------------------------
-  rust-checks:
-    name: Rust Checks
-    runs-on: macos-15
-    timeout-minutes: 20
-    needs: changes
-    if: needs.changes.outputs.native == 'true'
-
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: native
-
-      - name: Check formatting
-        working-directory: native
-        run: cargo fmt --all -- --check
-
-      - name: Clippy
-        working-directory: native
-        run: cargo clippy --all-targets --release -- -D warnings
-
-      - name: Run tests
-        working-directory: native
-        run: cargo test --all
-
-  # ---------------------------------------------------------------------------
-  # Screenshot E2E — real Chromium captures.
-  #
-  # Runs the #[ignore]d tests in native/vtz/tests/screenshot_e2e.rs against
-  # the platform-installed Chrome. Gated on native changes to avoid paying
-  # the Chromium download / warm-up cost on doc-only PRs.
-  #
-  # Phase 1 runs on `ubuntu-latest` only. `macos-latest` coverage is tracked
-  # as a follow-up — browser-actions/setup-chrome@v1 on macOS ARM hangs in
-  # Browser::launch (likely Gatekeeper / xattr quarantine on the installed
-  # Chrome.app). The pool + spawner themselves are platform-agnostic
-  # Rust — the gap is runner environment, not our code.
-  # ---------------------------------------------------------------------------
-  screenshot-e2e:
-    name: Screenshot E2E (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    needs: changes
-    if: needs.changes.outputs.native == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
-
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: native
-
-      - name: Install Google Chrome
-        uses: browser-actions/setup-chrome@v1
-        id: setup-chrome
-        with:
-          chrome-version: stable
-
-      - name: Expose Chrome path
-        run: echo "VERTZ_CHROME_PATH=${{ steps.setup-chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
-
-      - name: Run screenshot E2E
-        working-directory: native
-        run: cargo test -p vtz --test screenshot_e2e -- --ignored --test-threads=1 --nocapture
+        run: pnpm turbo run test --filter='!contacts-api-example' --concurrency 2

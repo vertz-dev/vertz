@@ -1,8 +1,8 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const PROJECT_ROOT = resolve(import.meta.dir, '../..');
+const PROJECT_ROOT = resolve(import.meta.dirname, '../..');
 
 /**
  * Published survivors whose build is plain `tsc`. tsc never deletes outputs of removed
