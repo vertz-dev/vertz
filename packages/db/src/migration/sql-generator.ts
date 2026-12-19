@@ -533,8 +533,13 @@ export function generateMigrationSql(
         if (dialect.name === 'postgres' && enums && isEnumType(col, enums)) {
           createEnum(enumNameOf(col, enums));
         }
+        // SQLite adds a column with a foreign key by rebuilding the table (see above).
+        const fk = tables?.[change.table]?.foreignKeys.find((f) => f.column === change.column);
+        const references = fk
+          ? ` REFERENCES "${camelToSnake(fk.targetTable)}" ("${camelToSnake(fk.targetColumn)}")`
+          : '';
         statements.push(
-          `ALTER TABLE "${camelToSnake(change.table)}" ADD COLUMN ${columnDef(change.column, col, dialect, enums)};`,
+          `ALTER TABLE "${camelToSnake(change.table)}" ADD COLUMN ${columnDef(change.column, col, dialect, enums)}${references};`,
         );
         break;
       }
