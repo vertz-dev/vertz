@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from '@vertz/test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isCI, requireParam } from '../prompt';
 
 describe('isCI', () => {

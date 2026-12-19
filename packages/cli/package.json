@@ -29,9 +29,9 @@
   },
   "scripts": {
     "build": "vtzx vertz-build && chmod +x dist/vertz.js",
-    "test": "vtz test",
-    "test:integration": "bun test 'src/commands/__tests__/start.local.ts'",
-    "test:watch": "vtz test --watch",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:watch": "vitest",
     "typecheck": "tsgo --noEmit -p tsconfig.typecheck.json"
   },
   "dependencies": {

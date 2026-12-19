@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from '@vertz/test';
+import { afterEach, describe, expect, it } from 'vitest';
 import { detectRuntime } from '../runtime-detect';
 
 describe('detectRuntime', () => {

@@ -1,11 +1,11 @@
-import { describe, expect, it, vi, mock } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import type { DevLoopDeps } from '../dev-loop';
 import { createDevLoop } from '../dev-loop';
 import type { FileChange } from '../watcher';
 
 function createMockDeps(overrides?: Partial<DevLoopDeps>): DevLoopDeps {
   return {
-    compile: mock().mockResolvedValue({
+    compile: vi.fn().mockResolvedValue({
       success: true,
       ir: {
         modules: [],
@@ -17,11 +17,11 @@ function createMockDeps(overrides?: Partial<DevLoopDeps>): DevLoopDeps {
       },
       diagnostics: [],
     }),
-    startProcess: mock(),
-    stopProcess: mock().mockResolvedValue(undefined),
-    onFileChange: mock(),
-    onCompileSuccess: mock(),
-    onCompileError: mock(),
+    startProcess: vi.fn(),
+    stopProcess: vi.fn().mockResolvedValue(undefined),
+    onFileChange: vi.fn(),
+    onCompileSuccess: vi.fn(),
+    onCompileError: vi.fn(),
     ...overrides,
   };
 }
@@ -46,7 +46,7 @@ describe('createDevLoop', () => {
 
   it('start compiles but does not start process on failure', async () => {
     const deps = createMockDeps({
-      compile: mock().mockResolvedValue({
+      compile: vi.fn().mockResolvedValue({
         success: false,
         ir: {
           modules: [],
@@ -95,7 +95,7 @@ describe('createDevLoop', () => {
   it('recompiles and restarts process on file change', async () => {
     let changeHandler: ((changes: FileChange[]) => void) | undefined;
     const deps = createMockDeps({
-      onFileChange: mock((handler) => {
+      onFileChange: vi.fn((handler) => {
         changeHandler = handler;
       }),
     });
@@ -115,7 +115,7 @@ describe('createDevLoop', () => {
     let changeHandler: ((changes: FileChange[]) => void) | undefined;
     let callCount = 0;
     const deps = createMockDeps({
-      compile: mock().mockImplementation(() => {
+      compile: vi.fn().mockImplementation(() => {
         callCount++;
         if (callCount === 1) {
           return Promise.resolve({
@@ -146,7 +146,7 @@ describe('createDevLoop', () => {
           ],
         });
       }),
-      onFileChange: mock((handler) => {
+      onFileChange: vi.fn((handler) => {
         changeHandler = handler;
       }),
     });

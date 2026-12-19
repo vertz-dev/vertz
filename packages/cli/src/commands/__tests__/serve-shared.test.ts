@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from '@vertz/test';
+import { describe, expect, it, vi } from 'vitest';
 import { generateKeyPairSync } from 'node:crypto';
 import { createDb } from '@vertz/db';
 import { authModels, createServer } from '@vertz/server';
@@ -52,7 +52,7 @@ describe('Feature: resolveApiHandler picks the handler that serves the whole API
 describe('Feature: withErrorLogging keeps the real cause in the server log', () => {
   describe('Given a handler that throws a non-Error value', () => {
     it('then logs the thrown value and answers a generic 500', async () => {
-      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       try {
         const thrown = { code: 'QUERY_ERROR', message: 'Failed to initialize SQLite database' };
         const safe = withErrorLogging(async () => {
@@ -75,7 +75,7 @@ describe('Feature: withErrorLogging keeps the real cause in the server log', () 
 
   describe('Given a handler that throws an Error with internal details', () => {
     it('then does not leak the message in the response', async () => {
-      const errorSpy = spyOn(console, 'error').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       try {
         const safe = withErrorLogging(() => {
           throw new Error('password=secret');

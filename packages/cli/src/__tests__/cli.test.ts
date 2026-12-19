@@ -1,13 +1,4 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  type MockFunction,
-  mock,
-  spyOn,
-} from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { join } from 'node:path';
 import { createCLI } from '../cli';
 
@@ -25,7 +16,9 @@ describe('createCLI', () => {
   it('reads version from package.json (not hardcoded)', async () => {
     const { readFileSync } = await import('node:fs');
     const { resolve } = await import('node:path');
-    const pkg = JSON.parse(readFileSync(resolve(import.meta.dir, '../../package.json'), 'utf-8'));
+    const pkg = JSON.parse(
+      readFileSync(resolve(import.meta.dirname, '../../package.json'), 'utf-8'),
+    );
     const program = createCLI();
     expect(program.version()).toBe(pkg.version);
   });
@@ -162,20 +155,18 @@ describe('createCLI', () => {
   });
 
   describe('command action error handling', () => {
-    let exitSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let errorSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let createSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let buildSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let devSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let generateSpy: MockFunction<(...args: unknown[]) => unknown>;
+    let exitSpy: Mock<(...args: unknown[]) => unknown>;
+    let errorSpy: Mock<(...args: unknown[]) => unknown>;
+    let createSpy: Mock<(...args: unknown[]) => unknown>;
+    let buildSpy: Mock<(...args: unknown[]) => unknown>;
+    let devSpy: Mock<(...args: unknown[]) => unknown>;
+    let generateSpy: Mock<(...args: unknown[]) => unknown>;
 
     beforeEach(async () => {
-      exitSpy = vi
-        .spyOn(process, 'exit')
-        .mockImplementation(() => undefined as never) as MockFunction<
+      exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never) as Mock<
         (...args: unknown[]) => unknown
       >;
-      errorSpy = spyOn(console, 'error').mockImplementation(() => {}) as MockFunction<
+      errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {}) as Mock<
         (...args: unknown[]) => unknown
       >;
     });
@@ -191,10 +182,10 @@ describe('createCLI', () => {
 
     it('calls process.exit(1) when create action returns err', async () => {
       const createMod = await import('../commands/create');
-      createSpy = spyOn(createMod, 'createAction').mockResolvedValue({
+      createSpy = vi.spyOn(createMod, 'createAction').mockResolvedValue({
         ok: false,
         error: new Error('create failed'),
-      }) as MockFunction<(...args: unknown[]) => unknown>;
+      }) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -210,10 +201,10 @@ describe('createCLI', () => {
 
     it('does not call process.exit when create action returns ok', async () => {
       const createMod = await import('../commands/create');
-      createSpy = spyOn(createMod, 'createAction').mockResolvedValue({
+      createSpy = vi.spyOn(createMod, 'createAction').mockResolvedValue({
         ok: true,
         data: undefined,
-      }) as MockFunction<(...args: unknown[]) => unknown>;
+      }) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -228,10 +219,10 @@ describe('createCLI', () => {
 
     it('calls process.exit(1) when build action returns err', async () => {
       const buildMod = await import('../commands/build');
-      buildSpy = spyOn(buildMod, 'buildAction').mockResolvedValue({
+      buildSpy = vi.spyOn(buildMod, 'buildAction').mockResolvedValue({
         ok: false,
         error: new Error('build failed'),
-      }) as MockFunction<(...args: unknown[]) => unknown>;
+      }) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -247,10 +238,10 @@ describe('createCLI', () => {
 
     it('does not call process.exit when build action returns ok', async () => {
       const buildMod = await import('../commands/build');
-      buildSpy = spyOn(buildMod, 'buildAction').mockResolvedValue({
+      buildSpy = vi.spyOn(buildMod, 'buildAction').mockResolvedValue({
         ok: true,
         data: undefined,
-      }) as MockFunction<(...args: unknown[]) => unknown>;
+      }) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -265,10 +256,10 @@ describe('createCLI', () => {
 
     it('calls process.exit(1) when dev action returns err', async () => {
       const devMod = await import('../commands/dev');
-      devSpy = spyOn(devMod, 'devAction').mockResolvedValue({
+      devSpy = vi.spyOn(devMod, 'devAction').mockResolvedValue({
         ok: false,
         error: new Error('dev failed'),
-      }) as MockFunction<(...args: unknown[]) => unknown>;
+      }) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -284,10 +275,10 @@ describe('createCLI', () => {
 
     it('does not call process.exit when dev action returns ok', async () => {
       const devMod = await import('../commands/dev');
-      devSpy = spyOn(devMod, 'devAction').mockResolvedValue({
+      devSpy = vi.spyOn(devMod, 'devAction').mockResolvedValue({
         ok: true,
         data: undefined,
-      }) as MockFunction<(...args: unknown[]) => unknown>;
+      }) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -302,10 +293,10 @@ describe('createCLI', () => {
 
     it('calls process.exit(1) when generate action returns err', async () => {
       const genMod = await import('../commands/generate');
-      generateSpy = spyOn(genMod, 'generateAction').mockReturnValue({
+      generateSpy = vi.spyOn(genMod, 'generateAction').mockReturnValue({
         ok: false,
         error: new Error('generate failed'),
-      }) as MockFunction<(...args: unknown[]) => unknown>;
+      }) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -321,10 +312,10 @@ describe('createCLI', () => {
 
     it('does not call process.exit when generate action returns ok', async () => {
       const genMod = await import('../commands/generate');
-      generateSpy = spyOn(genMod, 'generateAction').mockReturnValue({
+      generateSpy = vi.spyOn(genMod, 'generateAction').mockReturnValue({
         ok: true,
         data: { files: [] },
-      }) as MockFunction<(...args: unknown[]) => unknown>;
+      }) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -339,10 +330,10 @@ describe('createCLI', () => {
 
     it('calls process.exit(1) when start action returns err', async () => {
       const startMod = await import('../commands/start');
-      const startSpy = spyOn(startMod, 'startAction').mockResolvedValue({
+      const startSpy = vi.spyOn(startMod, 'startAction').mockResolvedValue({
         ok: false,
         error: new Error('start failed'),
-      }) as MockFunction<(...args: unknown[]) => unknown>;
+      }) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -360,10 +351,10 @@ describe('createCLI', () => {
 
     it('does not call process.exit when start action returns ok', async () => {
       const startMod = await import('../commands/start');
-      const startSpy = spyOn(startMod, 'startAction').mockResolvedValue({
+      const startSpy = vi.spyOn(startMod, 'startAction').mockResolvedValue({
         ok: true,
         data: undefined,
-      }) as MockFunction<(...args: unknown[]) => unknown>;
+      }) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -410,20 +401,18 @@ describe('createCLI', () => {
   });
 
   describe('codegen command action', () => {
-    let exitSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let errorSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let logSpy: MockFunction<(...args: unknown[]) => unknown>;
+    let exitSpy: Mock<(...args: unknown[]) => unknown>;
+    let errorSpy: Mock<(...args: unknown[]) => unknown>;
+    let logSpy: Mock<(...args: unknown[]) => unknown>;
 
     beforeEach(() => {
-      exitSpy = vi
-        .spyOn(process, 'exit')
-        .mockImplementation(() => undefined as never) as MockFunction<
+      exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never) as Mock<
         (...args: unknown[]) => unknown
       >;
-      errorSpy = spyOn(console, 'error').mockImplementation(() => {}) as MockFunction<
+      errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {}) as Mock<
         (...args: unknown[]) => unknown
       >;
-      logSpy = spyOn(console, 'log').mockImplementation(() => {}) as MockFunction<
+      logSpy = vi.spyOn(console, 'log').mockImplementation(() => {}) as Mock<
         (...args: unknown[]) => unknown
       >;
     });
@@ -436,8 +425,8 @@ describe('createCLI', () => {
 
     it('calls process.exit(1) when compilation fails', async () => {
       const compilerMod = await import('@vertz/compiler');
-      const compilerSpy = spyOn(compilerMod, 'createCompiler').mockReturnValue({
-        compile: mock().mockResolvedValue({ success: false, errors: ['some error'] }),
+      const compilerSpy = vi.spyOn(compilerMod, 'createCompiler').mockReturnValue({
+        compile: vi.fn().mockResolvedValue({ success: false, errors: ['some error'] }),
       } as never);
 
       const program = createCLI();
@@ -456,8 +445,8 @@ describe('createCLI', () => {
 
     it('calls process.exit(1) when compiler throws', async () => {
       const compilerMod = await import('@vertz/compiler');
-      const compilerSpy = spyOn(compilerMod, 'createCompiler').mockReturnValue({
-        compile: mock().mockRejectedValue(new Error('compiler error')),
+      const compilerSpy = vi.spyOn(compilerMod, 'createCompiler').mockReturnValue({
+        compile: vi.fn().mockRejectedValue(new Error('compiler error')),
       } as never);
 
       const program = createCLI();
@@ -477,25 +466,25 @@ describe('createCLI', () => {
     it('runs codegen pipeline on successful compilation', async () => {
       const mockIR = { modules: [], routes: [] };
       const compilerMod = await import('@vertz/compiler');
-      const compilerSpy = spyOn(compilerMod, 'createCompiler').mockReturnValue({
-        compile: mock().mockResolvedValue({ success: true, ir: mockIR }),
+      const compilerSpy = vi.spyOn(compilerMod, 'createCompiler').mockReturnValue({
+        compile: vi.fn().mockResolvedValue({ success: true, ir: mockIR }),
       } as never);
 
       const mockCodegenIR = { modules: [] };
       const codegenMod = await import('@vertz/codegen');
-      const adaptIRSpy = spyOn(codegenMod, 'adaptIR').mockReturnValue(mockCodegenIR as never);
+      const adaptIRSpy = vi.spyOn(codegenMod, 'adaptIR').mockReturnValue(mockCodegenIR as never);
 
       const mockPipeline = {
-        validate: mock().mockReturnValue([]),
-        generate: mock().mockReturnValue({ files: [], fileCount: 0, generators: ['test'] }),
-        resolveOutputDir: mock().mockReturnValue('/out'),
+        validate: vi.fn().mockReturnValue([]),
+        generate: vi.fn().mockReturnValue({ files: [], fileCount: 0, generators: ['test'] }),
+        resolveOutputDir: vi.fn().mockReturnValue('/out'),
       };
       const pipelineSpy = vi
         .spyOn(codegenMod, 'createCodegenPipeline')
         .mockReturnValue(mockPipeline as never);
 
       const codegenActionMod = await import('../commands/codegen');
-      const codegenSpy = spyOn(codegenActionMod, 'codegenAction').mockResolvedValue({
+      const codegenSpy = vi.spyOn(codegenActionMod, 'codegenAction').mockResolvedValue({
         ok: true,
         data: { output: 'Generated 0 files (test)', fileCount: 0 },
       } as never);
@@ -519,18 +508,18 @@ describe('createCLI', () => {
 
     it('calls process.exit(1) when codegenAction returns err', async () => {
       const compilerMod = await import('@vertz/compiler');
-      const compilerSpy = spyOn(compilerMod, 'createCompiler').mockReturnValue({
-        compile: mock().mockResolvedValue({ success: true, ir: {} }),
+      const compilerSpy = vi.spyOn(compilerMod, 'createCompiler').mockReturnValue({
+        compile: vi.fn().mockResolvedValue({ success: true, ir: {} }),
       } as never);
 
       const codegenMod = await import('@vertz/codegen');
-      const adaptIRSpy = spyOn(codegenMod, 'adaptIR').mockReturnValue({} as never);
+      const adaptIRSpy = vi.spyOn(codegenMod, 'adaptIR').mockReturnValue({} as never);
       const pipelineSpy = vi
         .spyOn(codegenMod, 'createCodegenPipeline')
         .mockReturnValue({} as never);
 
       const codegenActionMod = await import('../commands/codegen');
-      const codegenSpy = spyOn(codegenActionMod, 'codegenAction').mockResolvedValue({
+      const codegenSpy = vi.spyOn(codegenActionMod, 'codegenAction').mockResolvedValue({
         ok: false,
         error: new Error('codegen failed'),
       } as never);
@@ -554,47 +543,45 @@ describe('createCLI', () => {
   });
 
   describe('db command actions', () => {
-    let exitSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let errorSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let logSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let loadDbSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let migrateSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let pushSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let deploySpy: MockFunction<(...args: unknown[]) => unknown>;
-    let statusSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let resetSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let baselineSpy: MockFunction<(...args: unknown[]) => unknown>;
+    let exitSpy: Mock<(...args: unknown[]) => unknown>;
+    let errorSpy: Mock<(...args: unknown[]) => unknown>;
+    let logSpy: Mock<(...args: unknown[]) => unknown>;
+    let loadDbSpy: Mock<(...args: unknown[]) => unknown>;
+    let migrateSpy: Mock<(...args: unknown[]) => unknown>;
+    let pushSpy: Mock<(...args: unknown[]) => unknown>;
+    let deploySpy: Mock<(...args: unknown[]) => unknown>;
+    let statusSpy: Mock<(...args: unknown[]) => unknown>;
+    let resetSpy: Mock<(...args: unknown[]) => unknown>;
+    let baselineSpy: Mock<(...args: unknown[]) => unknown>;
 
     const mockCtx = {
-      queryFn: mock(),
+      queryFn: vi.fn(),
       currentSnapshot: { version: 1, tables: {}, enums: {} },
       previousSnapshot: { version: 1, tables: {}, enums: {} },
       migrationFiles: [],
       migrationsDir: '/tmp/migrations',
       existingFiles: [],
       dialect: { name: 'sqlite' },
-      writeFile: mock(),
-      readFile: mock(),
-      close: mock().mockResolvedValue(undefined),
+      writeFile: vi.fn(),
+      readFile: vi.fn(),
+      close: vi.fn().mockResolvedValue(undefined),
     };
 
     beforeEach(async () => {
-      exitSpy = vi
-        .spyOn(process, 'exit')
-        .mockImplementation(() => undefined as never) as MockFunction<
+      exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never) as Mock<
         (...args: unknown[]) => unknown
       >;
-      errorSpy = spyOn(console, 'error').mockImplementation(() => {}) as MockFunction<
+      errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {}) as Mock<
         (...args: unknown[]) => unknown
       >;
-      logSpy = spyOn(console, 'log').mockImplementation(() => {}) as MockFunction<
+      logSpy = vi.spyOn(console, 'log').mockImplementation(() => {}) as Mock<
         (...args: unknown[]) => unknown
       >;
 
       const loadDbMod = await import('../commands/load-db-context');
-      loadDbSpy = vi
-        .spyOn(loadDbMod, 'loadDbContext')
-        .mockResolvedValue(mockCtx as never) as MockFunction<(...args: unknown[]) => unknown>;
+      loadDbSpy = vi.spyOn(loadDbMod, 'loadDbContext').mockResolvedValue(mockCtx as never) as Mock<
+        (...args: unknown[]) => unknown
+      >;
     });
 
     afterEach(() => {
@@ -631,10 +618,10 @@ describe('createCLI', () => {
 
     it('db migrate — success path with applied migration', async () => {
       const dbMod = await import('../commands/db');
-      migrateSpy = spyOn(dbMod, 'dbMigrateAction').mockResolvedValue({
+      migrateSpy = vi.spyOn(dbMod, 'dbMigrateAction').mockResolvedValue({
         ok: true,
         data: { migrationFile: '001_init.sql', sql: 'CREATE TABLE ...', dryRun: false },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -652,10 +639,10 @@ describe('createCLI', () => {
 
     it('db migrate — dry-run path', async () => {
       const dbMod = await import('../commands/db');
-      migrateSpy = spyOn(dbMod, 'dbMigrateAction').mockResolvedValue({
+      migrateSpy = vi.spyOn(dbMod, 'dbMigrateAction').mockResolvedValue({
         ok: true,
         data: { migrationFile: '001_init.sql', sql: 'CREATE TABLE foo;', dryRun: true },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -671,10 +658,10 @@ describe('createCLI', () => {
 
     it('db migrate — error from action calls process.exit(1)', async () => {
       const dbMod = await import('../commands/db');
-      migrateSpy = spyOn(dbMod, 'dbMigrateAction').mockResolvedValue({
+      migrateSpy = vi.spyOn(dbMod, 'dbMigrateAction').mockResolvedValue({
         ok: false,
         error: new Error('migrate failed'),
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -691,10 +678,10 @@ describe('createCLI', () => {
 
     it('db push — success with changes', async () => {
       const dbMod = await import('../commands/db');
-      pushSpy = spyOn(dbMod, 'dbPushAction').mockResolvedValue({
+      pushSpy = vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue({
         ok: true,
         data: { tablesAffected: ['users', 'tasks'] },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -710,10 +697,10 @@ describe('createCLI', () => {
 
     it('db push — success with no changes', async () => {
       const dbMod = await import('../commands/db');
-      pushSpy = spyOn(dbMod, 'dbPushAction').mockResolvedValue({
+      pushSpy = vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue({
         ok: true,
         data: { tablesAffected: [] },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -728,10 +715,10 @@ describe('createCLI', () => {
 
     it('db deploy — success with applied migrations', async () => {
       const dbMod = await import('../commands/db');
-      deploySpy = spyOn(dbMod, 'dbDeployAction').mockResolvedValue({
+      deploySpy = vi.spyOn(dbMod, 'dbDeployAction').mockResolvedValue({
         ok: true,
         data: { applied: ['001_init', '002_users'], dryRun: false },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -747,10 +734,10 @@ describe('createCLI', () => {
 
     it('db deploy — no pending migrations', async () => {
       const dbMod = await import('../commands/db');
-      deploySpy = spyOn(dbMod, 'dbDeployAction').mockResolvedValue({
+      deploySpy = vi.spyOn(dbMod, 'dbDeployAction').mockResolvedValue({
         ok: true,
         data: { applied: [], dryRun: false },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -765,7 +752,7 @@ describe('createCLI', () => {
 
     it('db status — shows applied, pending, code changes, and drift', async () => {
       const dbMod = await import('../commands/db');
-      statusSpy = spyOn(dbMod, 'dbStatusAction').mockResolvedValue({
+      statusSpy = vi.spyOn(dbMod, 'dbStatusAction').mockResolvedValue({
         ok: true,
         data: {
           applied: ['001_init'],
@@ -773,7 +760,7 @@ describe('createCLI', () => {
           codeChanges: [{ description: 'added column email' }],
           drift: [{ description: 'extra index on users' }],
         },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -795,7 +782,7 @@ describe('createCLI', () => {
 
     it('db status — schema in sync', async () => {
       const dbMod = await import('../commands/db');
-      statusSpy = spyOn(dbMod, 'dbStatusAction').mockResolvedValue({
+      statusSpy = vi.spyOn(dbMod, 'dbStatusAction').mockResolvedValue({
         ok: true,
         data: {
           applied: ['001_init'],
@@ -803,7 +790,7 @@ describe('createCLI', () => {
           codeChanges: [],
           drift: [],
         },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -820,10 +807,10 @@ describe('createCLI', () => {
 
     it('db reset — with --force flag', async () => {
       const dbMod = await import('../commands/db');
-      resetSpy = spyOn(dbMod, 'dbResetAction').mockResolvedValue({
+      resetSpy = vi.spyOn(dbMod, 'dbResetAction').mockResolvedValue({
         ok: true,
         data: { tablesDropped: ['users', 'tasks'], migrationsApplied: ['001_init'] },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -841,10 +828,10 @@ describe('createCLI', () => {
 
     it('db baseline — success with recorded migrations', async () => {
       const dbMod = await import('../commands/db');
-      baselineSpy = spyOn(dbMod, 'dbBaselineAction').mockResolvedValue({
+      baselineSpy = vi.spyOn(dbMod, 'dbBaselineAction').mockResolvedValue({
         ok: true,
         data: { recorded: ['001_init', '002_users'] },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -860,10 +847,10 @@ describe('createCLI', () => {
 
     it('db baseline — all migrations already recorded', async () => {
       const dbMod = await import('../commands/db');
-      baselineSpy = spyOn(dbMod, 'dbBaselineAction').mockResolvedValue({
+      baselineSpy = vi.spyOn(dbMod, 'dbBaselineAction').mockResolvedValue({
         ok: true,
         data: { recorded: [] },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -878,10 +865,10 @@ describe('createCLI', () => {
 
     it('db deploy — dry-run path', async () => {
       const dbMod = await import('../commands/db');
-      deploySpy = spyOn(dbMod, 'dbDeployAction').mockResolvedValue({
+      deploySpy = vi.spyOn(dbMod, 'dbDeployAction').mockResolvedValue({
         ok: true,
         data: { applied: ['001_init'], dryRun: true },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -896,10 +883,10 @@ describe('createCLI', () => {
 
     it('db migrate — dry-run with no SQL', async () => {
       const dbMod = await import('../commands/db');
-      migrateSpy = spyOn(dbMod, 'dbMigrateAction').mockResolvedValue({
+      migrateSpy = vi.spyOn(dbMod, 'dbMigrateAction').mockResolvedValue({
         ok: true,
         data: { migrationFile: '001_noop.sql', sql: '', dryRun: true },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -914,7 +901,7 @@ describe('createCLI', () => {
 
     it('db status — shows only code changes without drift', async () => {
       const dbMod = await import('../commands/db');
-      statusSpy = spyOn(dbMod, 'dbStatusAction').mockResolvedValue({
+      statusSpy = vi.spyOn(dbMod, 'dbStatusAction').mockResolvedValue({
         ok: true,
         data: {
           applied: ['001_init'],
@@ -922,7 +909,7 @@ describe('createCLI', () => {
           codeChanges: [{ description: 'new column added' }],
           drift: [],
         },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -940,7 +927,7 @@ describe('createCLI', () => {
 
     it('db status — shows only drift without code changes', async () => {
       const dbMod = await import('../commands/db');
-      statusSpy = spyOn(dbMod, 'dbStatusAction').mockResolvedValue({
+      statusSpy = vi.spyOn(dbMod, 'dbStatusAction').mockResolvedValue({
         ok: true,
         data: {
           applied: ['001_init'],
@@ -948,7 +935,7 @@ describe('createCLI', () => {
           codeChanges: [],
           drift: [{ description: 'unexpected index' }],
         },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -967,10 +954,10 @@ describe('createCLI', () => {
       mockCtx.close.mockRejectedValue(new Error('close failed'));
 
       const dbMod = await import('../commands/db');
-      pushSpy = spyOn(dbMod, 'dbPushAction').mockResolvedValue({
+      pushSpy = vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue({
         ok: true,
         data: { tablesAffected: [] },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -986,38 +973,34 @@ describe('createCLI', () => {
   });
 
   describe('db pull command actions', () => {
-    let exitSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let errorSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let logSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let loadIntrospectSpy: MockFunction<(...args: unknown[]) => unknown>;
-    let pullSpy: MockFunction<(...args: unknown[]) => unknown>;
+    let exitSpy: Mock<(...args: unknown[]) => unknown>;
+    let errorSpy: Mock<(...args: unknown[]) => unknown>;
+    let logSpy: Mock<(...args: unknown[]) => unknown>;
+    let loadIntrospectSpy: Mock<(...args: unknown[]) => unknown>;
+    let pullSpy: Mock<(...args: unknown[]) => unknown>;
 
     const mockIntrospectCtx = {
-      queryFn: mock(),
+      queryFn: vi.fn(),
       dialect: { name: 'sqlite' },
       dialectName: 'sqlite' as const,
-      close: mock().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
     };
 
     beforeEach(async () => {
-      exitSpy = vi
-        .spyOn(process, 'exit')
-        .mockImplementation(() => undefined as never) as MockFunction<
+      exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never) as Mock<
         (...args: unknown[]) => unknown
       >;
-      errorSpy = spyOn(console, 'error').mockImplementation(() => {}) as MockFunction<
+      errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {}) as Mock<
         (...args: unknown[]) => unknown
       >;
-      logSpy = spyOn(console, 'log').mockImplementation(() => {}) as MockFunction<
+      logSpy = vi.spyOn(console, 'log').mockImplementation(() => {}) as Mock<
         (...args: unknown[]) => unknown
       >;
 
       const loadDbMod = await import('../commands/load-db-context');
       loadIntrospectSpy = vi
         .spyOn(loadDbMod, 'loadIntrospectContext')
-        .mockResolvedValue(mockIntrospectCtx as never) as MockFunction<
-        (...args: unknown[]) => unknown
-      >;
+        .mockResolvedValue(mockIntrospectCtx as never) as Mock<(...args: unknown[]) => unknown>;
     });
 
     afterEach(() => {
@@ -1046,10 +1029,10 @@ describe('createCLI', () => {
 
     it('db pull — dry-run prints file contents', async () => {
       const dbMod = await import('../commands/db');
-      pullSpy = spyOn(dbMod, 'dbPullAction').mockResolvedValue({
+      pullSpy = vi.spyOn(dbMod, 'dbPullAction').mockResolvedValue({
         ok: true,
         data: { files: [{ path: 'schema.ts', content: 'export const users = {}' }] },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -1066,10 +1049,10 @@ describe('createCLI', () => {
 
     it('db pull — prints to stdout when no output specified', async () => {
       const dbMod = await import('../commands/db');
-      pullSpy = spyOn(dbMod, 'dbPullAction').mockResolvedValue({
+      pullSpy = vi.spyOn(dbMod, 'dbPullAction').mockResolvedValue({
         ok: true,
         data: { files: [{ path: 'schema.ts', content: 'export const users = {}' }] },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -1085,10 +1068,10 @@ describe('createCLI', () => {
 
     it('db pull — error from action calls process.exit(1)', async () => {
       const dbMod = await import('../commands/db');
-      pullSpy = spyOn(dbMod, 'dbPullAction').mockResolvedValue({
+      pullSpy = vi.spyOn(dbMod, 'dbPullAction').mockResolvedValue({
         ok: false,
         error: new Error('pull failed'),
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -1104,14 +1087,14 @@ describe('createCLI', () => {
     });
 
     it('db pull — writes files when output path is specified', async () => {
-      const tmpDir = join(import.meta.dir, `.tmp-cli-pull-test-${Date.now()}`);
+      const tmpDir = join(import.meta.dirname, `.tmp-cli-pull-test-${Date.now()}`);
       const outputFile = join(tmpDir, 'generated-schema.ts');
 
       const dbMod = await import('../commands/db');
-      pullSpy = spyOn(dbMod, 'dbPullAction').mockResolvedValue({
+      pullSpy = vi.spyOn(dbMod, 'dbPullAction').mockResolvedValue({
         ok: true,
         data: { files: [{ path: 'schema.ts', content: 'export const users = {}' }] },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -1130,10 +1113,10 @@ describe('createCLI', () => {
     });
 
     it('db pull — writes per-table files when output is directory', async () => {
-      const tmpDir = join(import.meta.dir, `.tmp-cli-pull-dir-${Date.now()}`);
+      const tmpDir = join(import.meta.dirname, `.tmp-cli-pull-dir-${Date.now()}`);
 
       const dbMod = await import('../commands/db');
-      pullSpy = spyOn(dbMod, 'dbPullAction').mockResolvedValue({
+      pullSpy = vi.spyOn(dbMod, 'dbPullAction').mockResolvedValue({
         ok: true,
         data: {
           files: [
@@ -1141,7 +1124,7 @@ describe('createCLI', () => {
             { path: 'posts.ts', content: 'export const posts = {}' },
           ],
         },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -1160,16 +1143,16 @@ describe('createCLI', () => {
 
     it('db pull — exits when output file exists without --force', async () => {
       const { mkdirSync, writeFileSync, rmSync } = await import('node:fs');
-      const tmpDir = join(import.meta.dir, `.tmp-cli-pull-exists-${Date.now()}`);
+      const tmpDir = join(import.meta.dirname, `.tmp-cli-pull-exists-${Date.now()}`);
       mkdirSync(tmpDir, { recursive: true });
       const outputFile = join(tmpDir, 'schema.ts');
       writeFileSync(outputFile, 'existing content');
 
       const dbMod = await import('../commands/db');
-      pullSpy = spyOn(dbMod, 'dbPullAction').mockResolvedValue({
+      pullSpy = vi.spyOn(dbMod, 'dbPullAction').mockResolvedValue({
         ok: true,
         data: { files: [{ path: 'schema.ts', content: 'new content' }] },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();
@@ -1189,10 +1172,10 @@ describe('createCLI', () => {
       mockIntrospectCtx.close.mockRejectedValue(new Error('close failed'));
 
       const dbMod = await import('../commands/db');
-      pullSpy = spyOn(dbMod, 'dbPullAction').mockResolvedValue({
+      pullSpy = vi.spyOn(dbMod, 'dbPullAction').mockResolvedValue({
         ok: true,
         data: { files: [{ path: 'schema.ts', content: 'export const users = {}' }] },
-      } as never) as MockFunction<(...args: unknown[]) => unknown>;
+      } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
       program.exitOverride();

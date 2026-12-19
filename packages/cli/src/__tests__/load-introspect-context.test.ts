@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi, mock } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,8 +7,8 @@ import { join } from 'node:path';
 // Mock external dependencies before importing the module under test.
 // ---------------------------------------------------------------------------
 
-const mockQueryFn = mock();
-const mockClose = mock().mockResolvedValue(undefined);
+const mockQueryFn = vi.fn();
+const mockClose = vi.fn().mockResolvedValue(undefined);
 
 // Mock the postgres driver so createConnection doesn't need a real DB
 vi.mock('postgres', () => ({

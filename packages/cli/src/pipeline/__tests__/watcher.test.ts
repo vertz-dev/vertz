@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi, mock } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPipelineWatcher, createWatcher } from '../watcher';
 
 describe('createWatcher (pipeline)', () => {
@@ -11,7 +11,7 @@ describe('createWatcher (pipeline)', () => {
   });
 
   it('emits batched changes to registered handler after debounce', () => {
-    const handler = mock();
+    const handler = vi.fn();
     const watcher = createWatcher({ dir: '/tmp' });
     watcher.on('change', handler);
 
@@ -26,7 +26,7 @@ describe('createWatcher (pipeline)', () => {
   });
 
   it('adds category to each change in the batch', () => {
-    const handler = mock();
+    const handler = vi.fn();
     const watcher = createWatcher({ dir: '/tmp' });
     watcher.on('change', handler);
 
@@ -39,7 +39,7 @@ describe('createWatcher (pipeline)', () => {
   });
 
   it('batches rapid changes within debounce window', () => {
-    const handler = mock();
+    const handler = vi.fn();
     const watcher = createWatcher({ dir: '/tmp' });
     watcher.on('change', handler);
 
@@ -60,7 +60,7 @@ describe('createWatcher (pipeline)', () => {
   });
 
   it('ignores node_modules paths', () => {
-    const handler = mock();
+    const handler = vi.fn();
     const watcher = createWatcher({ dir: '/tmp' });
     watcher.on('change', handler);
 
@@ -72,7 +72,7 @@ describe('createWatcher (pipeline)', () => {
   });
 
   it('ignores .git paths', () => {
-    const handler = mock();
+    const handler = vi.fn();
     const watcher = createWatcher({ dir: '/tmp' });
     watcher.on('change', handler);
 
@@ -84,7 +84,7 @@ describe('createWatcher (pipeline)', () => {
   });
 
   it('ignores .vertz/generated paths', () => {
-    const handler = mock();
+    const handler = vi.fn();
     const watcher = createWatcher({ dir: '/tmp' });
     watcher.on('change', handler);
 
@@ -96,7 +96,7 @@ describe('createWatcher (pipeline)', () => {
   });
 
   it('ignores dist paths', () => {
-    const handler = mock();
+    const handler = vi.fn();
     const watcher = createWatcher({ dir: '/tmp' });
     watcher.on('change', handler);
 
@@ -108,7 +108,7 @@ describe('createWatcher (pipeline)', () => {
   });
 
   it('accepts custom ignore patterns', () => {
-    const handler = mock();
+    const handler = vi.fn();
     const watcher = createWatcher({ dir: '/tmp', ignorePatterns: ['/custom-ignore/'] });
     watcher.on('change', handler);
 
@@ -126,8 +126,8 @@ describe('createWatcher (pipeline)', () => {
   });
 
   it('calls onChange callback in addition to registered handlers', () => {
-    const handler = mock();
-    const onChange = mock();
+    const handler = vi.fn();
+    const onChange = vi.fn();
     const watcher = createWatcher({ dir: '/tmp', onChange });
     watcher.on('change', handler);
 
@@ -140,7 +140,7 @@ describe('createWatcher (pipeline)', () => {
   });
 
   it('close cancels pending changes', () => {
-    const handler = mock();
+    const handler = vi.fn();
     const watcher = createWatcher({ dir: '/tmp' });
     watcher.on('change', handler);
 
@@ -153,7 +153,7 @@ describe('createWatcher (pipeline)', () => {
   });
 
   it('accepts custom debounce delay', () => {
-    const handler = mock();
+    const handler = vi.fn();
     const watcher = createWatcher({ dir: '/tmp', debounceMs: 500 });
     watcher.on('change', handler);
 
@@ -169,7 +169,7 @@ describe('createWatcher (pipeline)', () => {
   });
 
   it('does not fire handler when no changes are pending', () => {
-    const handler = mock();
+    const handler = vi.fn();
     const watcher = createWatcher({ dir: '/tmp' });
     watcher.on('change', handler);
 
@@ -191,9 +191,9 @@ describe('PipelineWatcherImpl', () => {
   });
 
   it('dispatches schema changes to db-sync and codegen handlers', () => {
-    const dbSyncHandler = mock();
-    const codegenHandler = mock();
-    const analyzeHandler = mock();
+    const dbSyncHandler = vi.fn();
+    const codegenHandler = vi.fn();
+    const analyzeHandler = vi.fn();
     const pw = createPipelineWatcher({ dir: '/tmp' });
     pw.on('db-sync', dbSyncHandler);
     pw.on('codegen', codegenHandler);
@@ -220,8 +220,8 @@ describe('PipelineWatcherImpl', () => {
   });
 
   it('does not dispatch .tsx changes to any stage', () => {
-    const analyzeHandler = mock();
-    const codegenHandler = mock();
+    const analyzeHandler = vi.fn();
+    const codegenHandler = vi.fn();
     const pw = createPipelineWatcher({ dir: '/tmp' });
     pw.on('analyze', analyzeHandler);
     pw.on('codegen', codegenHandler);
@@ -237,8 +237,8 @@ describe('PipelineWatcherImpl', () => {
   });
 
   it('dispatches module changes to analyze and codegen handlers', () => {
-    const analyzeHandler = mock();
-    const codegenHandler = mock();
+    const analyzeHandler = vi.fn();
+    const codegenHandler = vi.fn();
     const pw = createPipelineWatcher({ dir: '/tmp' });
     pw.on('analyze', analyzeHandler);
     pw.on('codegen', codegenHandler);
@@ -254,7 +254,7 @@ describe('PipelineWatcherImpl', () => {
   });
 
   it('does not register handlers after close', () => {
-    const handler = mock();
+    const handler = vi.fn();
     const pw = createPipelineWatcher({ dir: '/tmp' });
     pw.close();
 
@@ -269,8 +269,8 @@ describe('PipelineWatcherImpl', () => {
   });
 
   it('dispatches to multiple handlers on the same event', () => {
-    const handler1 = mock();
-    const handler2 = mock();
+    const handler1 = vi.fn();
+    const handler2 = vi.fn();
     const pw = createPipelineWatcher({ dir: '/tmp' });
     pw.on('codegen', handler1);
     pw.on('codegen', handler2);

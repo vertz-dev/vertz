@@ -1,14 +1,4 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  type MockFunction,
-  mock,
-  spyOn,
-  vi,
-} from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { Command } from 'commander';
 import type { FileChange } from '../../pipeline';
 import {
@@ -20,21 +10,21 @@ import { devAction, registerDevCommand } from '../dev';
 
 // --- Module-level mocks (hoisted by the compiler before module loading) ---
 
-const mockFindProjectRoot = mock();
+const mockFindProjectRoot = vi.hoisted(() => vi.fn());
 
 vi.mock('../../utils/paths', () => ({
   findProjectRoot: mockFindProjectRoot,
 }));
 
-const mockPipelineOrchestrator = mock();
+const mockPipelineOrchestrator = vi.hoisted(() => vi.fn());
 
 vi.mock('../../pipeline', () => ({
   PipelineOrchestrator: mockPipelineOrchestrator,
 }));
 
-const mockFindRuntimeBinary = mock();
-const mockLaunchRuntime = mock();
-const mockCheckVersionCompatibility = mock();
+const mockFindRuntimeBinary = vi.hoisted(() => vi.fn());
+const mockLaunchRuntime = vi.hoisted(() => vi.fn());
+const mockCheckVersionCompatibility = vi.hoisted(() => vi.fn());
 
 vi.mock('../../runtime/launcher', () => ({
   findRuntimeBinary: mockFindRuntimeBinary,
@@ -138,7 +128,7 @@ describe('Pipeline Orchestrator', () => {
     it('should propagate compiler errors without crashing the watcher', async () => {
       // This tests that when the compiler throws, the error propagates correctly
       const mockCompiler = {
-        analyze: mock().mockRejectedValue(new Error('Syntax error')),
+        analyze: vi.fn().mockRejectedValue(new Error('Syntax error')),
       };
 
       // The error should propagate - the orchestrator catches it
@@ -148,7 +138,7 @@ describe('Pipeline Orchestrator', () => {
     it('should propagate codegen errors correctly', async () => {
       // When codegen fails, the error should propagate
       const mockCodegen = {
-        generate: mock().mockRejectedValue(new Error('Codegen failed')),
+        generate: vi.fn().mockRejectedValue(new Error('Codegen failed')),
       };
 
       // The error should propagate
@@ -333,66 +323,71 @@ describe('devAction error paths', () => {
 });
 
 describe('devAction native runtime flow', () => {
-  let consoleLogSpy: MockFunction<(...args: unknown[]) => unknown>;
-  let consoleWarnSpy: MockFunction<(...args: unknown[]) => unknown>;
-  let consoleErrorSpy: MockFunction<(...args: unknown[]) => unknown>;
-  let processOnSpy: MockFunction<(...args: unknown[]) => unknown>;
+  let consoleLogSpy: Mock<(...args: unknown[]) => unknown>;
+  let consoleWarnSpy: Mock<(...args: unknown[]) => unknown>;
+  let consoleErrorSpy: Mock<(...args: unknown[]) => unknown>;
+  let processOnSpy: Mock<(...args: unknown[]) => unknown>;
   let registeredListeners: Array<{ event: string; handler: (...args: unknown[]) => unknown }>;
 
   let mockOrchestrator: {
-    runFull: MockFunction<(...args: unknown[]) => unknown>;
-    dispose: MockFunction<(...args: unknown[]) => unknown>;
+    runFull: Mock<(...args: unknown[]) => unknown>;
+    dispose: Mock<(...args: unknown[]) => unknown>;
   };
 
   let mockChild: {
-    on: MockFunction<(...args: unknown[]) => unknown>;
-    kill: MockFunction<(...args: unknown[]) => unknown>;
+    on: Mock<(...args: unknown[]) => unknown>;
+    kill: Mock<(...args: unknown[]) => unknown>;
     pid: number;
   };
+  let childHandlers: Map<string, (...args: unknown[]) => void>;
 
   beforeEach(() => {
     registeredListeners = [];
 
     mockOrchestrator = {
-      runFull: mock().mockResolvedValue({ success: true, stages: [] }),
-      dispose: mock().mockResolvedValue(undefined),
+      runFull: vi.fn().mockResolvedValue({ success: true, stages: [] }),
+      dispose: vi.fn().mockResolvedValue(undefined),
     };
 
+    // Keep the child's handlers instead of firing them on a timer: dev.ts's 'exit'
+    // handler calls process.exit(), which must not run after the test has ended.
+    childHandlers = new Map();
     mockChild = {
-      on: mock().mockImplementation((event: string, cb: () => void) => {
-        if (event === 'exit') {
-          setTimeout(cb, 10);
-        }
+      on: vi.fn().mockImplementation((event: string, cb: (...args: unknown[]) => void) => {
+        childHandlers.set(event, cb);
         return mockChild;
       }),
-      kill: mock(),
+      kill: vi.fn(),
       pid: 12345,
     };
 
     // Configure module-level mocks for the happy path
     mockFindProjectRoot.mockReturnValue('/fake/root');
-    mockPipelineOrchestrator.mockImplementation(() => mockOrchestrator as unknown);
+    // `function`, not an arrow: dev.ts calls PipelineOrchestrator with `new`.
+    mockPipelineOrchestrator.mockImplementation(function () {
+      return mockOrchestrator as unknown;
+    });
     mockFindRuntimeBinary.mockReturnValue('/fake/binary');
     mockLaunchRuntime.mockReturnValue(mockChild as never);
     mockCheckVersionCompatibility.mockReturnValue(null);
 
-    consoleLogSpy = spyOn(console, 'log').mockImplementation(() => {}) as MockFunction<
+    consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {}) as Mock<
       (...args: unknown[]) => unknown
     >;
-    consoleWarnSpy = spyOn(console, 'warn').mockImplementation(() => {}) as MockFunction<
+    consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {}) as Mock<
       (...args: unknown[]) => unknown
     >;
-    consoleErrorSpy = spyOn(console, 'error').mockImplementation(() => {}) as MockFunction<
+    consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {}) as Mock<
       (...args: unknown[]) => unknown
     >;
 
-    processOnSpy = spyOn(process, 'on').mockImplementation(((
+    processOnSpy = vi.spyOn(process, 'on').mockImplementation(((
       event: string,
       handler: (...args: unknown[]) => unknown,
     ) => {
       registeredListeners.push({ event, handler });
       return process;
-    }) as typeof process.on) as MockFunction<(...args: unknown[]) => unknown>;
+    }) as typeof process.on) as Mock<(...args: unknown[]) => unknown>;
   });
 
   afterEach(() => {
@@ -452,6 +447,35 @@ describe('devAction native runtime flow', () => {
     expect(registeredEvents).toContain('SIGINT');
     expect(registeredEvents).toContain('SIGTERM');
     expect(registeredEvents).toContain('SIGHUP');
+  });
+
+  it('exits with the runtime exit code and removes its signal handlers', async () => {
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
+    const removeSpy = vi.spyOn(process, 'removeListener');
+    try {
+      await devAction();
+      childHandlers.get('exit')?.(3);
+
+      expect(exitSpy).toHaveBeenCalledWith(3);
+      const removed = removeSpy.mock.calls.map(([event]) => event);
+      expect(removed).toEqual(['SIGINT', 'SIGTERM', 'SIGHUP']);
+    } finally {
+      exitSpy.mockRestore();
+      removeSpy.mockRestore();
+    }
+  });
+
+  it('exits with 1 when the runtime fails to start', async () => {
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
+    try {
+      await devAction();
+      childHandlers.get('error')?.(new Error('spawn ENOENT'));
+
+      expect(exitSpy).toHaveBeenCalledWith(1);
+      expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to start native runtime: spawn ENOENT');
+    } finally {
+      exitSpy.mockRestore();
+    }
   });
 
   it('returns err when runtime binary is not found', async () => {
@@ -539,12 +563,14 @@ describe('registerDevCommand action handler', () => {
   it('calls process.exit(1) when devAction returns err', async () => {
     mockFindProjectRoot.mockReturnValue(null);
 
-    const consoleErrorSpy = spyOn(console, 'error').mockImplementation(() => {}) as MockFunction<
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {}) as Mock<
       (...args: unknown[]) => unknown
     >;
-    const processExitSpy = spyOn(process, 'exit').mockImplementation(
-      (() => {}) as unknown as typeof process.exit,
-    ) as MockFunction<(...args: unknown[]) => unknown>;
+    const processExitSpy = vi
+      .spyOn(process, 'exit')
+      .mockImplementation((() => {}) as unknown as typeof process.exit) as Mock<
+      (...args: unknown[]) => unknown
+    >;
 
     const program = new Command();
     program.exitOverride();

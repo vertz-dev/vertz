@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, type MockFunction } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createAction } from '../create';
@@ -22,12 +22,12 @@ describe('createAction', () => {
     const originalCwd = process.cwd();
     process.chdir(testDir);
 
-    const logSpy = spyOn(console, 'log').mockImplementation(() => {}) as MockFunction<
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {}) as Mock<
       (...args: unknown[]) => unknown
     >;
 
     const pkg = JSON.parse(
-      await fs.readFile(path.resolve(import.meta.dir, '../../../package.json'), 'utf-8'),
+      await fs.readFile(path.resolve(import.meta.dirname, '../../../package.json'), 'utf-8'),
     );
 
     await createAction({ projectName: 'version-test-app', version: pkg.version });
@@ -46,7 +46,7 @@ describe('createAction', () => {
     const originalCwd = process.cwd();
     process.chdir(testDir);
 
-    const logSpy = spyOn(console, 'log').mockImplementation(() => {}) as MockFunction<
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {}) as Mock<
       (...args: unknown[]) => unknown
     >;
 

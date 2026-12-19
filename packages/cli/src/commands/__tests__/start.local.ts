@@ -5,8 +5,8 @@
  * serving the API build (`.vertz/build/index.js`).
  */
 
-import type { MockFunction } from '@vertz/test';
-import { afterEach, beforeEach, describe, expect, it, vi, spyOn } from '@vertz/test';
+import type { Mock } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,7 +41,7 @@ describe('validateBuildOutputs', () => {
 });
 
 describe('startAction', () => {
-  let pathsSpy: MockFunction<(...args: unknown[]) => unknown>;
+  let pathsSpy: Mock<(...args: unknown[]) => unknown>;
 
   afterEach(() => {
     pathsSpy?.mockRestore();
@@ -49,7 +49,7 @@ describe('startAction', () => {
 
   it('returns err when project root is not found', async () => {
     const pathsMod = await import('../../utils/paths');
-    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(undefined) as MockFunction<
+    pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(undefined) as Mock<
       (...args: unknown[]) => unknown
     >;
     const result = await startAction({});
@@ -65,7 +65,7 @@ describe('startAction', () => {
       mkdirSync(join(tmpDir, 'src'), { recursive: true });
       // No entry files → detectAppType throws
       const pathsMod = await import('../../utils/paths');
-      pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+      pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
         (...args: unknown[]) => unknown
       >;
       const result = await startAction({});
@@ -84,7 +84,7 @@ describe('startAction', () => {
       mkdirSync(join(tmpDir, 'src'), { recursive: true });
       writeFileSync(join(tmpDir, 'src', 'server.ts'), 'export default {}');
       const pathsMod = await import('../../utils/paths');
-      pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+      pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
         (...args: unknown[]) => unknown
       >;
       const result = await startAction({});
@@ -104,7 +104,7 @@ describe('startAction', () => {
       writeFileSync(join(tmpDir, 'src', 'server.ts'), 'export default {}');
       writeFileSync(join(tmpDir, 'src', 'app.tsx'), 'export default {}');
       const pathsMod = await import('../../utils/paths');
-      pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+      pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
         (...args: unknown[]) => unknown
       >;
       const result = await startAction({});
@@ -119,14 +119,14 @@ describe('startAction', () => {
 
   it('logs the server entry when verbose is true', async () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'vertz-start-'));
-    const logSpy = spyOn(console, 'log').mockImplementation(() => {}) as MockFunction<
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {}) as Mock<
       (...args: unknown[]) => unknown
     >;
     try {
       mkdirSync(join(tmpDir, 'src'), { recursive: true });
       writeFileSync(join(tmpDir, 'src', 'server.ts'), 'export default {}');
       const pathsMod = await import('../../utils/paths');
-      pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+      pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
         (...args: unknown[]) => unknown
       >;
       // Will fail at validateBuildOutputs but verbose log happens before that
@@ -147,7 +147,7 @@ describe('startAction', () => {
  * Helper: extract the server URL from console.log spy calls.
  * Looks for a log message containing "running at" and extracts the http://... URL.
  */
-function extractServerUrl(logSpy: MockFunction<(...args: unknown[]) => unknown>): string {
+function extractServerUrl(logSpy: Mock<(...args: unknown[]) => unknown>): string {
   const calls = logSpy.mock.calls as unknown[][];
   const logArgs = calls.find(
     (args) => typeof args[0] === 'string' && args[0].includes('running at'),
@@ -162,7 +162,7 @@ function extractServerUrl(logSpy: MockFunction<(...args: unknown[]) => unknown>)
  * and invoke it to stop the server.
  */
 async function stopServerViaSigint(
-  processOnSpy: MockFunction<(...args: unknown[]) => unknown>,
+  processOnSpy: Mock<(...args: unknown[]) => unknown>,
 ): Promise<void> {
   const onCalls = processOnSpy.mock.calls as [string, () => Promise<void>][];
   const sigintHandler = onCalls.find(([signal]) => signal === 'SIGINT');
@@ -185,30 +185,22 @@ function withTimeout<T>(promise: Promise<T>, label: string, ms = 5000): Promise<
   });
 }
 
-// `vertz start` runs on Node. vtz ships a partial `node:http` shim (no `rawHeaders`,
-// collapsed Set-Cookie headers), so the tests that serve real requests skip there.
-const hasVtz = '__vtz_runtime' in globalThis;
-
-describe.skipIf(hasVtz)('startAction — api-only', () => {
+describe('startAction — api-only', () => {
   let tmpDir: string;
-  let pathsSpy: MockFunction<(...args: unknown[]) => unknown>;
-  let logSpy: MockFunction<(...args: unknown[]) => unknown>;
-  let processOnSpy: MockFunction<(...args: unknown[]) => unknown>;
-  let exitSpy: MockFunction<(...args: unknown[]) => unknown>;
+  let pathsSpy: Mock<(...args: unknown[]) => unknown>;
+  let logSpy: Mock<(...args: unknown[]) => unknown>;
+  let processOnSpy: Mock<(...args: unknown[]) => unknown>;
+  let exitSpy: Mock<(...args: unknown[]) => unknown>;
 
   beforeEach(() => {
     tmpDir = mkdtempSync(join(tmpdir(), 'vertz-start-api-'));
-    logSpy = spyOn(console, 'log').mockImplementation(() => {}) as MockFunction<
+    logSpy = vi.spyOn(console, 'log').mockImplementation(() => {}) as Mock<
       (...args: unknown[]) => unknown
     >;
-    processOnSpy = vi
-      .spyOn(process, 'on')
-      .mockImplementation(() => process) as unknown as MockFunction<
+    processOnSpy = vi.spyOn(process, 'on').mockImplementation(() => process) as unknown as Mock<
       (...args: unknown[]) => unknown
     >;
-    exitSpy = vi
-      .spyOn(process, 'exit')
-      .mockImplementation(() => undefined as never) as MockFunction<
+    exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never) as Mock<
       (...args: unknown[]) => unknown
     >;
   });
@@ -237,7 +229,7 @@ describe.skipIf(hasVtz)('startAction — api-only', () => {
     scaffoldApiProject('export default { handler: (req) => new Response("ok") };');
 
     const pathsMod = await import('../../utils/paths');
-    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+    pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
       (...args: unknown[]) => unknown
     >;
 
@@ -256,7 +248,7 @@ describe.skipIf(hasVtz)('startAction — api-only', () => {
     scaffoldApiProject('export default { handler: (req) => new Response("ok") };');
 
     const pathsMod = await import('../../utils/paths');
-    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+    pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
       (...args: unknown[]) => unknown
     >;
 
@@ -274,7 +266,7 @@ describe.skipIf(hasVtz)('startAction — api-only', () => {
     scaffoldApiProject('this is not valid javascript }{}{');
 
     const pathsMod = await import('../../utils/paths');
-    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+    pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
       (...args: unknown[]) => unknown
     >;
 
@@ -289,7 +281,7 @@ describe.skipIf(hasVtz)('startAction — api-only', () => {
     scaffoldApiProject('export default { handler: "not-a-function" };');
 
     const pathsMod = await import('../../utils/paths');
-    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+    pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
       (...args: unknown[]) => unknown
     >;
 
@@ -308,7 +300,7 @@ describe.skipIf(hasVtz)('startAction — api-only', () => {
     );
 
     const pathsMod = await import('../../utils/paths');
-    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+    pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
       (...args: unknown[]) => unknown
     >;
 
@@ -324,7 +316,7 @@ describe.skipIf(hasVtz)('startAction — api-only', () => {
     scaffoldApiProject('export default { handler: (req) => new Response("hello") };');
 
     const pathsMod = await import('../../utils/paths');
-    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+    pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
       (...args: unknown[]) => unknown
     >;
 
@@ -341,7 +333,7 @@ describe.skipIf(hasVtz)('startAction — api-only', () => {
     scaffoldApiProject('export default { handler: (req) => new Response("ok") };');
 
     const pathsMod = await import('../../utils/paths');
-    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+    pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
       (...args: unknown[]) => unknown
     >;
 
@@ -358,7 +350,7 @@ describe.skipIf(hasVtz)('startAction — api-only', () => {
     scaffoldApiProject('export default { handler: (req) => new Response(req.url) };');
 
     const pathsMod = await import('../../utils/paths');
-    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+    pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
       (...args: unknown[]) => unknown
     >;
 
@@ -385,7 +377,7 @@ describe.skipIf(hasVtz)('startAction — api-only', () => {
     };`);
 
     const pathsMod = await import('../../utils/paths');
-    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+    pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
       (...args: unknown[]) => unknown
     >;
 
@@ -422,7 +414,7 @@ describe.skipIf(hasVtz)('startAction — api-only', () => {
     };`);
 
     const pathsMod = await import('../../utils/paths');
-    pathsSpy = spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as MockFunction<
+    pathsSpy = vi.spyOn(pathsMod, 'findProjectRoot').mockReturnValue(tmpDir) as Mock<
       (...args: unknown[]) => unknown
     >;
 

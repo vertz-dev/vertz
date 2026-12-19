@@ -1,22 +1,22 @@
-import { afterEach, beforeEach, describe, expect, it, vi, mock } from '@vertz/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type PipelineConfig, PipelineOrchestrator } from '../orchestrator';
 
 // Mock the compiler and codegen modules
 vi.mock('@vertz/compiler', () => {
-  const mockGenerate = mock().mockResolvedValue(undefined);
+  const mockGenerate = vi.fn().mockResolvedValue(undefined);
 
   return {
-    createCompiler: mock(() => ({
-      analyze: mock().mockResolvedValue({
+    createCompiler: vi.fn(() => ({
+      analyze: vi.fn().mockResolvedValue({
         modules: [{ name: 'test', services: [], routes: [], schemas: [] }],
         routes: [],
         schemas: [],
         env: { variables: [] },
         middlewares: [],
       }),
-      validate: mock().mockResolvedValue([]),
-      compile: mock().mockResolvedValue({ success: true, diagnostics: [] }),
-      getConfig: mock().mockReturnValue({
+      validate: vi.fn().mockResolvedValue([]),
+      compile: vi.fn().mockResolvedValue({ success: true, diagnostics: [] }),
+      getConfig: vi.fn().mockReturnValue({
         strict: false,
         forceGenerate: false,
         compiler: {
@@ -37,7 +37,7 @@ vi.mock('@vertz/compiler', () => {
         },
       }),
     })),
-    Compiler: mock(),
+    Compiler: vi.fn(),
     OpenAPIGenerator: class {
       generate = mockGenerate;
     },
@@ -45,18 +45,18 @@ vi.mock('@vertz/compiler', () => {
 });
 
 vi.mock('@vertz/codegen', () => ({
-  createCodegenPipeline: mock(() => ({
-    validate: mock().mockReturnValue([]),
-    generate: mock().mockReturnValue({
+  createCodegenPipeline: vi.fn(() => ({
+    validate: vi.fn().mockReturnValue([]),
+    generate: vi.fn().mockReturnValue({
       files: [{ path: 'test.ts', content: 'export type Test = string;' }],
       fileCount: 1,
       generators: ['typescript'],
       incremental: { written: ['test.ts'], skipped: [], removed: [] },
     }),
-    resolveOutputDir: mock().mockReturnValue('.vertz/generated'),
-    resolveConfig: mock((config) => config),
+    resolveOutputDir: vi.fn().mockReturnValue('.vertz/generated'),
+    resolveConfig: vi.fn((config) => config),
   })),
-  generate: mock().mockResolvedValue({
+  generate: vi.fn().mockResolvedValue({
     files: [{ path: 'test.ts', content: 'export type Test = string;' }],
     fileCount: 1,
     generators: ['typescript'],
@@ -64,8 +64,8 @@ vi.mock('@vertz/codegen', () => ({
   }),
 }));
 
-const mockRun = mock().mockResolvedValue(undefined);
-const mockClose = mock().mockResolvedValue(undefined);
+const mockRun = vi.fn().mockResolvedValue(undefined);
+const mockClose = vi.fn().mockResolvedValue(undefined);
 
 describe('PipelineOrchestrator', () => {
   let orchestrator: PipelineOrchestrator;
