@@ -493,6 +493,35 @@ describe('Feature: setupGracefulShutdown', () => {
       logSpy.mockRestore();
     }
   });
+
+  describe('Given a second signal while the server is still draining', () => {
+    it('then it exits at once with code 1 instead of waiting for the drain', async () => {
+      const handlers = new Map<string, () => Promise<void>>();
+      const onSpy = vi.spyOn(process, 'on').mockImplementation(((
+        event: string,
+        handler: () => Promise<void>,
+      ) => {
+        handlers.set(event, handler);
+        return process;
+      }) as typeof process.on);
+      const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        const stop = vi.fn(() => new Promise<void>(() => {}));
+        setupGracefulShutdown({ stop });
+
+        void handlers.get('SIGINT')?.();
+        void handlers.get('SIGINT')?.();
+
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(exitSpy).toHaveBeenCalledWith(1);
+      } finally {
+        onSpy.mockRestore();
+        exitSpy.mockRestore();
+        logSpy.mockRestore();
+      }
+    });
+  });
 });
 
 const { publicKey, privateKey } = generateKeyPairSync('rsa', {

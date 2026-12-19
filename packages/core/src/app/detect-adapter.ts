@@ -1,4 +1,5 @@
 import type { ServerAdapter } from '../types/server-adapter';
+import type { NodeAdapterOptions } from './node-adapter';
 
 export interface RuntimeHints {
   hasBun: boolean;
@@ -25,7 +26,7 @@ export async function detectAdapter(hints?: RuntimeHints): Promise<ServerAdapter
  * The Node adapter, imported on demand so `node:http` stays out of bundles
  * (e.g. Workers) that only import the rest of `@vertz/core`.
  */
-export async function loadNodeAdapter(): Promise<ServerAdapter> {
+export async function loadNodeAdapter(options?: NodeAdapterOptions): Promise<ServerAdapter> {
   const { createNodeAdapter } = await import('./node-adapter');
-  return createNodeAdapter();
+  return createNodeAdapter(options);
 }

@@ -10,7 +10,7 @@
 
 import { pathToFileURL } from 'node:url';
 import type { Result } from '@vertz/errors';
-import { type ListeningApp, listenApp } from '../commands/serve-shared';
+import { type ListeningApp, listenApp, loadImmediateCloseAdapter } from '../commands/serve-shared';
 
 /** Message sent to the parent once the server listens. */
 export interface DevChildReadyMessage {
@@ -36,7 +36,10 @@ export interface DevChildDeps {
 
 export const devChildDeps: DevChildDeps = {
   importModule: (url) => import(url),
-  listen: listenApp,
+  // Same serve path as `vertz start`, but a restart must not wait for open responses
+  // (an SSE stream or a long poll would hold the old server for the whole drain window):
+  // close() cuts every connection at once.
+  listen: (mod, options) => listenApp(mod, options, loadImmediateCloseAdapter),
 };
 
 export async function runDevChild(

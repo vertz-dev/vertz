@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { pathToFileURL } from 'node:url';
 import { err, ok } from '@vertz/errors';
-import { listenApp } from '../../commands/serve-shared';
 import { type DevChildDeps, type DevChildProcess, devChildDeps, runDevChild } from '../dev-child';
 
 type Signal = 'SIGTERM' | 'SIGINT' | 'disconnect';
@@ -226,7 +225,47 @@ describe('Feature: the default server process dependencies', () => {
     expect(mod.default).toBe(42);
   });
 
-  it('then listen is listenApp (the same serve path as vertz start)', () => {
-    expect(devChildDeps.listen).toBe(listenApp);
+  it('then listen serves the app like vertz start (requestHandler, public URL)', async () => {
+    const mod = {
+      default: { requestHandler: async (request: Request) => new Response(request.url) },
+    };
+    const result = await devChildDeps.listen(mod, { port: 0, host: '127.0.0.1' });
+    if (!result.ok) throw result.error;
+    try {
+      const res = await fetch(`http://127.0.0.1:${result.data.port}/x`, {
+        headers: { 'x-forwarded-host': 'app.example.com' },
+      });
+      expect(await res.text()).toBe('http://app.example.com/x');
+    } finally {
+      await result.data.close();
+    }
+  });
+
+  describe('Given a response that is still streaming when the dev loop restarts the server', () => {
+    it('then close() cuts the connection at once instead of waiting for the stream', async () => {
+      const mod = {
+        default: {
+          handler: async () =>
+            new Response(
+              new ReadableStream<Uint8Array>({
+                start(controller) {
+                  controller.enqueue(new TextEncoder().encode('event: ping\n\n'));
+                },
+              }),
+            ),
+        },
+      };
+      const result = await devChildDeps.listen(mod, { port: 0, host: '127.0.0.1' });
+      if (!result.ok) throw result.error;
+      const res = await fetch(`http://127.0.0.1:${result.data.port}/events`);
+      const reader = res.body!.getReader();
+      await reader.read();
+
+      const started = performance.now();
+      await result.data.close();
+
+      expect(performance.now() - started).toBeLessThan(500);
+      await expect(reader.read()).rejects.toThrow();
+    });
   });
 });

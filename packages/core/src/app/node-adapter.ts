@@ -205,7 +205,14 @@ async function respond(
     if (!res.writableFinished) abort.abort();
   });
   const { request, body } = toRequest(req, url, abort.signal);
-  const response = await handler(request);
+  let response: Response;
+  try {
+    response = await handler(request);
+  } catch (error) {
+    // The 500 that `handle` sends must leave the connection usable too.
+    if (body) settleRequestBody(req, res, body);
+    throw error;
+  }
   writeHead(res, response);
   if (state.closing) res.setHeader('connection', 'close');
   if (body) settleRequestBody(req, res, body);
@@ -284,6 +291,11 @@ export function createNodeAdapter(options: NodeAdapterOptions = {}): ServerAdapt
     async listen(port, handler, listenOptions) {
       const state: ServerState = { closing: false };
       const server = createServer((req, res) => {
+        // A response that started before close() keeps its connection alive once sent;
+        // close it as soon as it goes idle instead of waiting for the keep-alive timeout.
+        res.once('close', () => {
+          if (state.closing) setImmediate(() => server.closeIdleConnections());
+        });
         void handle(handler, req, res, state);
       });
 

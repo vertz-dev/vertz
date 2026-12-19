@@ -396,6 +396,30 @@ describe('Feature: app.listen() on Node', () => {
     });
   });
 
+  describe('Given a handler that throws without reading a 600 KB body', () => {
+    it('then the 500 is sent and a request pipelined after it is served', async () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const handle = await listen(async (request) => {
+          const { pathname } = new URL(request.url);
+          if (pathname === '/first') return Promise.reject(new Error('boom'));
+          return new Response(pathname);
+        });
+
+        const { data } = await rawExchange(
+          handle.port,
+          Buffer.concat([post('/first', 600 * 1024), pipelinedGet]),
+          (received) => received.includes('/second'),
+        );
+
+        expect(data).toContain('HTTP/1.1 500');
+        expect(data).toContain('/second');
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+  });
+
   describe('Given parseBody rejecting a body above the 10 MB limit without reading it', () => {
     it('then the 400 closes the connection instead of leaving it stalled', async () => {
       const handle = await listen(async (request) => {
@@ -528,6 +552,50 @@ describe('Feature: app.listen() on Node', () => {
       }
       expect(rest).toBe('-second');
       await withTimeout(closing, 'close');
+    });
+
+    it('then close() resolves once that response is sent, without waiting for keep-alive', async () => {
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const handle = await createNodeAdapter().listen(
+        0,
+        async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              async start(controller) {
+                controller.enqueue(new TextEncoder().encode('first'));
+                await released;
+                controller.close();
+              },
+            }),
+          ),
+        { hostname: '127.0.0.1' },
+      );
+      // A keep-alive client that never closes its side of the connection.
+      const socket = connect(handle.port, '127.0.0.1');
+      try {
+        let data = '';
+        socket.setEncoding('utf8');
+        const firstChunk = new Promise<void>((resolve) => {
+          socket.on('data', (chunk: string) => {
+            data += chunk;
+            if (data.includes('first')) resolve();
+          });
+        });
+        socket.write('GET / HTTP/1.1\r\nHost: localhost\r\n\r\n');
+        await withTimeout(firstChunk, 'first chunk');
+
+        const closing = handle.close();
+        const started = performance.now();
+        release();
+        await withTimeout(closing, 'close');
+
+        expect(performance.now() - started).toBeLessThan(1000);
+      } finally {
+        socket.destroy();
+      }
     });
 
     it('then connections still open after the close timeout are cut', async () => {

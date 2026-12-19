@@ -74,5 +74,31 @@ describe('detectAdapter', () => {
 
       expect(adapter.listen.toString()).toBe(createNodeAdapter().listen.toString());
     });
+
+    it('then loadNodeAdapter({ closeTimeout: 0 }) closes without waiting for open responses', async () => {
+      const { loadNodeAdapter } = await import('../../internals');
+      const adapter = await loadNodeAdapter({ closeTimeout: 0 });
+      const handle = await adapter.listen(
+        0,
+        async () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode('open'));
+              },
+            }),
+          ),
+        { hostname: '127.0.0.1' },
+      );
+      const res = await fetch(`http://127.0.0.1:${handle.port}/`);
+      const reader = res.body!.getReader();
+      await reader.read();
+
+      const started = performance.now();
+      await handle.close();
+
+      expect(performance.now() - started).toBeLessThan(500);
+      await expect(reader.read()).rejects.toThrow();
+    });
   });
 });

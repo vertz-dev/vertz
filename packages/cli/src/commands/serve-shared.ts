@@ -132,6 +132,11 @@ export async function initializeApp(mod: { default?: unknown }): Promise<Result<
   }
 }
 
+/** The Node adapter whose `close()` cuts open connections at once (no graceful drain). */
+export function loadImmediateCloseAdapter(): Promise<ServerAdapter> {
+  return loadNodeAdapter({ closeTimeout: 0 });
+}
+
 export interface ListeningApp {
   port: number;
   close(): Promise<void>;
@@ -197,10 +202,17 @@ export async function serveApiOnly(options: ServeOptions): Promise<Result<ServeR
 
 /**
  * Set up graceful shutdown on SIGINT, SIGTERM, SIGHUP.
- * Stops the server and lets the event loop drain naturally.
+ * Stops the server (in-flight responses get to finish) and exits; a second signal while
+ * it drains exits at once.
  */
 export function setupGracefulShutdown(server: { stop(): Promise<void> | void }): void {
+  let stopping = false;
   const shutdown = async () => {
+    if (stopping) {
+      process.exit(1);
+      return;
+    }
+    stopping = true;
     console.log('\nShutting down...');
     await server.stop();
     process.exit(0);
