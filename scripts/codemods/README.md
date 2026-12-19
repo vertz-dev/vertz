@@ -26,6 +26,8 @@ only where the name is not a local binding; consts that a `vi.mock` factory read
 `__vtz_*`, `skipIf`/`runIf` gated on Bun/vtz detection, arrow-function mock implementations
 that look like they are called with `new` (Vitest 4 rejects them), `vi.mock` factories that read
 imports or non-hoistable module state, `vi.mock` inside a block, `import.meta.file`/`main`,
+`mock.restore()` (vtz also cleared call history; `vi.restoreAllMocks()` does not, so add
+`vi.clearAllMocks()` in `beforeEach` where assertions read mock calls),
 matchers it cannot rewrite, and `@vertz/test` imports it cannot map. With `--dry-run` the line
 numbers refer to the file on disk; after a write they refer to the rewritten file.
 

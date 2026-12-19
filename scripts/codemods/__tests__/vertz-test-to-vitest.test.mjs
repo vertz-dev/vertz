@@ -52,6 +52,24 @@ describe('mock members', () => {
       `import { afterEach, vi } from 'vitest';\nafterEach(() => vi.restoreAllMocks());\n`,
     );
   });
+
+  // vtz's mock.restore() also cleared call history; vi.restoreAllMocks() only restores
+  // vi.spyOn spies, so vi.mock()/vi.fn() mocks keep their calls into the next test.
+  it('flags mock.restore() and mock.restoreAllMocks() so call-history assertions get checked', () => {
+    const src =
+      `import { afterEach, mock } from '@vertz/test';\n` +
+      `afterEach(() => mock.restore());\n` +
+      `afterEach(() => mock.restoreAllMocks());\n`;
+    const out = run(src);
+    assert.deepEqual(
+      out.flags.map((f) => [f.line, f.kind]),
+      [
+        [2, 'mock-restore'],
+        [3, 'mock-restore'],
+      ],
+    );
+    assert.match(out.flags[0].reason, /clearAllMocks/);
+  });
 });
 
 describe('mock members (more)', () => {

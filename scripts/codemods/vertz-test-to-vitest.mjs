@@ -1091,6 +1091,16 @@ function rewriteMockReference(ctx, id) {
     }
     ctx.need.add('vi');
     addEdit(ctx, 'mock-member', id.getStart(), parent.end, `${ctx.viLocal}.${target}`);
+    if (target === 'restoreAllMocks') {
+      flag(
+        ctx,
+        id.getStart(),
+        'mock-restore',
+        `mock.${member} also cleared call history; ${ctx.viLocal}.restoreAllMocks() only ` +
+          `restores spies, so vi.mock()/vi.fn() mocks keep their calls across tests. Add ` +
+          `${ctx.viLocal}.clearAllMocks() in beforeEach if assertions read mock calls`,
+      );
+    }
     return;
   }
   ctx.need.add('vi');

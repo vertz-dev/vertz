@@ -108,6 +108,9 @@ describe('BuildOrchestrator', () => {
   };
 
   beforeEach(async () => {
+    // vi.restoreAllMocks() only restores vi.spyOn spies; the module-level vi.mock() mocks
+    // keep their call history across tests unless it is cleared here.
+    vi.clearAllMocks();
     // Get the mocked esbuild module and reset its implementation
     const esbuild = await import('esbuild');
     const mockBuild = esbuild.build as Mock;
@@ -324,7 +327,7 @@ describe('BuildOrchestrator', () => {
 
       await orchestrator.build();
 
-      expect(mockBuild).toHaveBeenCalled();
+      expect(mockBuild).toHaveBeenCalledTimes(1);
       const buildOptions = mockBuild.mock.calls[0][0];
       expect(buildOptions.external).toContain('vertz');
     });
