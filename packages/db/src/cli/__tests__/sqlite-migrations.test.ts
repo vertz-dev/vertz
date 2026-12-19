@@ -302,6 +302,155 @@ describe('Feature: vertz db migrate, status and deploy on SQLite', () => {
     });
   });
 
+  describe('Given a parent table whose child rows cascade on delete', () => {
+    const base = {
+      name: '0001_init.sql',
+      sql:
+        'CREATE TABLE "projects" ("id" TEXT PRIMARY KEY, "name" TEXT NOT NULL);\n\n' +
+        'CREATE TABLE "tasks" ("id" TEXT PRIMARY KEY, "project_id" TEXT NOT NULL ' +
+        'REFERENCES "projects" ("id") ON DELETE CASCADE);',
+      timestamp: 1,
+    };
+    // SQLite's table-rebuild procedure, written by hand (no BEGIN/COMMIT, no PRAGMA).
+    const rebuild = {
+      name: '0002_slug.sql',
+      sql:
+        'CREATE TABLE "projects_new" ("id" TEXT PRIMARY KEY, "name" TEXT NOT NULL, ' +
+        '"slug" TEXT NOT NULL UNIQUE DEFAULT \'\');\n\n' +
+        'INSERT INTO "projects_new" ("id", "name", "slug") SELECT "id", "name", "id" FROM "projects";\n\n' +
+        'DROP TABLE "projects";\n\n' +
+        'ALTER TABLE "projects_new" RENAME TO "projects";',
+      timestamp: 2,
+    };
+
+    beforeEach(async () => {
+      await migrateDeploy({ queryFn, migrationFiles: [base], dialect: defaultSqliteDialect });
+      await queryFn(`INSERT INTO "projects" VALUES ('p1', 'Website')`, []);
+      await queryFn(`INSERT INTO "tasks" VALUES ('t1', 'p1')`, []);
+    });
+
+    describe('When db deploy applies a hand-written rebuild of the parent table', () => {
+      it('then every child row is kept', async () => {
+        const result = await migrateDeploy({
+          queryFn,
+          migrationFiles: [base, rebuild],
+          dialect: defaultSqliteDialect,
+        });
+
+        expect(result.ok && result.data.applied).toEqual(['0002_slug.sql']);
+        const { rows } = await queryFn('SELECT "id", "project_id" FROM "tasks"', []);
+        expect(rows).toEqual([{ id: 't1', project_id: 'p1' }]);
+      });
+
+      it('then foreign keys are enforced again afterwards', async () => {
+        await migrateDeploy({
+          queryFn,
+          migrationFiles: [base, rebuild],
+          dialect: defaultSqliteDialect,
+        });
+
+        const { rows } = await queryFn('PRAGMA foreign_keys', []);
+        expect(rows).toEqual([{ foreign_keys: 1 }]);
+      });
+    });
+
+    describe('When db deploy applies a migration that leaves a child row without its parent', () => {
+      const orphan = {
+        name: '0002_orphan.sql',
+        sql: 'CREATE TABLE "audit" ("id" TEXT);\n\nDELETE FROM "projects";',
+        timestamp: 2,
+      };
+
+      it('then it fails and names the table with the broken reference', async () => {
+        const result = await migrateDeploy({
+          queryFn,
+          migrationFiles: [base, orphan],
+          dialect: defaultSqliteDialect,
+        });
+
+        expect(result.ok).toBe(false);
+        if (result.ok) return;
+        const cause = result.error.cause instanceof Error ? result.error.cause.message : '';
+        expect(cause).toMatch(/"tasks".*"projects"/);
+      });
+
+      it('then nothing of the file is left behind and it is not recorded', async () => {
+        await migrateDeploy({
+          queryFn,
+          migrationFiles: [base, orphan],
+          dialect: defaultSqliteDialect,
+        });
+
+        const { rows: projects } = await queryFn('SELECT "id" FROM "projects"', []);
+        expect(projects).toEqual([{ id: 'p1' }]);
+        const { rows: audit } = await queryFn(
+          `SELECT "name" FROM sqlite_master WHERE "name" = 'audit'`,
+          [],
+        );
+        expect(audit).toEqual([]);
+        const { rows: history } = await queryFn('SELECT "name" FROM "_vertz_migrations"', []);
+        expect(history).toEqual([{ name: '0001_init.sql' }]);
+        expect((await queryFn('PRAGMA foreign_keys', [])).rows).toEqual([{ foreign_keys: 1 }]);
+      });
+    });
+  });
+
+  describe('Given a migration file with its own transaction statements', () => {
+    describe.each([
+      [
+        'a COMMIT in the middle',
+        'CREATE TABLE "a" ("id" TEXT);\nCOMMIT;\nCREATE TABLE "b" ("id" TEXT);',
+        /COMMIT/,
+      ],
+      ['a BEGIN', 'BEGIN;\nCREATE TABLE "a" ("id" TEXT);', /BEGIN/],
+      ['an END TRANSACTION', 'CREATE TABLE "a" ("id" TEXT);\nend transaction;', /END/],
+      ['a ROLLBACK', 'CREATE TABLE "a" ("id" TEXT);\n-- undo\nROLLBACK;', /ROLLBACK/],
+    ])('When db deploy applies a file with %s', (_, sql, keyword) => {
+      const file = { name: '0001_tx.sql', sql, timestamp: 1 };
+
+      it('then it rejects the file up front, naming the statement', async () => {
+        const result = await migrateDeploy({
+          queryFn,
+          migrationFiles: [file],
+          dialect: defaultSqliteDialect,
+        });
+
+        expect(result.ok).toBe(false);
+        if (result.ok) return;
+        expect(result.error.message).toMatch(keyword);
+        expect(result.error.message).toMatch(/runs each SQLite migration in its own transaction/);
+      });
+
+      it('then nothing of the file runs and it is not recorded', async () => {
+        await migrateDeploy({ queryFn, migrationFiles: [file], dialect: defaultSqliteDialect });
+
+        const { rows } = await queryFn(`SELECT "name" FROM sqlite_master WHERE "name" = 'a'`, []);
+        expect(rows).toEqual([]);
+        expect((await queryFn('SELECT "name" FROM "_vertz_migrations"', [])).rows).toEqual([]);
+      });
+    });
+
+    describe('When db deploy applies a trigger whose body is BEGIN ... END', () => {
+      it('then the file is applied', async () => {
+        const sql =
+          'CREATE TABLE "a" ("id" TEXT, "n" INTEGER);\n\n' +
+          'CREATE TABLE "log" ("msg" TEXT);\n\n' +
+          'CREATE TRIGGER "a_ins" AFTER INSERT ON "a" FOR EACH ROW BEGIN\n' +
+          '  INSERT INTO "log" VALUES (CASE WHEN NEW."n" > 0 THEN \'begin;\' ELSE \'end\' END);\n' +
+          'END;\n\n' +
+          '/* COMMIT; */ INSERT INTO "a" VALUES (\'x\', 1);';
+        const result = await migrateDeploy({
+          queryFn,
+          migrationFiles: [{ name: '0001_trigger.sql', sql, timestamp: 1 }],
+          dialect: defaultSqliteDialect,
+        });
+
+        expect(result.ok && result.data.applied).toEqual(['0001_trigger.sql']);
+        expect((await queryFn('SELECT "msg" FROM "log"', [])).rows).toEqual([{ msg: 'begin;' }]);
+      });
+    });
+  });
+
   describe('Given a migration whose SQL fails against the database', () => {
     describe('When db migrate runs', () => {
       it('then it rejects with the failure and writes no migration file', async () => {

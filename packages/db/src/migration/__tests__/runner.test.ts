@@ -6,6 +6,7 @@ import type { MigrationFile } from '../runner';
 import {
   computeChecksum,
   createMigrationRunner,
+  findTransactionControl,
   parseMigrationName,
   splitLeadingEnumValues,
 } from '../runner';
@@ -347,14 +348,15 @@ describe('dialect-aware DDL', () => {
     const runner = createMigrationRunner({ dialect: defaultSqliteDialect });
     await runner.apply(mockQueryFn, 'CREATE TABLE foo (id INTEGER);', '0001_test.sql');
 
-    // BEGIN, the migration, the INSERT into history, COMMIT
+    // The foreign_keys setting (off here), BEGIN, the migration, the history INSERT, COMMIT
     expect(captured.map((call) => call.sql.split(' ')[0])).toEqual([
+      'PRAGMA',
       'BEGIN',
       'CREATE',
       'INSERT',
       'COMMIT',
     ]);
-    const insertCall = captured[2]!;
+    const insertCall = captured[3]!;
     expect(insertCall.sql).toContain('VALUES (?, ?)');
     expect(insertCall.sql).not.toContain('$1');
   });
@@ -372,7 +374,65 @@ describe('dialect-aware DDL', () => {
     const result = await runner.apply(mockQueryFn, 'CREATE TABLE foo (id INTEGER);', '0001.sql');
 
     expect(result.ok).toBe(false);
-    expect(captured).toEqual(['BEGIN', 'CREATE TABLE foo (id INTEGER);', 'ROLLBACK']);
+    expect(captured).toEqual([
+      'PRAGMA foreign_keys',
+      'BEGIN',
+      'CREATE TABLE foo (id INTEGER);',
+      'ROLLBACK',
+    ]);
+  });
+
+  it('turns foreign keys off around the transaction and checks them before COMMIT (SQLite)', async () => {
+    const captured: string[] = [];
+    const mockQueryFn = async (sql: string) => {
+      captured.push(sql.split(' (')[0]!);
+      const rows = sql === 'PRAGMA foreign_keys' ? [{ foreign_keys: 1 }] : [];
+      return { rows: rows as Record<string, unknown>[], rowCount: rows.length };
+    };
+
+    const runner = createMigrationRunner({ dialect: defaultSqliteDialect });
+    const result = await runner.apply(mockQueryFn, 'CREATE TABLE foo (id INTEGER);', '0001.sql');
+
+    expect(result.ok).toBe(true);
+    expect(captured).toEqual([
+      'PRAGMA foreign_keys',
+      'PRAGMA foreign_keys = OFF',
+      'BEGIN',
+      'CREATE TABLE foo',
+      'PRAGMA foreign_key_check',
+      'INSERT INTO "_vertz_migrations"',
+      'COMMIT',
+      'PRAGMA foreign_keys = ON',
+    ]);
+  });
+
+  it('turns foreign keys back on when the migration fails (SQLite)', async () => {
+    const captured: string[] = [];
+    const mockQueryFn = async (sql: string) => {
+      captured.push(sql);
+      if (sql.startsWith('CREATE')) throw new Error('boom');
+      const rows = sql === 'PRAGMA foreign_keys' ? [{ foreign_keys: 1 }] : [];
+      return { rows: rows as Record<string, unknown>[], rowCount: rows.length };
+    };
+
+    const runner = createMigrationRunner({ dialect: defaultSqliteDialect });
+    const result = await runner.apply(mockQueryFn, 'CREATE TABLE foo (id INTEGER);', '0001.sql');
+
+    expect(result.ok).toBe(false);
+    expect(captured.slice(-2)).toEqual(['ROLLBACK', 'PRAGMA foreign_keys = ON']);
+  });
+
+  it('wraps a non-SQLite migration in BEGIN/COMMIT when transaction is on', async () => {
+    const captured: string[] = [];
+    const mockQueryFn = async (sql: string) => {
+      captured.push(sql.split(' ')[0]!);
+      return { rows: [] as Record<string, unknown>[], rowCount: 0 };
+    };
+
+    const runner = createMigrationRunner({ dialect: defaultPostgresDialect, transaction: true });
+    await runner.apply(mockQueryFn, 'CREATE TABLE foo (id integer);', '0001.sql');
+
+    expect(captured).toEqual(['BEGIN', 'CREATE', 'INSERT', 'COMMIT']);
   });
 
   it('runs without BEGIN/COMMIT when transaction is off', async () => {
@@ -563,5 +623,29 @@ describe('Feature: a Postgres migration that uses an enum value it adds', () => 
 
     expect(result.ok).toBe(true);
     expect(result.ok && result.data.statements).toHaveLength(3);
+  });
+});
+
+describe('findTransactionControl', () => {
+  it('finds a top-level COMMIT', () => {
+    expect(findTransactionControl('CREATE TABLE a (id TEXT);\ncommit;')).toBe('COMMIT');
+  });
+
+  it('ignores ROLLBACK TO a savepoint', () => {
+    expect(findTransactionControl('SAVEPOINT s; ROLLBACK TO s; ROLLBACK TRANSACTION TO s;')).toBe(
+      undefined,
+    );
+  });
+
+  it("ignores a trigger body's BEGIN ... END, keywords in strings and comments", () => {
+    const sql =
+      'CREATE TEMP TRIGGER t AFTER INSERT ON a BEGIN UPDATE a SET n = 1; END;\n' +
+      "INSERT INTO log VALUES ('COMMIT;'); -- BEGIN;\n/* END; */";
+    expect(findTransactionControl(sql)).toBe(undefined);
+  });
+
+  it('finds a BEGIN after a trigger', () => {
+    const sql = 'CREATE TRIGGER t AFTER INSERT ON a BEGIN SELECT 1; END;\nBEGIN IMMEDIATE;';
+    expect(findTransactionControl(sql)).toBe('BEGIN');
   });
 });
