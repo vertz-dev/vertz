@@ -43,7 +43,6 @@
               "index",
               "quickstart",
               "installation",
-              "runtime",
               "project-structure",
               "philosophy",
               "guides/llm-quick-reference",
@@ -113,12 +112,7 @@
           },
           {
             "group": "Runtime",
-            "pages": [
-              "guides/debugging",
-              "guides/dev-server-tools",
-              "guides/fs",
-              "guides/child-process"
-            ]
+            "pages": ["guides/debugging", "guides/dev-server-tools"]
           }
         ],
         "tab": "Guides"
@@ -176,7 +170,7 @@
       "source": "/api-reference/ui/:slug*"
     },
     {
-      "destination": "/guides/fs",
+      "destination": "/",
       "source": "/guides/desktop/:slug*"
     },
     {
@@ -186,6 +180,18 @@
     {
       "destination": "/guides/llm-quick-reference",
       "source": "/conventions"
+    },
+    {
+      "destination": "/installation",
+      "source": "/runtime"
+    },
+    {
+      "destination": "/guides/deploy/node",
+      "source": "/guides/fs"
+    },
+    {
+      "destination": "/guides/deploy/node",
+      "source": "/guides/child-process"
     }
   ],
   "theme": "mint",
