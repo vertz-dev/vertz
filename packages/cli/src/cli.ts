@@ -352,13 +352,21 @@ export function createCLI(): Command {
 
   dbCommand
     .command('push')
-    .description('Push schema changes directly (no migration file)')
+    .description(
+      'Add the tables and columns the database lacks (no migration file; never drops anything)',
+    )
     .action(async () => {
       const result = await withDbContext((ctx) => dbPushAction({ ctx }));
       if (result.tablesAffected.length === 0) {
         console.log('No changes to push.');
       } else {
         console.log(`Pushed changes to: ${result.tablesAffected.join(', ')}`);
+      }
+      for (const { table, column } of result.leftovers) {
+        console.warn(
+          `${table}.${column} is no longer in the schema; db push never drops columns. ` +
+            'Use `vertz db migrate` to drop or rename it.',
+        );
       }
     });
 

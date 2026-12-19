@@ -20,10 +20,10 @@ import {
   migrateDeploy,
   migrateDev,
   migrateStatus,
-  push,
   reset,
 } from '@vertz/db';
 import { err, ok, type Result } from '@vertz/errors';
+import { type LeftoverColumn, syncSchema } from '../dev-server/db-sync';
 import type { IntrospectContext } from './load-db-context';
 
 // ---------------------------------------------------------------------------
@@ -56,15 +56,32 @@ export interface DbPushOptions {
   ctx: DbCommandContext;
 }
 
-export async function dbPushAction(options: DbPushOptions): Promise<Result<PushResult, Error>> {
+export interface DbPushResult extends PushResult {
+  /** Columns the database has but the schema no longer declares (push never drops them). */
+  leftovers: LeftoverColumn[];
+}
+
+/**
+ * Diff the schema against the live database, not against `migrations/_snapshot.json`: push
+ * writes no snapshot, and the app (`autoApply`) or `vertz dev` may have created tables the
+ * snapshot doesn't know. Like the `vertz dev` sync, it only adds tables and columns; drops,
+ * renames and type changes go through `vertz db migrate`.
+ */
+export async function dbPushAction(options: DbPushOptions): Promise<Result<DbPushResult, Error>> {
+  const { ctx } = options;
   try {
-    const data = await push({
-      queryFn: options.ctx.queryFn,
-      currentSnapshot: options.ctx.currentSnapshot,
-      previousSnapshot: options.ctx.previousSnapshot,
-      dialect: options.ctx.dialect,
+    const { sql, additions, leftovers } = await syncSchema({
+      dialectName: ctx.dialect.name,
+      dialect: ctx.dialect,
+      currentSnapshot: ctx.currentSnapshot,
+      queryFn: ctx.queryFn,
+      close: ctx.close,
     });
-    return ok(data);
+    // `table <name>` or `<table>.<column>`.
+    const tablesAffected = [
+      ...new Set(additions.map((a) => (a.startsWith('table ') ? a.slice(6) : a.split('.')[0]))),
+    ].filter((t): t is string => t !== undefined);
+    return ok({ sql, tablesAffected, leftovers });
   } catch (error) {
     return err(new Error(error instanceof Error ? error.message : String(error)));
   }

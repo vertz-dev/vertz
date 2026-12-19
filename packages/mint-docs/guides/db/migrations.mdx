@@ -28,14 +28,14 @@ Vertz handles migrations by diffing your TypeScript schema against the database.
 | Command            | Creates migration file? |   Applies to DB?   | Use when                                                        |
 | ------------------ | :---------------------: | :----------------: | --------------------------------------------------------------- |
 | `vertz dev`        |           No            |  Yes (adds only)   | Local development — runs before every server restart            |
-| `vertz db push`    |           No            |        Yes         | Local development — sync the schema without a migration file    |
+| `vertz db push`    |           No            |  Yes (adds only)   | Local development — sync the schema without a migration file    |
 | `vertz db migrate` |           Yes           |        Yes         | Generating a reviewable migration file for production           |
 | `vertz db deploy`  |           No            | Yes (pending only) | Production deployments — applies committed migration files      |
 | `vertz db pull`    |           No            |         No         | Generate a schema file from an existing database                |
 | `autoMigrate()`    |           No            |        Yes         | Programmatic dev setup (test suites, scripts). **SQLite only.** |
 
 - **`vertz dev`** — adds new tables and columns before each restart; never drops or alters anything. See [Development workflow](#development-workflow).
-- **`vertz db push`** — for local and CI test databases outside `vertz dev`: applies schema changes without generating a migration file.
+- **`vertz db push`** — for local and CI test databases outside `vertz dev`: compares the schema with the live database and adds the tables and columns it lacks, without generating a migration file. Like `vertz dev`, it never drops, renames or alters anything (it warns about columns the schema no longer declares), and it neither reads nor writes `_snapshot.json`, so it works on a database your app or `vertz dev` already created. Use `vertz db migrate` for destructive changes.
 - **`vertz db migrate`** — generates a numbered `.sql` file in your migrations directory and applies it. Commit this file to version control.
 - **`vertz db deploy`** — reads migration files from disk and applies any that haven't been applied yet. Never generates new files. Safe for production.
 - **`vertz db pull`** — connects to an existing database and generates a TypeScript schema file. See the [introspection guide](/guides/db/introspection).
@@ -106,7 +106,7 @@ Other commands:
 # Generate and apply migration from schema diff
 vertz db migrate
 
-# Push schema changes directly (no migration file)
+# Add missing tables and columns directly (no migration file)
 vertz db push
 
 # Drop everything and re-apply from scratch
@@ -229,7 +229,7 @@ COMMIT;
 **Fix:**
 
 1. Run `vertz db status` to see what the system thinks the current state is.
-2. If the database is correct and the snapshot is wrong, run `vertz db push` to sync the snapshot to match your current schema, then run `vertz db migrate` to generate a clean migration.
+2. `vertz db push` and `vertz dev` change the database without updating the snapshot, so after using them the database is ahead of `_snapshot.json`. Preview the next migration with `vertz db migrate --dry-run` and check it before you apply it.
 3. If the database is wrong, run `vertz db reset` (development only) to rebuild from migration files.
 
 ### Migration fails to apply

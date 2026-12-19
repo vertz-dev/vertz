@@ -4,7 +4,6 @@ import {
   dbBaselineAction,
   dbDeployAction,
   dbMigrateAction,
-  dbPushAction,
   dbResetAction,
   dbStatusAction,
 } from '../commands/db';
@@ -13,7 +12,6 @@ import {
 // Mock @vertz/db
 // ---------------------------------------------------------------------------
 
-const pushMock = vi.fn();
 const migrateDevMock = vi.fn();
 const migrateDeployMock = vi.fn();
 const migrateStatusMock = vi.fn();
@@ -21,7 +19,6 @@ const resetMock = vi.fn();
 const baselineMock = vi.fn();
 
 vi.mock('@vertz/db', () => ({
-  push: (...args: unknown[]) => pushMock(...args),
   migrateDev: (...args: unknown[]) => migrateDevMock(...args),
   migrateDeploy: (...args: unknown[]) => migrateDeployMock(...args),
   migrateStatus: (...args: unknown[]) => migrateStatusMock(...args),
@@ -57,27 +54,6 @@ describe('db command actions', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-  });
-
-  describe('dbPushAction', () => {
-    it('calls push with queryFn, snapshots and the database dialect', async () => {
-      const dialect = { name: 'sqlite' } as DbCommandContext['dialect'];
-      const ctx = createMockContext({ dialect });
-      pushMock.mockResolvedValue({ sql: 'CREATE TABLE ...', tablesAffected: ['users'] });
-
-      const result = await dbPushAction({ ctx });
-
-      expect(pushMock).toHaveBeenCalledWith({
-        queryFn: ctx.queryFn,
-        currentSnapshot: ctx.currentSnapshot,
-        previousSnapshot: ctx.previousSnapshot,
-        dialect,
-      });
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.data.tablesAffected).toEqual(['users']);
-      }
-    });
   });
 
   describe('dbMigrateAction', () => {

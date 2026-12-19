@@ -776,7 +776,7 @@ describe('createCLI', () => {
       const dbMod = await import('../commands/db');
       pushSpy = vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue({
         ok: true,
-        data: { tablesAffected: ['users', 'tasks'] },
+        data: { sql: 'ALTER TABLE ...', tablesAffected: ['users', 'tasks'], leftovers: [] },
       } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
@@ -795,7 +795,7 @@ describe('createCLI', () => {
       const dbMod = await import('../commands/db');
       pushSpy = vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue({
         ok: true,
-        data: { tablesAffected: [] },
+        data: { sql: '', tablesAffected: [], leftovers: [] },
       } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
@@ -807,6 +807,30 @@ describe('createCLI', () => {
       }
 
       expect(logSpy).toHaveBeenCalledWith('No changes to push.');
+    });
+
+    it('db push — warns about columns the schema no longer declares', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const dbMod = await import('../commands/db');
+      pushSpy = vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue({
+        ok: true,
+        data: {
+          sql: '',
+          tablesAffected: [],
+          leftovers: [{ table: 'tasks', column: 'legacy', blocksInserts: false }],
+        },
+      } as never) as Mock<(...args: unknown[]) => unknown>;
+
+      const program = createCLI();
+      program.exitOverride();
+      try {
+        await program.parseAsync(['node', 'vertz', 'db', 'push']);
+      } catch {
+        // Commander may throw on exitOverride
+      }
+
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('tasks.legacy'));
+      warnSpy.mockRestore();
     });
 
     it('db deploy — success with applied migrations', async () => {
@@ -1080,7 +1104,7 @@ describe('createCLI', () => {
       const dbMod = await import('../commands/db');
       pushSpy = vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue({
         ok: true,
-        data: { tablesAffected: [] },
+        data: { sql: '', tablesAffected: [], leftovers: [] },
       } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
