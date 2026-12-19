@@ -1,20 +1,20 @@
 ---
 title: LLM Quick Reference
-description: 'Vertz is a TypeScript backend framework — database ORM, API server, typed SDK, AI agents, custom runtime. Start with vtz create, then use these patterns.'
+description: 'Vertz is a TypeScript backend framework — database ORM, API server, typed SDK, AI agents, CLI. Start with npm create vertz, then use these patterns.'
 ---
 
 ## AI Agent Instructions
 
 <Warning>
-  **Always start with `vtz create`.** Do not manually create project files (`package.json`,
+  **Always start with `npm create vertz`.** Do not manually create project files (`package.json`,
   `tsconfig.json`, entry files). The scaffolded project includes the dev server, typed API client,
   migrations and correct configuration. Modify the scaffolded code to match the user's requirements.
 </Warning>
 
 **Do NOT (project setup):**
 
-- Manually create `tsconfig.json`, `package.json`, or entry files — use `vtz create`
-- Skip `vtz install` or `vtz dev` — they are required after scaffolding
+- Manually create `tsconfig.json`, `package.json`, or entry files — use `npm create vertz`
+- Skip `npm install` or `npm run dev` — they are required after scaffolding
 
 **Do NOT (writing code):**
 
@@ -29,7 +29,7 @@ Vertz is a TypeScript backend framework. It includes:
 - **API server** (`@vertz/server`) — entities, services, REST endpoints, auto-generated OpenAPI
 - **Typed SDK** (`@vertz/fetch`) — a generated client for your entities and services
 - **AI agents** (`@vertz/agents`) — agents, typed tools, workflows on Cloudflare Workers
-- **Custom runtime & CLI** (`vtz`) — Rust-powered dev server, build, test runner
+- **CLI** (`@vertz/cli`, the `vertz` command) — dev server, build, codegen, migrations. Apps run on Node.js 22+, Bun, and Cloudflare Workers
 - **Schema** (`@vertz/schema`) — validation, JSON Schema output, shared across all layers
 
 One schema definition drives every layer. If it builds, it works.
@@ -39,24 +39,24 @@ One schema definition drives every layer. If it builds, it works.
 See [Quickstart](/quickstart) and [Installation](/installation).
 
 ```bash
-vtz create vertz my-app
-cd my-app && vtz install && vtz dev
+npm create vertz@latest my-app
+cd my-app && npm install && npm run dev
 ```
 
-`vtz create` gives you an API project:
+`npm create vertz` gives you an API project:
 
 - `src/server.ts` default-exporting `createServer({ entities, db })`
-- SQLite database with auto-migrations
+- SQLite database with auto-migrations (on Node, through `better-sqlite3`)
 - A `tasks` entity with REST endpoints and access rules
 - OpenAPI spec and typed SDK (auto-generated from your entities)
 
 Available commands:
 
 ```bash
-vtz dev            # Start dev server (API + codegen + migrations)
-vtz test           # Run tests
-vtz run build      # Build for production
-vtz run codegen    # Regenerate typed API client
+npm run dev        # Start dev server (restarts and reruns codegen on every change)
+npx vitest         # Run tests (Vitest)
+npm run build      # Build for production
+npm run codegen    # Regenerate typed API client
 ```
 
 ## Workflow: Adding a Feature
@@ -66,7 +66,7 @@ After scaffolding, follow this checklist to add new features by modifying existi
 1. Define a table and model in `src/schema.ts` and add the model to `src/db.ts`
 2. Create an entity in `src/entities/<name>.entity.ts`
 3. Register the entity in `src/server.ts` (add to `entities` array)
-4. Run `vtz run codegen` to regenerate the typed SDK
+4. Run `npm run codegen` to regenerate the typed SDK (`npm run dev` does this on every change)
 
 ## Typed SDK
 
@@ -166,7 +166,7 @@ Column annotations: `.hidden()` (exclude from API), `.readOnly()` (exclude from 
 
 ## Testing
 
-`vtz test` is the built-in test runner (V8-powered, Vitest-compatible API). Import from `@vertz/test` — no install needed. See [Test Runner](/guides/testing-unit).
+Use [Vitest](https://vitest.dev) for tests: `npm install -D vitest`, import from `vitest`, run `npx vitest`. See [Unit Testing](/guides/testing-unit).
 
 `createTestClient()` provides type-safe server integration tests. See [Server Testing](/guides/testing-server).
 
@@ -212,7 +212,7 @@ Avoid these patterns — they are the most frequent mistakes in Vertz projects. 
 
 | Wrong                             | Right                                     | Why                                                  |
 | --------------------------------- | ----------------------------------------- | ---------------------------------------------------- |
-| Manually creating project files   | `vtz create vertz my-app`                 | Scaffolding configures the dev server, DB and SDK    |
+| Manually creating project files   | `npm create vertz@latest my-app`          | Scaffolding configures the dev server, DB and SDK    |
 | `access: { list: () => true }`    | `access: { list: rules.public }`          | Descriptors are serializable; callbacks are opaque   |
 | `await fetch('/api/tasks')`       | `await api.tasks.list()`                  | The SDK is typed and returns errors as values        |
 | `d.uuid().references('users.id')` | `d.ref.one(() => usersTable, 'authorId')` | FKs live on models via `d.ref.one()`, not on columns |

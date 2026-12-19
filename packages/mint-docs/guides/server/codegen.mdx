@@ -36,33 +36,35 @@ The code generator automatically scans all files in `src/` for entity and access
 
 There are three ways to run the code generator:
 
-**1. Via `vtz dev` (recommended)** — codegen runs automatically on startup and re-runs when schema files change:
+**1. Via `vertz dev` (recommended)** — codegen runs on startup and again after every change in `src/`:
 
 ```bash
-vtz dev
+npx vertz dev
 ```
 
-**2. Via `vtzx vertz codegen`** — run codegen manually:
+On Node, `vertz dev` restarts the server and reruns codegen in parallel. In a Cloudflare project (a `wrangler.toml` / `wrangler.json(c)` at the root), it runs `wrangler dev` and only adds the codegen watcher. Codegen errors are printed but never stop the dev server.
+
+**2. Via `vertz codegen`** — run codegen manually:
 
 ```bash
-vtzx vertz codegen
+npx vertz codegen
 ```
 
-**3. As a build step** — chain codegen before your build or dev scripts:
+**3. As part of a build** — `vertz build` runs codegen before bundling, so a build script needs nothing extra:
 
 ```json
 {
   "scripts": {
-    "dev": "vtz run codegen && vtz dev",
-    "build": "vtz run codegen",
+    "dev": "vertz dev",
+    "build": "vertz build",
     "codegen": "vertz codegen"
   }
 }
 ```
 
 <Note>
-  If your app uses a custom dev server instead of `vtz dev`, you must run codegen explicitly before
-  starting the server. The `vtz dev` unified command handles this automatically.
+  If your app uses a custom dev server instead of `vertz dev` (for example `tsx watch src/main.ts`),
+  run `vertz codegen` yourself before starting it, and again after changing entities or schemas.
 </Note>
 
 ### Generated output
@@ -189,7 +191,7 @@ When the registry is populated, the `Entitlement` type narrows from `string` to 
     The access type generator runs as part of the standard Vertz codegen pipeline:
 
     ```bash
-    vtzx vertz codegen
+    npx vertz codegen
     ```
 
     This produces `.vertz/generated/access.d.ts`.
@@ -227,7 +229,7 @@ await ctx.authorize('project:create', resource); // OK
 
 ### Backward compatibility
 
-When no codegen output exists (e.g., before running `vtzx vertz codegen` for the first time), the `Entitlement` type falls back to `string`. This means:
+When no codegen output exists (e.g., before running `npx vertz codegen` for the first time), the `Entitlement` type falls back to `string`. This means:
 
 - Existing code works without codegen — no breakage
 - Type narrowing activates only when generated types are present
@@ -293,7 +295,7 @@ const access = defineAccess({
 });
 ```
 
-Running `vtzx vertz codegen` produces:
+Running `npx vertz codegen` produces:
 
 ```sql
 -- .vertz/generated/rls-policies.sql

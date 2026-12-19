@@ -3,7 +3,7 @@ title: Runtime Environment
 description: 'What globals and APIs are available inside Vertz server handlers'
 ---
 
-Vertz server handlers run in a Cloudflare-Workers-compatible JavaScript environment. The same code runs locally under `vtz dev` and on the edge under `vtz deploy` — the runtime surface is deliberately aligned with Workers so there is no "works locally, breaks in production" gap.
+Vertz server handlers run on Node.js (22+), Bun, and Cloudflare Workers. Write handlers against the web-standard APIs the three share — `fetch`, `Request`, `Response`, Web Crypto, streams — and the same code runs locally under `vertz dev` and in production on any of them.
 
 ## What's available
 
@@ -26,7 +26,7 @@ Vertz server handlers run in a Cloudflare-Workers-compatible JavaScript environm
 
 **Environment identification:**
 
-- `navigator.userAgent` — identifies the Vertz server runtime (useful for `User-Agent` headers on outbound `fetch`)
+- `navigator.userAgent` — identifies the runtime (for example `Node.js/22`); useful for `User-Agent` headers on outbound `fetch`
 
 **Standard ECMAScript:** `Promise`, `Map`, `Set`, `WeakMap`, `WeakSet`, `Intl`, `JSON`, etc.
 

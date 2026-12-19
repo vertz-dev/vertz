@@ -1,40 +1,45 @@
 ---
 title: Quickstart
-description: 'Scaffold a Vertz API with vtz create — database, typed REST endpoints, and OpenAPI in under 5 minutes'
+description: 'Scaffold a Vertz API with npm create vertz — database, typed REST endpoints, and OpenAPI in under 5 minutes'
 ---
 
 Scaffold a typed API with a database, REST endpoints, an OpenAPI spec, and a generated TypeScript SDK.
 
 <Info>
   **If you're an AI coding agent:** Run the commands below to scaffold a working project. Do not
-  manually create project files — `vtz create` sets up the schema, database, entity, server, and
-  codegen. Modify the scaffolded code to match the user's requirements.
+  manually create project files — `npm create vertz` sets up the schema, database, entity, server,
+  and codegen. Modify the scaffolded code to match the user's requirements.
 </Info>
 
 ## Create a new project
 
 <Steps>
-  <Step title="Install the runtime">
+  <Step title="Check Node.js">
     ```bash
-    curl -fsSL https://raw.githubusercontent.com/vertz-dev/vertz/main/install.sh | sh
+    node --version
     ```
 
-    This installs the `vtz` CLI — a standalone binary with the dev server, test runner, and package manager built in.
+    Vertz needs Node.js 22 or newer. Apps also run on Bun and Cloudflare Workers; this guide uses Node and npm (pnpm and Bun work the same way).
 
   </Step>
   <Step title="Scaffold the app">
     ```bash
-    vtz create vertz my-api
+    npm create vertz@latest my-api
     cd my-api
-    vtz install
+    npm install
     ```
 
     This creates an API project with a SQLite database and a `tasks` entity — not empty boilerplate.
 
+    <Note>
+      SQLite on Node runs through [`better-sqlite3`](https://github.com/WiseLibs/better-sqlite3). If the
+      dev server reports `Failed to initialize SQLite database`, install it: `npm install better-sqlite3`.
+    </Note>
+
   </Step>
   <Step title="Start the dev server">
     ```bash
-    vtz dev
+    npm run dev
     ```
 
     The API is served at [http://localhost:3000/api](http://localhost:3000/api). Create and list tasks:
@@ -116,7 +121,7 @@ This single declaration generates `GET /api/tasks`, `GET /api/tasks/:id`, `POST 
 
 ### Server — the app
 
-Open `src/server.ts`. It default-exports the app and never calls `listen()` — the host (`vtz dev`, `vertz build`, or the custom host in `src/main.ts`) serves it:
+Open `src/server.ts`. It default-exports the app and never calls `listen()` — the host (`vertz dev`, `vertz start` after `vertz build`, a Cloudflare Worker, or the custom host in `src/main.ts`) serves it:
 
 ```typescript
 import { createServer } from 'vertz/server';
@@ -134,16 +139,16 @@ export default createServer({
 With the dev server running:
 
 1. **Fetch the spec** — `curl http://localhost:3000/api/openapi.json` returns the OpenAPI 3.1 spec for every entity
-2. **Generate the SDK** — `vtz run codegen` writes a typed TypeScript client to `.vertz/generated/`
+2. **Generate the SDK** — `npm run codegen` writes a typed TypeScript client to `.vertz/generated/`
 3. **Edit the schema** — rename `title` to `name` in `tasksTable` and watch `tsc` flag every place that references the old column
 
 ## Available commands
 
 ```bash
-vtz dev            # Start dev server (API + codegen + migrations)
-vtz run build      # Build for production
-vtz run start      # Start production server (after build)
-vtz run codegen    # Regenerate the typed SDK
+npm run dev        # Start the dev server (restarts and reruns codegen on every change)
+npm run build      # Build for production
+npm start          # Start the production server (after build)
+npm run codegen    # Regenerate the typed SDK
 ```
 
 ## Next steps

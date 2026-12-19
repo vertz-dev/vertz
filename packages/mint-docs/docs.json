@@ -111,8 +111,8 @@
             "pages": ["guides/testing-unit", "guides/testing-server", "guides/testing-e2e"]
           },
           {
-            "group": "Runtime",
-            "pages": ["guides/debugging", "guides/dev-server-tools"]
+            "group": "Debugging",
+            "pages": ["guides/debugging"]
           }
         ],
         "tab": "Guides"
@@ -192,6 +192,10 @@
     {
       "destination": "/guides/deploy/node",
       "source": "/guides/child-process"
+    },
+    {
+      "destination": "/guides/debugging",
+      "source": "/guides/dev-server-tools"
     }
   ],
   "theme": "mint",

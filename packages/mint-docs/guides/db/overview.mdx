@@ -111,11 +111,10 @@ export function createD1Db(d1: D1Database) {
 </Note>
 
 <Warning>
-  **SQLite requires the `vtz` runtime.** The `vtz` runtime includes a built-in SQLite driver
-  powered by Rust — no extra dependencies needed. If you run scripts with plain `node` instead of
-  `vtz`, SQLite will fail to initialize. Always use `vtz dev`, `vtz test`, or `vtz run <script>` to
-  run code that uses SQLite. For Node.js-only environments (e.g. production without `vtz`), use
-  PostgreSQL instead.
+  **Local SQLite on Node needs `better-sqlite3`.** `@vertz/db` opens the database file through the
+  [`better-sqlite3`](https://github.com/WiseLibs/better-sqlite3) package, an optional peer
+  dependency. Install it with `npm install better-sqlite3`; without it every query fails with
+  `Failed to initialize SQLite database`. Cloudflare D1 and PostgreSQL don't need it.
 </Warning>
 
 ## What's included

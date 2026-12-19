@@ -2,7 +2,7 @@
 
 Vertz uses [Changesets](https://github.com/changesets/changesets) to manage versions, changelogs, and npm publishing.
 
-All `@vertz/*` packages use **fixed versioning** — they always share the same version number.
+All `@vertz/*` packages use **fixed versioning** — they always share the same version number. `scripts/version.sh` also writes it to `version.txt`.
 
 ## For Contributors
 
@@ -11,7 +11,7 @@ All `@vertz/*` packages use **fixed versioning** — they always share the same 
 When your PR includes user-facing changes, add a changeset:
 
 ```bash
-vtzx changeset
+pnpm changeset
 ```
 
 The interactive prompt will ask you to:
@@ -48,16 +48,18 @@ Bad:   Fix bug
 1. Contributors add changesets to their PRs
 2. When PRs with changesets are merged to `main`, the Release workflow creates (or updates) a **Version Packages** PR
 3. The Version PR shows the version bumps and changelog entries for review
-4. When you merge the Version PR, the Release workflow publishes all packages to npm
+4. When you merge the Version PR, the Release workflow builds every package (`pnpm turbo run build`) and publishes each public package whose version is not on npm yet (`scripts/publish.sh`, which runs `pnpm publish -r`)
+
+Releases are plain npm packages: there are no platform binaries to build and nothing to sync besides the package versions and `version.txt`.
 
 ### Manual release (if needed)
 
 ```bash
-# Version packages (updates package.json and CHANGELOG.md)
-vtz run changeset:version
+# Version packages (updates package.json, CHANGELOG.md, pnpm-lock.yaml and version.txt)
+bash scripts/version.sh
 
 # Build and publish to npm
-vtz run changeset:publish
+pnpm run changeset:publish
 ```
 
 ### Pre-releases
@@ -66,17 +68,17 @@ For alpha/beta/rc releases:
 
 ```bash
 # Enter pre-release mode
-vtzx changeset pre enter alpha
+pnpm changeset pre enter alpha
 
 # Add changesets and version as normal
-vtzx changeset
-vtz run changeset:version
+pnpm changeset
+bash scripts/version.sh
 
 # Publish pre-release versions (e.g., 0.2.0-alpha.0)
-vtz run changeset:publish
+pnpm run changeset:publish
 
 # Exit pre-release mode when ready for stable
-vtzx changeset pre exit
+pnpm changeset pre exit
 ```
 
 ## npm Setup

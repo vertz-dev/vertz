@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>A TypeScript backend framework.</strong><br />
-  Database ORM, API server, typed SDK, AI agents, and a custom runtime — one schema drives every layer. If it builds, it works.
+  Database ORM, API server, typed SDK, AI agents, and a CLI — one schema drives every layer. If it builds, it works.
 </p>
 
 <p align="center">
@@ -96,13 +96,13 @@ Change `d.text()` to `d.integer()` on a column — `tsc` lights up red in your e
 ## Try It
 
 ```bash
-vtzx @vertz/create-vertz-app@latest my-app
+npm create vertz@latest my-app
 cd my-app
-vtz install
-vtz run dev
+npm install
+npm run dev
 ```
 
-Or browse the [contacts-api example](./examples/contacts-api) for a minimal API.
+Requires Node.js 22+. Vertz apps run on Node, Bun, and Cloudflare Workers. Or browse the [contacts-api example](./examples/contacts-api) for a minimal API.
 
 ## What You Get
 
@@ -120,7 +120,7 @@ Or browse the [contacts-api example](./examples/contacts-api) for a minimal API.
 Install everything with one dependency:
 
 ```bash
-vtz add vertz
+npm install vertz
 ```
 
 Then import what you need: `vertz/server`, `vertz/db`, `vertz/schema`, `vertz/testing`. For AI agents, install `@vertz/agents` separately.

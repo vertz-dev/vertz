@@ -24,33 +24,51 @@ If you're interested in contributing code in the future, the best way to prepare
 
 ## Development Setup
 
-If you want to run the project locally:
+Requirements:
+
+- **Node.js 22 or newer**
+- **pnpm 10** — the version is pinned in `package.json` (`packageManager: pnpm@10.34.10`). Enable it with `corepack enable`, or install it with `npm i -g pnpm@10` or Volta (`volta install pnpm@10`). An older global pnpm (9.x) breaks the git hooks, so check `pnpm -v` first.
 
 ```bash
-# Requires vtz (https://vertz.dev)
 git clone https://github.com/vertz-dev/vertz.git
 cd vertz
-vtz install
+pnpm install            # also installs the lefthook git hooks
 
-# Run tests
-vtz test
+# Build, type check and test every package (turbo)
+pnpm turbo run build typecheck test
 
-# Type check
-vtz run typecheck
+# One package
+pnpm --filter @vertz/server test
+pnpm --filter @vertz/server exec vitest run --coverage
 
-# Lint
-vtz run lint
+# Lint and format
+pnpm exec oxlint packages/
+pnpm exec oxfmt --check packages/
 ```
+
+Tests run on [Vitest](https://vitest.dev). The lefthook `pre-push` hook runs the lint, format, build, typecheck and test gates; don't skip it with `--no-verify`.
 
 ## Project Structure
 
 ```
 packages/
-  schema/      # @vertz/schema — validation and type inference
-  server/      # @vertz/server — HTTP framework, modules, middleware
-  compiler/    # @vertz/compiler — static analysis and code generation
-  testing/     # @vertz/testing — integration test utilities
-plans/         # Design docs and implementation plans
+  schema/        # @vertz/schema — validation and type inference
+  db/            # @vertz/db — typed ORM and migrations (PostgreSQL, SQLite, D1)
+  server/        # @vertz/server — entities, services, access rules, auth
+  core/          # @vertz/core — app core and the Node adapter
+  errors/        # @vertz/errors — errors as values
+  fetch/         # @vertz/fetch — HTTP client used by the generated SDK
+  openapi/       # @vertz/openapi — OpenAPI generation
+  compiler/      # @vertz/compiler — static analysis
+  codegen/       # @vertz/codegen — SDK and type generation
+  cli/           # @vertz/cli — the `vertz` command (dev, build, start, codegen, db)
+  agents/        # @vertz/agents — agents, tools and workflows
+  cloudflare/    # @vertz/cloudflare — Cloudflare Workers adapter
+  testing/       # @vertz/testing — typed test client
+  vertz/         # vertz — meta-package re-exporting the public packages
+  create-vertz*/ # project scaffolding
+  mint-docs/     # documentation site (Mintlify)
+plans/           # Design docs and implementation plans
 ```
 
 ## Code Conventions

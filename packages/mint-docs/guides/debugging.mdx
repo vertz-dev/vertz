@@ -1,69 +1,52 @@
 ---
-title: Debugging with Chrome DevTools
-description: 'Debug your Vertz API with Chrome DevTools or VS Code using the V8 Inspector Protocol'
+title: Debugging
+description: 'Debug your Vertz API with the Node.js inspector in VS Code or Chrome DevTools'
 ---
 
-The Vertz runtime includes built-in V8 Inspector Protocol support. Use `--inspect` to debug your server code with Chrome DevTools or VS Code — set breakpoints in entity hooks, custom actions, service handlers and database calls, step through code, and inspect variables in your original `.ts` source files.
+Vertz apps run on Node.js, so you debug them with the standard Node inspector — set breakpoints in entity hooks, custom actions, service handlers and database calls, step through code, and inspect variables in your original `.ts` files.
 
-## Quick start
+`console.log` output from your server code prints in the terminal running `vertz dev`, which is often enough for a quick look at a value.
 
-```bash
-vtz dev --inspect
-```
+## VS Code: debug the dev server
 
-Open `chrome://inspect` in Chrome, then click **inspect** next to your Vertz target. Send a request to your API (for example `curl http://localhost:3000/api/tasks`) and execution stops at any breakpoint on the request's path.
+`vertz dev` runs your app in a separate Node process and replaces it with a fresh one after every change. VS Code's **JavaScript Debug Terminal** attaches to every Node process started from it, including each new server process:
 
-## VS Code setup
+1. Open the Command Palette and run **Debug: JavaScript Debug Terminal**
+2. In that terminal, run `npm run dev`
+3. Set breakpoints in your `.ts` files — they hit when a request reaches that code
 
-Create `.vscode/launch.json` in your project:
+The dev server bundles `src/server.ts` with source maps, so breakpoints and stack traces point at your TypeScript source. After a file change, the debugger attaches to the new server process automatically.
 
-```json
-{
-  "version": "0.2.0",
-  "configurations": [
-    {
-      "name": "Attach to Vertz",
-      "type": "node",
-      "request": "attach",
-      "port": 9229,
-      "restart": true,
-      "skipFiles": ["<node_internals>/**"],
-      "sourceMapPathOverrides": {
-        "*": "${workspaceFolder}/*"
-      }
-    }
-  ]
-}
-```
+## Chrome DevTools: debug a production build
 
-1. Start the dev server: `vtz dev --inspect`
-2. In VS Code, open the **Run and Debug** panel (`Cmd+Shift+D` / `Ctrl+Shift+D`)
-3. Select **Attach to Vertz** and press `F5`
-4. Set breakpoints in your `.ts` files — they hit when a request reaches that code
-
-The `restart: true` option automatically reconnects the debugger when the isolate restarts (e.g., after a file change).
-
-## CLI flags
-
-| Flag                    | Description                                              |
-| ----------------------- | -------------------------------------------------------- |
-| `--inspect`             | Enable inspector on port 9229                            |
-| `--inspect-brk`         | Enable inspector and pause before the entry module loads |
-| `--inspect-port <port>` | Set a custom inspector port (implies `--inspect`)        |
-
-### Examples
+To debug in Chrome DevTools, build with source maps and run `vertz start` (a single process) under the inspector:
 
 ```bash
-vtz dev --inspect                  # Inspector on default port 9229
-vtz dev --inspect-brk              # Pause at startup, wait for debugger
-vtz dev --inspect-port 9230        # Inspector on custom port
+npx vertz build --sourcemap
+node --inspect --enable-source-maps node_modules/@vertz/cli/dist/vertz.js start
 ```
 
-## Breakpoint debugging
+Open `chrome://inspect` in Chrome, then click **inspect** next to the Node target. Send a request to your API (for example `curl http://localhost:3000/api/tasks`) and execution stops at any breakpoint on the request's path.
 
-`vtz dev` loads your server entry (`src/server.ts`) into a persistent V8 isolate and routes every `/api/*` request through it. The inspector serves source maps, so DevTools maps the compiled code back to your original source.
+Use `--inspect-brk` instead of `--inspect` to pause before any code runs — useful for debugging `createServer()`, `createAuth()` and `createDb()` setup. Use `--inspect=9230` to pick another port if 9229 is taken.
 
-Breakpoints work anywhere that runs in that isolate:
+## Debugging tests
+
+Vitest runs tests under the inspector with `--inspect-brk`. Disable file parallelism so a single process runs the tests:
+
+```bash
+npx vitest --inspect-brk --no-file-parallelism src/tasks.test.ts
+```
+
+Attach Chrome DevTools (`chrome://inspect`) or run the command from a VS Code JavaScript Debug Terminal.
+
+## Cloudflare Workers
+
+In a Cloudflare project, `vertz dev` runs `wrangler dev`. Press `d` in the wrangler output to open DevTools for the Worker. See the [Cloudflare deployment guide](/guides/deploy/cloudflare).
+
+## What you can break in
+
+Breakpoints work anywhere in your server code:
 
 - Entity `before` and `after` hooks and custom action handlers
 - Service action handlers
@@ -71,73 +54,8 @@ Breakpoints work anywhere that runs in that isolate:
 - Database calls — step into a `ctx.entity` or `db` call from your handler to inspect the input and the result
 - `src/server.ts` and any module it imports
 
-When a breakpoint hits, the HTTP response is paused until you resume execution in the debugger.
-
 <Note>
   Access rules (`rules.*`) are declarative descriptors evaluated by the framework, so there is no
   function body of yours to break in. To debug a denied request, check the error response and the
   rule definition, or put a breakpoint in the hook or handler that should run after the check.
 </Note>
-
-`console.log` output from your server code prints in the terminal running `vtz dev`, which is often enough for a quick look at a value.
-
-## `--inspect-brk` workflow
-
-Use `--inspect-brk` when you need to debug code that runs during startup — before the dev server begins handling requests.
-
-```bash
-vtz dev --inspect-brk
-```
-
-The terminal shows:
-
-```
-[Server] Waiting for debugger to attach...
-```
-
-The runtime pauses before loading your server entry. Connect a debugger (Chrome DevTools or VS Code) — the runtime unblocks, then immediately pauses at the first statement of your entry module. From there you can step through your initialization code and press **Resume** when ready.
-
-This is useful for:
-
-- Debugging module initialization order
-- Inspecting `createServer()`, `createAuth()` and `createDb()` setup code
-- Diagnosing startup crashes
-
-`--inspect-brk` is **one-shot** — it only pauses on the initial startup. When the isolate restarts after a file change, it does not pause again.
-
-## Known limitations
-
-- **Breakpoints are lost on restart.** When a file changes, the V8 isolate restarts and all breakpoints are cleared. VS Code with `restart: true` reconnects automatically, but you need to re-set breakpoints (or use `debugger;` statements in source).
-- **Single debugger session.** Only one debugger can connect at a time.
-- **Local only.** The inspector binds to `127.0.0.1` — no remote debugging over the network.
-
-## Troubleshooting
-
-### Inspector port in use
-
-If you see an error about the inspector port being in use when starting the dev server, another process is already listening on port 9229. Use a custom port:
-
-```bash
-vtz dev --inspect-port 9230
-```
-
-Or find and stop the other process:
-
-```bash
-lsof -i :9229
-```
-
-### Source maps not loading
-
-If DevTools shows compiled code instead of your `.ts` source:
-
-1. Check that the dev server is running (source maps are served over HTTP from the dev server port)
-2. In DevTools, open **Settings > Preferences** and ensure **Enable JavaScript source maps** is checked
-3. Try closing and reopening the DevTools panel
-
-### Breakpoints not hitting
-
-- Ensure the code runs in the dev server's isolate — code in tests or in a separate process (such as `src/main.ts` run outside `vtz dev`) isn't attached to this inspector.
-- Make sure a request actually reaches the code: hooks and handlers only run when their route is called.
-- Check the **Sources** panel in DevTools — your file should appear under the source tree. If it's missing, the module hasn't been imported yet.
-- Try adding a `debugger;` statement in your source code as a fallback.
