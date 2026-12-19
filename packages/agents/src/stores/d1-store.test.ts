@@ -1,16 +1,16 @@
-import { Database } from '@vertz/sqlite';
-import { describe, expect, it } from '@vertz/test';
+import Database from 'better-sqlite3';
+import { describe, expect, it } from 'vitest';
 import type { Message } from '../loop/react-loop';
 import { d1Store } from './d1-store';
 import type { D1Binding } from './d1-store';
 import type { AgentSession } from './types';
 
 // ---------------------------------------------------------------------------
-// Mock D1 binding using @vertz/sqlite
+// Mock D1 binding using better-sqlite3
 // ---------------------------------------------------------------------------
 
 /**
- * Creates a mock D1 binding backed by @vertz/sqlite in-memory.
+ * Creates a mock D1 binding backed by an in-memory better-sqlite3 database.
  * This mimics the D1 API surface used by d1Store.
  */
 function mockD1Binding(): D1Binding {

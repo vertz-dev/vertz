@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { s } from '@vertz/schema';
 import { agent } from '../agent';
 import type { LLMAdapter } from '../loop/react-loop';

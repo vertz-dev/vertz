@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { Message } from '../loop/react-loop';
 import { memoryStore } from './memory-store';
 import type { AgentSession } from './types';

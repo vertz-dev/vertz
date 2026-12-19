@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock } from '@vertz/test';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createAdapter } from './create-adapter';
 
 // ---------------------------------------------------------------------------

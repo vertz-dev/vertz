@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach, beforeEach } from '@vertz/test';
+import { describe, expect, it, afterEach, beforeEach } from 'vitest';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unlinkSync } from 'node:fs';

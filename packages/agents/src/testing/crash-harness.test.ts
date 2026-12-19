@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { sqliteStore } from '../stores/sqlite-store';
 import type { AgentSession } from '../stores/types';
 import { crashAfterToolResults } from './crash-harness';

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock } from '@vertz/test';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { s } from '@vertz/schema';
 import { tool } from '../tool';
 import { createAnthropicAdapter } from './anthropic';
@@ -11,7 +11,7 @@ const originalFetch = globalThis.fetch;
 const originalEnv = { ...process.env };
 
 function mockFetch(response: unknown, status = 200) {
-  globalThis.fetch = mock(async () => new Response(JSON.stringify(response), { status }));
+  globalThis.fetch = vi.fn(async () => new Response(JSON.stringify(response), { status }));
 }
 
 afterEach(() => {
@@ -62,7 +62,7 @@ describe('createAnthropicAdapter()', () => {
         expect(result.toolCalls).toEqual([]);
         expect(result.usage).toEqual({ inputTokens: 12, outputTokens: 3 });
 
-        const fetchMock = globalThis.fetch as ReturnType<typeof mock>;
+        const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
         expect(fetchMock).toHaveBeenCalledTimes(1);
 
         const [url, options] = fetchMock.mock.calls[0];
@@ -153,7 +153,7 @@ describe('createAnthropicAdapter()', () => {
           { role: 'system', content: 'Rule two.' },
         ]);
 
-        const fetchMock = globalThis.fetch as ReturnType<typeof mock>;
+        const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
         const body = JSON.parse(fetchMock.mock.calls[0][1].body);
         expect(body.system).toBe('Rule one.\n\nRule two.');
         expect(body.messages).toEqual([{ role: 'user', content: 'Hi' }]);
@@ -196,7 +196,7 @@ describe('createAnthropicAdapter()', () => {
           { role: 'user', content: 'thanks' },
         ]);
 
-        const fetchMock = globalThis.fetch as ReturnType<typeof mock>;
+        const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
         const body = JSON.parse(fetchMock.mock.calls[0][1].body);
 
         expect(body.messages).toEqual([
@@ -251,7 +251,7 @@ describe('createAnthropicAdapter()', () => {
           { role: 'tool', toolCallId: 'toolu_1', toolName: 'test', content: '{"y":"a"}' },
         ]);
 
-        const fetchMock = globalThis.fetch as ReturnType<typeof mock>;
+        const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
         const body = JSON.parse(fetchMock.mock.calls[0][1].body);
         expect(body.messages[1]).toEqual({
           role: 'assistant',
@@ -320,7 +320,7 @@ describe('createAnthropicAdapter()', () => {
 
         await adapter.chat([{ role: 'user', content: 'Hi' }]);
 
-        const fetchMock = globalThis.fetch as ReturnType<typeof mock>;
+        const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
         const body = JSON.parse(fetchMock.mock.calls[0][1].body);
         expect(body.tools).toBeUndefined();
       });
@@ -404,7 +404,7 @@ describe('createAnthropicAdapter()', () => {
           },
         ]);
 
-        const fetchMock = globalThis.fetch as ReturnType<typeof mock>;
+        const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
         const body = JSON.parse(fetchMock.mock.calls[0][1].body);
         const ids = body.messages[1].content.map((b: { id: string }) => b.id);
         expect(new Set(ids).size).toBe(2);
@@ -443,7 +443,7 @@ describe('createAnthropicAdapter()', () => {
           { role: 'tool', toolCallId: 'toolu_1', toolName: 'test', content: '{"y":"a"}' },
         ]);
 
-        const fetchMock = globalThis.fetch as ReturnType<typeof mock>;
+        const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
         const body = JSON.parse(fetchMock.mock.calls[0][1].body);
         expect(body.messages).toEqual([
           { role: 'user', content: 'start' },
@@ -546,7 +546,7 @@ describe('createAnthropicAdapter()', () => {
 
         await adapter.chat([{ role: 'user', content: 'Hi' }]);
 
-        const fetchMock = globalThis.fetch as ReturnType<typeof mock>;
+        const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
         const headers = fetchMock.mock.calls[0][1].headers;
         expect(headers['x-api-key']).toBe('k');
         expect(headers['Authorization']).toBeUndefined();

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import type { Message } from '../loop/react-loop';
 import { sqliteStore } from './sqlite-store';
 import type { AgentSession } from './types';
@@ -467,7 +467,7 @@ describe('sqliteStore()', () => {
   describe('Given appendMessages is called with a session carrying userId/tenantId', () => {
     describe('When we read the raw agent_messages rows', () => {
       it('Then user_id and tenant_id are denormalized onto every row (#2847 bridge)', async () => {
-        const { Database } = await import('@vertz/sqlite');
+        const { default: Database } = await import('better-sqlite3');
         const path = `/tmp/agent-bridge-denorm-${Date.now()}-${Math.random()}.db`;
         const store = sqliteStore({ path });
         const session = makeSession({
@@ -488,7 +488,7 @@ describe('sqliteStore()', () => {
         // Open the same file via the raw sqlite driver; inspect the rows directly.
         const raw = new Database(path);
         const rows = raw
-          .prepare<{ user_id: string | null; tenant_id: string | null }, [string]>(
+          .prepare<[string], { user_id: string | null; tenant_id: string | null }>(
             'SELECT user_id, tenant_id FROM agent_messages WHERE session_id = ? ORDER BY seq',
           )
           .all(session.id);

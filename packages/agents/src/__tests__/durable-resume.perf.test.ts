@@ -9,7 +9,7 @@
 // Gate: < 200ms for 10 steps on in-memory SQLite. If CI makes this flaky,
 // rename back to `.local.ts` and drop from default test collection.
 
-import { describe, expect, it } from '@vertz/test';
+import { describe, expect, it } from 'vitest';
 import { s } from '@vertz/schema';
 import { agent } from '../agent';
 import type { LLMAdapter } from '../loop/react-loop';
