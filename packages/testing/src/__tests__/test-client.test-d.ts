@@ -1,4 +1,4 @@
-import { describe, it } from '@vertz/test';
+import { describe, it } from 'vitest';
 import { d } from '@vertz/db';
 import { createServer, entity, rules, service, type EntityDbAdapter } from '@vertz/server';
 import { createTestClient } from '../index';

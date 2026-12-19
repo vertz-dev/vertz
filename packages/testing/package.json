@@ -26,7 +26,7 @@
   },
   "scripts": {
     "build": "vtzx vertz-build",
-    "test": "vtz test",
+    "test": "vitest run",
     "typecheck": "tsgo --noEmit"
   },
   "dependencies": {
