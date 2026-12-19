@@ -90,7 +90,7 @@ describe('Feature: vertz dev database schema sync', () => {
 
       const result = await syncSchema(sqliteContext(tasksSchema('notes')));
 
-      expect(result).toEqual({ additions: [], leftovers: [], sql: '' });
+      expect(result).toEqual({ additions: [], leftovers: [], blocked: [], sql: '' });
     });
   });
 
@@ -142,6 +142,57 @@ describe('Feature: vertz dev database schema sync', () => {
       );
 
       expect(result.leftovers).toEqual([{ table: 'tasks', column: 'title', blocksInserts: true }]);
+    });
+  });
+
+  describe('Given a table with rows and the starter createdAt/updatedAt columns are added', () => {
+    it('then SQLite rebuilds the table, keeps the rows and fills both columns', async () => {
+      await syncSchema(sqliteContext(tasksSchema()));
+      await connection.queryFn(`INSERT INTO "tasks" ("id", "title") VALUES ('1', 'keep me')`, []);
+      const withTimestamps = createSnapshot([
+        d.table('tasks', {
+          id: d.uuid().primary(),
+          title: d.text(),
+          createdAt: d.timestamp().default('now').readOnly(),
+          updatedAt: d.timestamp().autoUpdate().readOnly(),
+        }),
+      ]);
+
+      const result = await syncSchema(sqliteContext(withTimestamps));
+
+      expect(result.additions).toEqual(['tasks.createdAt', 'tasks.updatedAt']);
+      const { rows } = await connection.queryFn(
+        'SELECT "title", "created_at" IS NOT NULL AS "c", "updated_at" IS NOT NULL AS "u" FROM "tasks"',
+        [],
+      );
+      expect(rows).toEqual([{ title: 'keep me', c: 1, u: 1 }]);
+      expect((await syncSchema(sqliteContext(withTimestamps))).sql).toBe('');
+    });
+  });
+
+  describe('Given a column that needs a rebuild and a leftover column on the same table', () => {
+    it('then the column is not added, the leftover keeps its data and the column is reported', async () => {
+      await syncSchema(sqliteContext(tasksSchema('notes')));
+      await connection.queryFn(
+        `INSERT INTO "tasks" ("id", "title", "notes") VALUES ('1', 't', 'precious')`,
+        [],
+      );
+      const withoutNotes = createSnapshot([
+        d.table('tasks', {
+          id: d.uuid().primary(),
+          title: d.text(),
+          slug: d.text().nullable().unique(),
+          summary: d.text().nullable(),
+        }),
+      ]);
+
+      const result = await syncSchema(sqliteContext(withoutNotes));
+
+      expect(result.blocked).toEqual([{ table: 'tasks', column: 'slug', leftovers: ['notes'] }]);
+      expect(result.additions).toEqual(['tasks.summary']);
+      expect(await columnsOf('tasks')).toEqual(['id', 'title', 'notes', 'summary']);
+      const { rows } = await connection.queryFn('SELECT "notes" FROM "tasks"', []);
+      expect(rows).toEqual([{ notes: 'precious' }]);
     });
   });
 
@@ -428,7 +479,12 @@ describe('createDbSyncer', () => {
       const sync = createDbSyncer({
         load: async () => context,
         log,
-        sync: async () => ({ additions: ['tasks.notes'], leftovers: [], sql: 'ALTER …' }),
+        sync: async () => ({
+          additions: ['tasks.notes'],
+          leftovers: [],
+          blocked: [],
+          sql: 'ALTER …',
+        }),
       });
 
       await sync();
@@ -450,6 +506,7 @@ describe('createDbSyncer', () => {
             { table: 'tasks', column: 'notes', blocksInserts: false },
             { table: 'tasks', column: 'title', blocksInserts: true },
           ],
+          blocked: [],
           sql: '',
         }),
       });
@@ -461,6 +518,51 @@ describe('createDbSyncer', () => {
         'Database: tasks.notes is no longer in the schema. vertz dev never drops columns, so it stays with its data.',
         'Database: tasks.title is no longer in the schema. vertz dev never drops columns, so it stays with its data. It is NOT NULL without a default, so inserts into tasks fail until you drop it.',
       ]);
+    });
+  });
+
+  describe('Given a column the sync cannot add without dropping leftover data', () => {
+    it('then it explains why once', async () => {
+      const { errors, log } = fakeLog();
+      const sync = createDbSyncer({
+        load: async () => fakeContext(),
+        log,
+        sync: async () => ({
+          additions: [],
+          leftovers: [],
+          blocked: [{ table: 'tasks', column: 'slug', leftovers: ['notes'] }],
+          sql: '',
+        }),
+      });
+
+      await sync();
+      await sync();
+
+      expect(errors).toEqual([
+        'Database: tasks.slug was not added. SQLite can only add it by rebuilding tasks, and the rebuild would drop tasks.notes, which the schema no longer declares. Drop it with `vertz db migrate` or declare it again, then save.',
+      ]);
+    });
+  });
+
+  describe('Given the sync keeps failing the same way for the same schema', () => {
+    it('then it prints the error once, and again after the schema changes', async () => {
+      const { errors, log } = fakeLog();
+      let snapshot = tasksSchema();
+      const sync = createDbSyncer({
+        load: async () => fakeContext({ currentSnapshot: snapshot }),
+        log,
+        sync: () =>
+          Promise.reject(new Error('UNIQUE constraint failed: __vertz_rebuild_tasks.slug')),
+      });
+
+      await sync();
+      await sync();
+      snapshot = tasksSchema('notes');
+      await sync();
+
+      const message =
+        'Database schema sync failed: UNIQUE constraint failed: tasks.slug. A new UNIQUE column needs distinct values in the existing rows: make it .nullable() (existing rows get NULL), or give the rows distinct values first.';
+      expect(errors).toEqual([message, message]);
     });
   });
 

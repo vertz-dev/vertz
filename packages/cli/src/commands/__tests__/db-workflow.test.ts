@@ -41,13 +41,23 @@ function schemaV1(): SchemaSnapshot {
   ]);
 }
 
-function schemaV2(): SchemaSnapshot {
+type Variant = 'priority' | 'timestamps';
+
+/** `priority` is a plain ADD COLUMN; the starter's timestamps need a table rebuild on SQLite. */
+function schemaV2(variant: Variant = 'priority'): SchemaSnapshot {
+  const added =
+    variant === 'priority'
+      ? { priority: d.integer().default(0) }
+      : {
+          createdAt: d.timestamp().default('now').readOnly(),
+          updatedAt: d.timestamp().autoUpdate().readOnly(),
+        };
   return createSnapshot([
     d.table('tasks', {
       id: d.uuid().primary(),
       title: d.text(),
       completed: d.boolean().default(false),
-      priority: d.integer().default(0),
+      ...added,
     }),
   ]);
 }
@@ -140,72 +150,90 @@ describe.each([
     rmSync(dir, { recursive: true, force: true });
   });
 
-  describe('Given vertz dev synced a new column into the development database', () => {
-    beforeEach(async () => {
-      const synced = await syncSchema({
-        dialectName: dev.dialect.name,
-        dialect: dev.dialect,
-        currentSnapshot: schemaV2(),
-        queryFn: dev.queryFn,
-        close: async () => {},
+  describe.each([
+    ['priority', ['tasks.priority']],
+    ['timestamps', ['tasks.createdAt', 'tasks.updatedAt']],
+  ] as const)(
+    'Given vertz dev synced new %s columns into the development database',
+    (variant, additions) => {
+      beforeEach(async () => {
+        const synced = await syncSchema({
+          dialectName: dev.dialect.name,
+          dialect: dev.dialect,
+          currentSnapshot: schemaV2(variant),
+          queryFn: dev.queryFn,
+          close: async () => {},
+        });
+        expect(synced.additions).toEqual(additions);
       });
-      expect(synced.additions).toEqual(['tasks.priority']);
-    });
 
-    describe('When vertz db migrate generates the migration', () => {
-      it('then it succeeds and records the migration', async () => {
-        const result = await dbMigrateAction({
-          ctx: await context(dev, schemaV2()),
-          name: 'add-priority',
-          dryRun: false,
+      describe('When vertz db migrate generates the migration', () => {
+        it('then it succeeds and records the migration', async () => {
+          const result = await dbMigrateAction({
+            ctx: await context(dev, schemaV2(variant)),
+            name: 'add-priority',
+            dryRun: false,
+          });
+
+          expect(result.ok).toBe(true);
+          const { rows } = await dev.queryFn(
+            'SELECT "name" FROM "_vertz_migrations" ORDER BY "id"',
+            [],
+          );
+          expect(rows.map((row) => row.name)).toEqual(['0001_init.sql', '0002_add-priority.sql']);
         });
 
-        expect(result.ok).toBe(true);
-        const { rows } = await dev.queryFn(
-          'SELECT "name" FROM "_vertz_migrations" ORDER BY "id"',
-          [],
-        );
-        expect(rows.map((row) => row.name)).toEqual(['0001_init.sql', '0002_add-priority.sql']);
-      });
+        it('then vertz db status reports nothing pending and no changes', async () => {
+          await dbMigrateAction({
+            ctx: await context(dev, schemaV2(variant)),
+            name: 'p',
+            dryRun: false,
+          });
 
-      it('then vertz db status reports nothing pending and no changes', async () => {
-        await dbMigrateAction({ ctx: await context(dev, schemaV2()), name: 'p', dryRun: false });
+          const status = await dbStatusAction({ ctx: await context(dev, schemaV2(variant)) });
 
-        const status = await dbStatusAction({ ctx: await context(dev, schemaV2()) });
-
-        expect(status.ok).toBe(true);
-        if (!status.ok) return;
-        expect(status.data.pending).toEqual([]);
-        expect(status.data.codeChanges).toEqual([]);
-        expect(status.data.drift).toEqual([]);
-      });
-
-      it('then vertz db deploy on a fresh database applies both migrations', async () => {
-        await dbMigrateAction({ ctx: await context(dev, schemaV2()), name: 'p', dryRun: false });
-        const fresh = await connect('prod.db');
-
-        const deployed = await dbDeployAction({
-          ctx: await context(fresh, schemaV2()),
-          dryRun: false,
+          expect(status.ok).toBe(true);
+          if (!status.ok) return;
+          expect(status.data.pending).toEqual([]);
+          expect(status.data.codeChanges).toEqual([]);
+          expect(status.data.drift).toEqual([]);
         });
 
-        expect(deployed.ok && deployed.data.applied).toEqual(['0001_init.sql', '0002_p.sql']);
-        const again = await dbDeployAction({
-          ctx: await context(fresh, schemaV2()),
-          dryRun: false,
+        it('then vertz db deploy on a fresh database applies both migrations', async () => {
+          await dbMigrateAction({
+            ctx: await context(dev, schemaV2(variant)),
+            name: 'p',
+            dryRun: false,
+          });
+          const fresh = await connect('prod.db');
+
+          const deployed = await dbDeployAction({
+            ctx: await context(fresh, schemaV2(variant)),
+            dryRun: false,
+          });
+
+          expect(deployed.ok && deployed.data.applied).toEqual(['0001_init.sql', '0002_p.sql']);
+          const again = await dbDeployAction({
+            ctx: await context(fresh, schemaV2(variant)),
+            dryRun: false,
+          });
+          expect(again.ok && again.data.applied).toEqual([]);
         });
-        expect(again.ok && again.data.applied).toEqual([]);
+
+        it('then vertz db push afterwards has nothing to do', async () => {
+          await dbMigrateAction({
+            ctx: await context(dev, schemaV2(variant)),
+            name: 'p',
+            dryRun: false,
+          });
+
+          const pushed = await dbPushAction({ ctx: await context(dev, schemaV2(variant)) });
+
+          expect(pushed.ok && pushed.data.sql).toBe('');
+        });
       });
-
-      it('then vertz db push afterwards has nothing to do', async () => {
-        await dbMigrateAction({ ctx: await context(dev, schemaV2()), name: 'p', dryRun: false });
-
-        const pushed = await dbPushAction({ ctx: await context(dev, schemaV2()) });
-
-        expect(pushed.ok && pushed.data.sql).toBe('');
-      });
-    });
-  });
+    },
+  );
 
   describe('Given the migration SQL fails against the development database', () => {
     it('then vertz db migrate returns the error and records nothing', async () => {

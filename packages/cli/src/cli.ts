@@ -368,6 +368,13 @@ export function createCLI(): Command {
             'Use `vertz db migrate` to drop or rename it.',
         );
       }
+      for (const { table, column, leftovers } of result.blocked) {
+        console.warn(
+          `${table}.${column} was not added: SQLite can only add it by rebuilding ${table}, ` +
+            `which would drop ${leftovers.map((c) => `${table}.${c}`).join(', ')} (no longer in ` +
+            'the schema). Drop it with `vertz db migrate` first.',
+        );
+      }
     });
 
   dbCommand

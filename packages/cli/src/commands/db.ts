@@ -23,7 +23,7 @@ import {
   reset,
 } from '@vertz/db';
 import { err, ok, type Result } from '@vertz/errors';
-import { type LeftoverColumn, syncSchema } from '../dev-server/db-sync';
+import { type BlockedColumn, type LeftoverColumn, syncSchema } from '../dev-server/db-sync';
 import type { IntrospectContext } from './load-db-context';
 
 // ---------------------------------------------------------------------------
@@ -59,6 +59,8 @@ export interface DbPushOptions {
 export interface DbPushResult extends PushResult {
   /** Columns the database has but the schema no longer declares (push never drops them). */
   leftovers: LeftoverColumn[];
+  /** New columns SQLite could only add by rebuilding a table that has leftover columns. */
+  blocked: BlockedColumn[];
 }
 
 /**
@@ -70,7 +72,7 @@ export interface DbPushResult extends PushResult {
 export async function dbPushAction(options: DbPushOptions): Promise<Result<DbPushResult, Error>> {
   const { ctx } = options;
   try {
-    const { sql, additions, leftovers } = await syncSchema({
+    const { sql, additions, leftovers, blocked } = await syncSchema({
       dialectName: ctx.dialect.name,
       dialect: ctx.dialect,
       currentSnapshot: ctx.currentSnapshot,
@@ -81,7 +83,7 @@ export async function dbPushAction(options: DbPushOptions): Promise<Result<DbPus
     const tablesAffected = [
       ...new Set(additions.map((a) => (a.startsWith('table ') ? a.slice(6) : a.split('.')[0]))),
     ].filter((t): t is string => t !== undefined);
-    return ok({ sql, tablesAffected, leftovers });
+    return ok({ sql, tablesAffected, leftovers, blocked });
   } catch (error) {
     return err(new Error(error instanceof Error ? error.message : String(error)));
   }

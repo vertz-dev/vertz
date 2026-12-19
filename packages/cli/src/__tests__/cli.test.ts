@@ -776,7 +776,12 @@ describe('createCLI', () => {
       const dbMod = await import('../commands/db');
       pushSpy = vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue({
         ok: true,
-        data: { sql: 'ALTER TABLE ...', tablesAffected: ['users', 'tasks'], leftovers: [] },
+        data: {
+          sql: 'ALTER TABLE ...',
+          tablesAffected: ['users', 'tasks'],
+          leftovers: [],
+          blocked: [],
+        },
       } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
@@ -795,7 +800,7 @@ describe('createCLI', () => {
       const dbMod = await import('../commands/db');
       pushSpy = vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue({
         ok: true,
-        data: { sql: '', tablesAffected: [], leftovers: [] },
+        data: { sql: '', tablesAffected: [], leftovers: [], blocked: [] },
       } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
@@ -818,6 +823,7 @@ describe('createCLI', () => {
           sql: '',
           tablesAffected: [],
           leftovers: [{ table: 'tasks', column: 'legacy', blocksInserts: false }],
+          blocked: [],
         },
       } as never) as Mock<(...args: unknown[]) => unknown>;
 
@@ -830,6 +836,34 @@ describe('createCLI', () => {
       }
 
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('tasks.legacy'));
+      warnSpy.mockRestore();
+    });
+
+    it('db push — explains a column SQLite cannot add without dropping leftover data', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const dbMod = await import('../commands/db');
+      pushSpy = vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue({
+        ok: true,
+        data: {
+          sql: '',
+          tablesAffected: [],
+          leftovers: [],
+          blocked: [{ table: 'tasks', column: 'slug', leftovers: ['legacy'] }],
+        },
+      } as never) as Mock<(...args: unknown[]) => unknown>;
+
+      const program = createCLI();
+      program.exitOverride();
+      try {
+        await program.parseAsync(['node', 'vertz', 'db', 'push']);
+      } catch {
+        // Commander may throw on exitOverride
+      }
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        'tasks.slug was not added: SQLite can only add it by rebuilding tasks, which would drop ' +
+          'tasks.legacy (no longer in the schema). Drop it with `vertz db migrate` first.',
+      );
       warnSpy.mockRestore();
     });
 
@@ -1104,7 +1138,7 @@ describe('createCLI', () => {
       const dbMod = await import('../commands/db');
       pushSpy = vi.spyOn(dbMod, 'dbPushAction').mockResolvedValue({
         ok: true,
-        data: { sql: '', tablesAffected: [], leftovers: [] },
+        data: { sql: '', tablesAffected: [], leftovers: [], blocked: [] },
       } as never) as Mock<(...args: unknown[]) => unknown>;
 
       const program = createCLI();
