@@ -194,6 +194,36 @@ describe('createLocalSqliteDriver', () => {
     });
   });
 
+  describe('Given SQL with several statements and no params (a migration file)', () => {
+    describe('When running it through query()', () => {
+      it('Then runs every statement and returns []', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        const result = await driver.query(
+          'CREATE TABLE a (id INTEGER);\n\nCREATE TABLE b (id INTEGER);',
+        );
+        const tables = await driver.query<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+        );
+
+        expect(result).toEqual([]);
+        expect(tables).toEqual([{ name: 'a' }, { name: 'b' }]);
+        await driver.close();
+      });
+    });
+
+    describe('When the statements come with params', () => {
+      it('Then rejects instead of running them unbound', async () => {
+        const driver = await createLocalSqliteDriver(':memory:');
+
+        await expect(
+          driver.query('CREATE TABLE a (id INTEGER); INSERT INTO a (id) VALUES (?);', [1]),
+        ).rejects.toThrow(/more than one statement/);
+        await driver.close();
+      });
+    });
+  });
+
   describe('Given a driver without table schema', () => {
     describe('When querying', () => {
       it('Then returns raw values without conversion', async () => {

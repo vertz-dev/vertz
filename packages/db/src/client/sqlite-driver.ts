@@ -336,6 +336,11 @@ function toBindArgs(sql: string, params: unknown[] | undefined): unknown[] {
   return [named];
 }
 
+/** better-sqlite3's error when `prepare()` gets more than one statement. */
+function isMultiStatementError(error: unknown): boolean {
+  return error instanceof RangeError && error.message.includes('more than one statement');
+}
+
 // ---------------------------------------------------------------------------
 // createLocalSqliteDriver — factory for better-sqlite3
 // ---------------------------------------------------------------------------
@@ -395,8 +400,19 @@ export async function createLocalSqliteDriver(
   };
 
   const query = async <T>(sql: string, params?: unknown[]): Promise<T[]> => {
-    const stmt = db.prepare(sql);
     const args = toBindArgs(sql, convertParams(params));
+    let stmt: ReturnType<LocalSqliteDatabase['prepare']>;
+    try {
+      stmt = db.prepare(sql);
+    } catch (error) {
+      // Migration files hold several statements; better-sqlite3 prepares only
+      // one, so run them as a script. Params can't be bound to a script.
+      if (args.length === 0 && isMultiStatementError(error)) {
+        db.exec(sql);
+        return [];
+      }
+      throw error;
+    }
     // better-sqlite3 throws on .all() for statements that return no rows.
     if (!stmt.reader) {
       stmt.run(...args);

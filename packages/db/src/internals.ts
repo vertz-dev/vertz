@@ -5,6 +5,8 @@
 // Other @vertz packages may import from here; application code should not.
 // ---------------------------------------------------------------------------
 
+// Local SQLite driver (better-sqlite3; used by @vertz/cli db commands)
+export { createLocalSqliteDriver, type SqliteDriver } from './client/sqlite-driver';
 // Auto-migrate (used by @vertz/cli dev server pipeline)
 export { type AutoMigrateOptions, autoMigrate } from './migration/auto-migrate';
 // Snapshot storage (Node.js — uses node:fs, node:path)

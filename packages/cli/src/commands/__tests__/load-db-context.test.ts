@@ -615,7 +615,7 @@ export const db = {
 });
 
 // ---------------------------------------------------------------------------
-// createConnection — sqlite (@vertz/sqlite is available in vtz test)
+// createConnection — sqlite (better-sqlite3, via @vertz/db)
 // ---------------------------------------------------------------------------
 
 describe('createConnection', () => {
@@ -659,6 +659,42 @@ describe('createConnection', () => {
 
     // After close, querying should throw
     await expect(conn.queryFn('SELECT * FROM t', [])).rejects.toThrow();
+  });
+
+  it('binds $1, $2 placeholders to the params by number', async () => {
+    const conn = await createConnection({
+      dialect: 'sqlite',
+      url: `sqlite:${join(tempDir, 'dollar.db')}`,
+      schema: '',
+    });
+    await conn.queryFn('CREATE TABLE t (name TEXT, checksum TEXT)', []);
+
+    await conn.queryFn('INSERT INTO t (name, checksum) VALUES ($1, $2)', ['0001_init.sql', 'abc']);
+    const result = await conn.queryFn('SELECT * FROM t WHERE name = $1', ['0001_init.sql']);
+
+    expect(result.rows).toEqual([{ name: '0001_init.sql', checksum: 'abc' }]);
+    await conn.close();
+  });
+
+  it('applies every statement of a multi-statement migration', async () => {
+    const conn = await createConnection({
+      dialect: 'sqlite',
+      url: `sqlite:${join(tempDir, 'multi.db')}`,
+      schema: '',
+    });
+
+    const result = await conn.queryFn(
+      'CREATE TABLE users (id TEXT PRIMARY KEY);\n\nCREATE TABLE posts (id TEXT PRIMARY KEY);',
+      [],
+    );
+    const tables = await conn.queryFn(
+      "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+      [],
+    );
+
+    expect(result).toEqual({ rows: [], rowCount: 0 });
+    expect(tables.rows).toEqual([{ name: 'posts' }, { name: 'users' }]);
+    await conn.close();
   });
 });
 

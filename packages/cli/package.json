@@ -41,7 +41,6 @@
     "@vertz/create-vertz-app": "workspace:^",
     "@vertz/db": "workspace:^",
     "@vertz/errors": "workspace:^",
-    "@vertz/sqlite": "workspace:*",
     "commander": "^14.0.0",
     "esbuild": "^0.27.3",
     "jiti": "^2.4.2"
@@ -52,8 +51,17 @@
     "@vertz/build": "workspace:^",
     "@vertz/server": "workspace:^",
     "@vertz/test": "workspace:*",
+    "better-sqlite3": "^12.6.2",
     "bun-types": "^1.3.10",
     "typescript": "^5.9.3"
+  },
+  "peerDependencies": {
+    "better-sqlite3": "^12.0.0"
+  },
+  "peerDependenciesMeta": {
+    "better-sqlite3": {
+      "optional": true
+    }
   },
   "optionalDependencies": {
     "@vertz/runtime": "^0.2.41",

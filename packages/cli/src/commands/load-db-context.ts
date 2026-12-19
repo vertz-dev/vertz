@@ -20,7 +20,7 @@ import {
   defaultSqliteDialect,
   parseMigrationName,
 } from '@vertz/db';
-import { NodeSnapshotStorage } from '@vertz/db/internals';
+import { createLocalSqliteDriver, NodeSnapshotStorage } from '@vertz/db/internals';
 import { detectRuntime } from '../utils/runtime-detect';
 import type { DbCommandContext } from './db';
 
@@ -46,12 +46,6 @@ export interface DbConfig {
 }
 
 const DEFAULT_SQLITE_PATH = './app.db';
-
-/** Adapter contract for @vertz/sqlite Database (runtime-only module). */
-interface SqliteDatabase {
-  prepare: (sql: string) => { all: (...params: unknown[]) => unknown[] };
-  close: () => void;
-}
 
 /** Adapter contract for the `postgres` package (runtime peer dependency). */
 interface PostgresClient {
@@ -243,27 +237,15 @@ export function parseSqliteUrl(url: string | undefined): string {
 
 export async function createConnection(config: DbConfig): Promise<DbConnection> {
   if (config.dialect === 'sqlite') {
-    const dbPath = parseSqliteUrl(config.url);
-    let db: SqliteDatabase;
-    try {
-      const { Database } = await import('@vertz/sqlite');
-      db = new Database(dbPath) as SqliteDatabase;
-    } catch (err) {
-      throw new Error(
-        'Failed to load @vertz/sqlite. The vertz CLI requires the vtz runtime for SQLite support.\n' +
-          'Run your command with: vtz vertz db <command>',
-        { cause: err },
-      );
-    }
+    // better-sqlite3 (an optional peer) is imported only here, when the driver opens,
+    // so commands that never touch SQLite don't need the native module. A missing
+    // install surfaces as @vertz/db's "npm install better-sqlite3" error.
+    const driver = await createLocalSqliteDriver(parseSqliteUrl(config.url));
     const queryFn: MigrationQueryFn = async (sql: string, params: readonly unknown[]) => {
-      const stmt = db.prepare(sql);
-      const rows = stmt.all(...(params as unknown[])) as Record<string, unknown>[];
+      const rows = await driver.query<Record<string, unknown>>(sql, [...params]);
       return { rows, rowCount: rows.length };
     };
-    const close = async () => {
-      db.close();
-    };
-    return { queryFn, close };
+    return { queryFn, close: () => driver.close() };
   }
 
   // Postgres — dynamic import because `postgres` is an optional peer dependency.
