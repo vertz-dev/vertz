@@ -14,6 +14,8 @@ export {
 } from './client/sqlite-driver';
 // Auto-migrate (used by @vertz/cli dev server pipeline)
 export { type AutoMigrateOptions, autoMigrate } from './migration/auto-migrate';
+// Live-database baseline (used by the @vertz/cli dev schema sync)
+export { reconcileWithDatabase } from './migration/live-baseline';
 // Snapshot storage (Node.js — uses node:fs, node:path)
 export { NodeSnapshotStorage } from './migration/snapshot-storage';
 // Aggregate

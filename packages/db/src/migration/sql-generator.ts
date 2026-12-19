@@ -61,9 +61,12 @@ export function columnSqlType(
   dialect: Dialect,
   enums?: Record<string, string[]>,
 ): string {
-  if (isEnumType(col, enums) && dialect.name === 'sqlite') {
-    // SQLite: TEXT with a CHECK constraint (see columnDef)
-    return dialect.mapColumnType('text');
+  if (isEnumType(col, enums)) {
+    // SQLite: TEXT with a CHECK constraint (see columnDef). Postgres: the enum type, named
+    // like CREATE TYPE names it.
+    return dialect.name === 'sqlite'
+      ? dialect.mapColumnType('text')
+      : `"${camelToSnake(col.type)}"`;
   }
 
   // Build ColumnTypeMeta from snapshot fields for parameterized types
@@ -93,6 +96,15 @@ export function columnSqlType(
   // - For Postgres with uppercase types: normalize and map
   // - For parameterized types: pass meta for dimensions/length/precision
   return dialect.mapColumnType(normalizeColumnType(col.type), meta);
+}
+
+/** The key of the column's enum in `enums` (callers guard with `isEnumType()`). */
+function enumNameOf(col: ColumnSnapshot, enums: Record<string, string[]>): string {
+  return (
+    Object.keys(enums).find(
+      (name) => name === col.type || name.toLowerCase() === col.type.toLowerCase(),
+    ) ?? col.type
+  );
 }
 
 /**
@@ -244,6 +256,19 @@ function buildCreateIndexSql(
 }
 
 /**
+ * `CREATE TYPE ... AS ENUM`, skipped when the type already exists (Postgres has no
+ * `CREATE TYPE IF NOT EXISTS`): the dev sync, `db push` and `db migrate` can meet a type
+ * another of them created.
+ */
+function createEnumTypeSql(enumName: string, values: string[]): string {
+  const valuesStr = values.map((v) => `'${escapeSqlString(v)}'`).join(', ');
+  return (
+    `DO $$ BEGIN\n  CREATE TYPE "${camelToSnake(enumName)}" AS ENUM (${valuesStr});\n` +
+    'EXCEPTION WHEN duplicate_object THEN NULL;\nEND $$;'
+  );
+}
+
+/**
  * Generate idempotent bootstrap DDL from a schema snapshot.
  *
  * Emits `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` statements
@@ -270,8 +295,7 @@ export function generateBootstrapSql(
         if (emittedEnumTypes.has(enumSnakeName)) continue;
         const values = getEnumValues(col, enums);
         if (values.length === 0) continue;
-        const valuesStr = values.map((v) => `'${escapeSqlString(v)}'`).join(', ');
-        statements.push(`CREATE TYPE "${enumSnakeName}" AS ENUM (${valuesStr});`);
+        statements.push(createEnumTypeSql(enumNameOf(col, enums), values));
         emittedEnumTypes.add(enumSnakeName);
       }
     }
@@ -307,20 +331,36 @@ export function generateMigrationSql(
     }
   }
 
+  // Postgres enum types come first: new tables and columns may use them, and a new value
+  // may be a new column's default. Each type is created once.
+  const emittedEnums = new Set<string>();
+  const createEnum = (enumName: string): void => {
+    const values = enums?.[enumName];
+    const snakeName = camelToSnake(enumName);
+    if (!values || values.length === 0 || emittedEnums.has(snakeName)) return;
+    emittedEnums.add(snakeName);
+    statements.push(createEnumTypeSql(enumName, values));
+  };
+  if (dialect.name === 'postgres') {
+    for (const change of changes) {
+      if (change.type === 'enum_added' && change.enumName) createEnum(change.enumName);
+      if (change.type === 'enum_altered' && change.enumName && change.addedValues) {
+        const enumSnakeName = camelToSnake(change.enumName);
+        for (const val of change.addedValues) {
+          statements.push(
+            `ALTER TYPE "${enumSnakeName}" ADD VALUE IF NOT EXISTS '${escapeSqlString(val)}';`,
+          );
+        }
+      }
+    }
+  }
+
   for (const change of changes) {
     switch (change.type) {
-      case 'enum_added': {
-        if (!change.enumName) break;
-        // For Postgres: emit CREATE TYPE; SQLite uses CHECK constraints
-        if (dialect.name === 'postgres') {
-          const values = enums?.[change.enumName];
-          if (!values || values.length === 0) break;
-          const enumSnakeName = camelToSnake(change.enumName);
-          const valuesStr = values.map((v) => `'${escapeSqlString(v)}'`).join(', ');
-          statements.push(`CREATE TYPE "${enumSnakeName}" AS ENUM (${valuesStr});`);
-        }
+      case 'enum_added':
+      case 'enum_altered':
+        // Emitted above (Postgres); SQLite enums are CHECK constraints on the columns.
         break;
-      }
 
       case 'table_added': {
         if (!change.table) break;
@@ -330,23 +370,10 @@ export function generateMigrationSql(
         const cols: string[] = [];
         const primaryKeys: string[] = [];
 
-        // First, emit CREATE TYPE for Postgres enum columns
+        // Postgres enum types this table uses that no enum_added change created
         if (dialect.name === 'postgres' && enums) {
-          for (const [, col] of Object.entries(table.columns)) {
-            if (isEnumType(col, enums)) {
-              const enumValues = getEnumValues(col, enums);
-              if (enumValues.length > 0) {
-                // Check if we already emitted this enum type
-                const enumSnakeName = camelToSnake(col.type);
-                const alreadyEmitted = statements.some((s) =>
-                  s.includes(`CREATE TYPE "${enumSnakeName}"`),
-                );
-                if (!alreadyEmitted) {
-                  const valuesStr = enumValues.map((v) => `'${escapeSqlString(v)}'`).join(', ');
-                  statements.push(`CREATE TYPE "${enumSnakeName}" AS ENUM (${valuesStr});`);
-                }
-              }
-            }
+          for (const col of Object.values(table.columns)) {
+            if (isEnumType(col, enums)) createEnum(enumNameOf(col, enums));
           }
         }
 
@@ -401,6 +428,9 @@ export function generateMigrationSql(
         if (!change.table || !change.column) break;
         const col = tables?.[change.table]?.columns[change.column];
         if (!col) break;
+        if (dialect.name === 'postgres' && enums && isEnumType(col, enums)) {
+          createEnum(enumNameOf(col, enums));
+        }
         statements.push(
           `ALTER TABLE "${camelToSnake(change.table)}" ADD COLUMN ${columnDef(change.column, col, dialect, enums)};`,
         );
@@ -497,18 +527,6 @@ export function generateMigrationSql(
         // Postgres: DROP TYPE; SQLite: nothing (type is not created)
         if (dialect.name === 'postgres') {
           statements.push(`DROP TYPE "${camelToSnake(change.enumName)}";`);
-        }
-        break;
-      }
-
-      case 'enum_altered': {
-        if (!change.enumName || !change.addedValues) break;
-        // Postgres: ALTER TYPE ADD VALUE; SQLite: not applicable
-        if (dialect.name === 'postgres') {
-          const enumSnakeName = camelToSnake(change.enumName);
-          for (const val of change.addedValues) {
-            statements.push(`ALTER TYPE "${enumSnakeName}" ADD VALUE '${escapeSqlString(val)}';`);
-          }
         }
         break;
       }
