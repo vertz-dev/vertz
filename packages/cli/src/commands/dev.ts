@@ -1,17 +1,27 @@
 /**
  * Vertz Dev Command
  *
- * Runs the app on Node with a CLI-owned loop (`dev-server/dev-loop.ts`): it watches the
- * project, reruns codegen on every change, rebuilds the server entry with esbuild and swaps
- * in a fresh `node --enable-source-maps` server process that serves the app's default
- * export through the `@vertz/core` Node adapter (the same path as `vertz start`).
+ * Node (default): a CLI-owned loop (`dev-server/dev-loop.ts`) watches the project, reruns
+ * codegen on every change, rebuilds the server entry with esbuild and swaps in a fresh
+ * `node --enable-source-maps` server process that serves the app's default export through
+ * the `@vertz/core` Node adapter (the same path as `vertz start`).
+ *
+ * Cloudflare (a wrangler config at the root, or `--target cloudflare`): the project's
+ * `wrangler dev` serves and reloads the Worker; the CLI runs only the codegen watcher.
  */
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { err, ok, type Result } from '@vertz/errors';
 import { detectAppType } from '../dev-server/app-detector';
 import { createNodeDevLoop, type NodeDevLoopOptions } from '../dev-server/dev-deps';
 import type { DevLoop } from '../dev-server/dev-loop';
+import {
+  startWranglerDev,
+  type WranglerDevOptions,
+  type WranglerSession,
+} from '../dev-server/wrangler-dev';
 import { findProjectRoot } from '../utils/paths';
 
 export interface DevCommandOptions {
@@ -19,12 +29,33 @@ export interface DevCommandOptions {
   port?: number;
   /** Default: localhost. */
   host?: string;
+  /** `node` or `cloudflare`. Default: cloudflare when a wrangler config exists, else node. */
+  target?: string;
   verbose?: boolean;
+}
+
+export type DevTarget = 'node' | 'cloudflare';
+
+const WRANGLER_CONFIGS = ['wrangler.toml', 'wrangler.json', 'wrangler.jsonc'];
+
+/** The `--target` flag if given, else cloudflare when the root has a wrangler config. */
+export function resolveDevTarget(
+  projectRoot: string,
+  flag: string | undefined,
+): Result<DevTarget, Error> {
+  if (flag !== undefined) {
+    if (flag === 'node' || flag === 'cloudflare') return ok(flag);
+    return err(new Error(`Unknown --target "${flag}". Use node or cloudflare.`));
+  }
+  const hasWranglerConfig = WRANGLER_CONFIGS.some((file) => existsSync(join(projectRoot, file)));
+  return ok(hasWranglerConfig ? 'cloudflare' : 'node');
 }
 
 export interface DevActionDeps {
   createNodeDevLoop(options: NodeDevLoopOptions): Promise<DevLoop>;
+  startWranglerDev(options: WranglerDevOptions): Promise<Result<WranglerSession, Error>>;
   onShutdown(stop: () => Promise<void>): void;
+  exit(code: number): void;
 }
 
 /** The parts of `process` the shutdown handlers use. */
@@ -64,7 +95,9 @@ export function installShutdownHandlers(
 
 const defaultDeps: DevActionDeps = {
   createNodeDevLoop,
+  startWranglerDev,
   onShutdown: installShutdownHandlers,
+  exit: (code) => process.exit(code),
 };
 
 /** `dist/dev-child.js`: the CLI is bundled into `dist/`, so it sits next to this code. */
@@ -88,6 +121,17 @@ export async function devAction(
   const projectRoot = findProjectRoot(process.cwd());
   if (!projectRoot) {
     return err(new Error('Could not find project root. Are you in a Vertz project?'));
+  }
+
+  const target = resolveDevTarget(projectRoot, options.target);
+  if (!target.ok) return target;
+
+  if (target.data === 'cloudflare') {
+    const session = await deps.startWranglerDev({ projectRoot, port, host, verbose });
+    if (!session.ok) return session;
+    deps.onShutdown(() => session.data.stop());
+    void session.data.exited.then((code) => deps.exit(code));
+    return ok(undefined);
   }
 
   let serverEntry: string;

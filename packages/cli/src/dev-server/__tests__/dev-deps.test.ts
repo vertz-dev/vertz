@@ -8,6 +8,7 @@ import { PipelineOrchestrator, type PipelineResult, type PipelineStage } from '.
 import {
   type CodegenOrchestrator,
   consoleLogger,
+  createCodegenOnlyLoop,
   createCodegenRunner,
   createEsbuildBuilder,
   createNodeDevLoop,
@@ -535,5 +536,30 @@ describe('Feature: createNodeDevLoop wires the real dependencies', () => {
 describe('Feature: nodeSystem', () => {
   it('then createOrchestrator creates a PipelineOrchestrator', () => {
     expect(nodeSystem.createOrchestrator(DEV_PIPELINE_CONFIG)).toBeInstanceOf(PipelineOrchestrator);
+  });
+});
+
+describe('Feature: createCodegenOnlyLoop (wrangler mode)', () => {
+  it('then it watches the project and runs codegen without building or forking a server', async () => {
+    const { fsWatch, watchers } = createFakeWatch();
+    const fork = vi.fn(() => new FakeChild());
+    const { orchestrator, calls } = createFakeOrchestrator();
+    const createOrchestrator = vi.fn(() => orchestrator);
+
+    const loop = createCodegenOnlyLoop(
+      { projectRoot: tmp },
+      { fsWatch, fork, esbuild, createOrchestrator },
+    );
+    try {
+      const started = await loop.start();
+
+      expect(started.port).toBeNull();
+      expect(calls).toEqual(['runFull']);
+      expect(createOrchestrator).toHaveBeenCalledWith(DEV_PIPELINE_CONFIG);
+      expect(watchers.map((w) => w.path)).toEqual([join(tmp, 'src'), tmp]);
+      expect(fork).not.toHaveBeenCalled();
+    } finally {
+      await loop.stop();
+    }
   });
 });

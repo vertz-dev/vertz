@@ -23,11 +23,6 @@ ignoredBuiltDependencies:
   - sharp
   - workerd
 
-# `@vertz/cli` still lists the vtz runtime as an optional dependency until `vertz dev`
-# moves to Node (Task 11). Don't install it in the workspace.
-ignoredOptionalDependencies:
-  - '@vertz/runtime'
-
 overrides:
   '@vitest/mocker': ^4.0.18
   esbuild: 0.27.3

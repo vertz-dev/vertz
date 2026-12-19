@@ -45,7 +45,7 @@ describe('createCLI', () => {
     const program = createCLI();
     const cmd = program.commands.find((c) => c.name() === 'dev');
     const longs = cmd?.options.map((o) => o.long);
-    expect(longs).toEqual(['--port', '--host', '--verbose']);
+    expect(longs).toEqual(['--port', '--host', '--target', '--verbose']);
   });
 
   it('registers generate command', () => {
@@ -280,19 +280,29 @@ describe('createCLI', () => {
       expect(exitSpy).toHaveBeenCalledWith(1);
     });
 
-    it('passes --port as a number and leaves it undefined when omitted', async () => {
+    it('passes --port as a number, --host and --target, and leaves them unset when omitted', async () => {
       const devMod = await import('../commands/dev');
       devSpy = vi.spyOn(devMod, 'devAction').mockResolvedValue({
         ok: true,
         data: undefined,
       }) as Mock<(...args: unknown[]) => unknown>;
 
-      await createCLI().parseAsync(['node', 'vertz', 'dev', '--port', '0', '--host', '0.0.0.0']);
+      await createCLI().parseAsync([
+        'node',
+        'vertz',
+        'dev',
+        '--port',
+        '0',
+        '--host',
+        '0.0.0.0',
+        '--target',
+        'cloudflare',
+      ]);
       await createCLI().parseAsync(['node', 'vertz', 'dev']);
 
       expect(devSpy.mock.calls).toEqual([
-        [{ port: 0, host: '0.0.0.0', verbose: undefined }],
-        [{ port: undefined, host: 'localhost', verbose: undefined }],
+        [{ port: 0, host: '0.0.0.0', target: 'cloudflare', verbose: undefined }],
+        [{ port: undefined, host: 'localhost', target: undefined, verbose: undefined }],
       ]);
     });
 

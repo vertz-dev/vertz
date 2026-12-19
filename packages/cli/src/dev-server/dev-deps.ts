@@ -164,11 +164,49 @@ export function loadDevEnv(projectRoot: string): Record<string, string> {
 
 // --- Server process ------------------------------------------------------------
 
-export interface ForkedChild {
-  on(event: 'message', listener: (message: unknown) => void): unknown;
+/** A child process as far as `superviseChild` needs it. */
+export interface SupervisedChild {
   on(event: 'exit', listener: (code: number | null) => void): unknown;
   on(event: 'error', listener: (error: Error) => void): unknown;
   kill(signal?: NodeJS.Signals): boolean;
+}
+
+export interface ForkedChild extends SupervisedChild {
+  on(event: 'message', listener: (message: unknown) => void): unknown;
+  on(event: 'exit', listener: (code: number | null) => void): unknown;
+  on(event: 'error', listener: (error: Error) => void): unknown;
+}
+
+export interface ChildHandle {
+  /** Resolves with the exit code (`null` when killed by a signal or failed to start). */
+  exited: Promise<number | null>;
+  /** SIGTERM, then SIGKILL after `stopTimeoutMs`. Resolves once the child exited. */
+  stop(): Promise<void>;
+}
+
+export function superviseChild(child: SupervisedChild, stopTimeoutMs: number): ChildHandle {
+  let hasExited = false;
+  let resolveExited!: (code: number | null) => void;
+  const exited = new Promise<number | null>((resolve) => {
+    resolveExited = resolve;
+  });
+  const onGone = (code: number | null) => {
+    hasExited = true;
+    resolveExited(code);
+  };
+  child.on('exit', (code: number | null) => onGone(code));
+  child.on('error', () => onGone(null));
+
+  return {
+    exited,
+    async stop() {
+      if (hasExited) return;
+      const killTimer = setTimeout(() => child.kill('SIGKILL'), stopTimeoutMs);
+      child.kill('SIGTERM');
+      await exited;
+      clearTimeout(killTimer);
+    },
+  };
 }
 
 export type ForkFn = (modulePath: string, args: string[], options: ForkOptions) => ForkedChild;
@@ -224,38 +262,17 @@ export function forkDevServer(
     },
   });
 
-  let hasExited = false;
+  const handle = superviseChild(child, stopTimeoutMs);
   let resolveReady!: (port: number | null) => void;
-  let resolveExited!: (code: number | null) => void;
   const ready = new Promise<number | null>((resolve) => {
     resolveReady = resolve;
   });
-  const exited = new Promise<number | null>((resolve) => {
-    resolveExited = resolve;
-  });
-  const onGone = (code: number | null) => {
-    hasExited = true;
-    resolveReady(null);
-    resolveExited(code);
-  };
-
   child.on('message', (message: unknown) => {
     if (isReadyMessage(message)) resolveReady(message.port);
   });
-  child.on('exit', (code: number | null) => onGone(code));
-  child.on('error', () => onGone(null));
+  void handle.exited.then(() => resolveReady(null));
 
-  return {
-    ready,
-    exited,
-    async stop() {
-      if (hasExited) return;
-      const killTimer = setTimeout(() => child.kill('SIGKILL'), stopTimeoutMs);
-      child.kill('SIGTERM');
-      await exited;
-      clearTimeout(killTimer);
-    },
-  };
+  return { ready, exited: handle.exited, stop: handle.stop };
 }
 
 // --- Codegen -------------------------------------------------------------------
@@ -326,6 +343,24 @@ export interface NodeDevLoopOptions {
   /** Path to `dist/dev-child.js`. */
   childScript: string;
   verbose?: boolean;
+}
+
+/**
+ * The codegen half of the loop, for when something else serves the app (`wrangler dev`
+ * bundles and reloads the Worker itself).
+ */
+export function createCodegenOnlyLoop(
+  options: { projectRoot: string; verbose?: boolean },
+  system: DevSystem = nodeSystem,
+): DevLoop {
+  return createDevLoop(
+    { port: 0, host: 'localhost', verbose: options.verbose },
+    {
+      watch: (onChange) => watchProject(options.projectRoot, onChange, system.fsWatch),
+      codegen: createCodegenRunner(system.createOrchestrator(DEV_PIPELINE_CONFIG)),
+      log: consoleLogger,
+    },
+  );
 }
 
 /** The `vertz dev` loop for Node: watch, codegen, bundle and a forked server process. */

@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { NodeDevLoopOptions } from '../../dev-server/dev-deps';
 import type { DevLoop } from '../../dev-server/dev-loop';
-import { type DevActionDeps, devAction, installShutdownHandlers } from '../dev';
+import type { WranglerDevOptions, WranglerSession } from '../../dev-server/wrangler-dev';
+import { err, ok, type Result } from '@vertz/errors';
+import { type DevActionDeps, devAction, installShutdownHandlers, resolveDevTarget } from '../dev';
 
 const mockFindProjectRoot = vi.hoisted(() => vi.fn());
 
@@ -22,11 +24,22 @@ function createFakeLoop(port: number | null = 3000) {
 }
 
 function createDeps(loop = createFakeLoop()) {
+  let exitWrangler!: (code: number) => void;
+  const session: WranglerSession = {
+    exited: new Promise<number>((resolve) => {
+      exitWrangler = resolve;
+    }),
+    stop: vi.fn(async () => {}),
+  };
   const deps = {
     createNodeDevLoop: vi.fn(async (_options: NodeDevLoopOptions) => loop),
+    startWranglerDev: vi.fn(
+      async (_options: WranglerDevOptions): Promise<Result<WranglerSession, Error>> => ok(session),
+    ),
     onShutdown: vi.fn((_stop: () => Promise<void>) => {}),
+    exit: vi.fn((_code: number) => {}),
   } satisfies DevActionDeps;
-  return { deps, loop };
+  return { deps, loop, session, exitWrangler: (code: number) => exitWrangler(code) };
 }
 
 describe('Feature: vertz dev', () => {
@@ -147,6 +160,81 @@ describe('Feature: vertz dev', () => {
     });
   });
 
+  describe('Given a wrangler config at the project root', () => {
+    it.each(['wrangler.toml', 'wrangler.json', 'wrangler.jsonc'])(
+      'then %s starts wrangler dev with the port and host, not the Node loop',
+      async (file) => {
+        writeFileSync(join(projectRoot, file), '');
+        const { deps } = createDeps();
+
+        const result = await devAction({ port: 4000, host: '0.0.0.0', verbose: true }, deps);
+
+        expect(result.ok).toBe(true);
+        expect(deps.startWranglerDev).toHaveBeenCalledWith({
+          projectRoot,
+          port: 4000,
+          host: '0.0.0.0',
+          verbose: true,
+        });
+        expect(deps.createNodeDevLoop).not.toHaveBeenCalled();
+      },
+    );
+
+    it('then shutdown stops wrangler', async () => {
+      writeFileSync(join(projectRoot, 'wrangler.toml'), '');
+      const { deps, session } = createDeps();
+
+      await devAction({}, deps);
+      await deps.onShutdown.mock.calls[0]?.[0]();
+
+      expect(session.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('then vertz dev exits with wrangler exit code when wrangler exits on its own', async () => {
+      writeFileSync(join(projectRoot, 'wrangler.toml'), '');
+      const { deps, exitWrangler } = createDeps();
+
+      await devAction({}, deps);
+      exitWrangler(3);
+
+      await vi.waitFor(() => expect(deps.exit).toHaveBeenCalledWith(3));
+    });
+
+    it('then a missing wrangler is reported', async () => {
+      writeFileSync(join(projectRoot, 'wrangler.toml'), '');
+      const { deps } = createDeps();
+      deps.startWranglerDev.mockResolvedValueOnce(err(new Error('npm i -D wrangler')));
+
+      const result = await devAction({}, deps);
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.message).toBe('npm i -D wrangler');
+    });
+
+    it('then --target node runs the Node loop anyway', async () => {
+      writeFileSync(join(projectRoot, 'wrangler.toml'), '');
+      const { deps } = createDeps();
+
+      await devAction({ target: 'node' }, deps);
+
+      expect(deps.createNodeDevLoop).toHaveBeenCalledTimes(1);
+      expect(deps.startWranglerDev).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Given an unknown --target', () => {
+    it('then it returns an error', async () => {
+      const { deps } = createDeps();
+
+      const result = await devAction({ target: 'deno' }, deps);
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.message).toBe('Unknown --target "deno". Use node or cloudflare.');
+    });
+  });
+
   describe('Given creating the loop fails', () => {
     it('then it returns the error', async () => {
       const { deps } = createDeps();
@@ -229,5 +317,37 @@ describe('Feature: installShutdownHandlers', () => {
 
       expect(errorSpy).toHaveBeenCalledWith('[vertz] Shutdown failed:', failure);
     });
+  });
+});
+
+describe('Feature: resolveDevTarget', () => {
+  let projectRoot: string;
+
+  beforeEach(() => {
+    projectRoot = mkdtempSync(join(tmpdir(), 'vertz-dev-target-'));
+  });
+
+  afterEach(() => {
+    rmSync(projectRoot, { recursive: true, force: true });
+  });
+
+  it('then the flag wins over a wrangler config', () => {
+    writeFileSync(join(projectRoot, 'wrangler.jsonc'), '');
+
+    expect(resolveDevTarget(projectRoot, 'node')).toEqual({ ok: true, data: 'node' });
+  });
+
+  it('then --target cloudflare is accepted without a wrangler config', () => {
+    expect(resolveDevTarget(projectRoot, 'cloudflare')).toEqual({ ok: true, data: 'cloudflare' });
+  });
+
+  it('then wrangler.jsonc means cloudflare', () => {
+    writeFileSync(join(projectRoot, 'wrangler.jsonc'), '');
+
+    expect(resolveDevTarget(projectRoot, undefined)).toEqual({ ok: true, data: 'cloudflare' });
+  });
+
+  it('then no wrangler config means node', () => {
+    expect(resolveDevTarget(projectRoot, undefined)).toEqual({ ok: true, data: 'node' });
   });
 });

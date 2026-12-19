@@ -87,14 +87,21 @@ export function createCLI(): Command {
 
   program
     .command('dev')
-    .description('Start the development server: restarts on file changes and reruns codegen')
+    .description(
+      'Start the development server: on Node it restarts on file changes, on Cloudflare it runs wrangler dev; codegen reruns on every change',
+    )
     .option('-p, --port <port>', 'Server port (default: PORT env or 3000)')
     .option('--host <host>', 'Server host', 'localhost')
+    .option(
+      '-t, --target <target>',
+      'node or cloudflare (default: cloudflare when a wrangler config exists, else node)',
+    )
     .option('-v, --verbose', 'Verbose output')
     .action(async (opts) => {
       const result = await devAction({
         port: opts.port !== undefined ? Number(opts.port) : undefined,
         host: opts.host,
+        target: opts.target,
         verbose: opts.verbose,
       });
       if (!result.ok) {
